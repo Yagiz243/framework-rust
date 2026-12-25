@@ -82,13 +82,14 @@ impl Default for Theme {
 pub enum Widget<M> {
     Column(Vec<Widget<M>>),
     Row(Vec<Widget<M>>),
-    Text { value: String, style: Style },
+    Text { value: String, style: Style, center: bool },
     Button { label: String, primary: bool, on_click: Option<M> },
     /// Champ de saisie : `on_input` reçoit tout le texte à chaque frappe.
     TextField {
         label: String,
         value: String,
         multiline: bool,
+        password: bool,
         on_input: Option<fn(String) -> M>,
         on_submit: Option<M>,
     },
@@ -97,7 +98,46 @@ pub enum Widget<M> {
     /// Ligne de liste : une case à cocher et un titre qu'on peut toucher.
     Item { title: String, checked: bool, on_toggle: Option<M>, on_click: Option<M> },
     /// Écran avec une barre de titre et, si besoin, un bouton de retour.
-    Screen { title: String, on_back: Option<M>, body: Vec<Widget<M>> },
+    Screen { title: String, on_back: Option<M>, body: Vec<Widget<M>>, tabs: Vec<Tab<M>> },
+    /// Bloc sur fond coloré, qu'on peut rendre cliquable.
+    Card { children: Vec<Widget<M>>, primary: bool, on_click: Option<M> },
+    /// Grille à deux colonnes.
+    Grid(Vec<Widget<M>>),
+    /// Grande image faite d'un emoji sur un fond de couleur.
+    Tile { emoji: String, color: Color },
+    /// Réglage avec un interrupteur.
+    Switch { label: String, checked: bool, on_toggle: Option<M> },
+}
+
+/// Un onglet de la barre de navigation, en bas d'un écran.
+pub struct Tab<M> {
+    label: String,
+    icon: Icon,
+    selected: bool,
+    badge: u32,
+    on_click: M,
+}
+
+impl<M> Tab<M> {
+    /// Petit nombre affiché sur l'icône. Zéro : rien.
+    pub fn badge(mut self, count: u32) -> Self {
+        self.badge = count;
+        self
+    }
+}
+
+pub fn tab<M>(label: impl ToString, icon: Icon, selected: bool, on_click: M) -> Tab<M> {
+    Tab { label: label.to_string(), icon, selected, badge: 0, on_click }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Icon {
+    Home,
+    Search,
+    Cart,
+    Person,
+    Settings,
+    Favorite,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -105,6 +145,9 @@ pub enum Style {
     Body,
     Title,
     Display,
+    Heading,
+    Caption,
+    Error,
 }
 
 pub fn column<M>(children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
@@ -116,7 +159,7 @@ pub fn row<M>(children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
 }
 
 pub fn text<M>(value: impl ToString) -> Widget<M> {
-    Widget::Text { value: value.to_string(), style: Style::Body }
+    Widget::Text { value: value.to_string(), style: Style::Body, center: false }
 }
 
 pub fn button<M>(label: impl ToString) -> Widget<M> {
@@ -128,6 +171,7 @@ pub fn text_field<M>(label: impl ToString, value: impl ToString) -> Widget<M> {
         label: label.to_string(),
         value: value.to_string(),
         multiline: false,
+        password: false,
         on_input: None,
         on_submit: None,
     }
@@ -142,7 +186,23 @@ pub fn item<M>(title: impl ToString, checked: bool) -> Widget<M> {
 }
 
 pub fn screen<M>(title: impl ToString, body: impl Into<Vec<Widget<M>>>) -> Widget<M> {
-    Widget::Screen { title: title.to_string(), on_back: None, body: body.into() }
+    Widget::Screen { title: title.to_string(), on_back: None, body: body.into(), tabs: Vec::new() }
+}
+
+pub fn card<M>(children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
+    Widget::Card { children: children.into(), primary: false, on_click: None }
+}
+
+pub fn grid<M>(children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
+    Widget::Grid(children.into())
+}
+
+pub fn tile<M>(emoji: impl ToString, color: Color) -> Widget<M> {
+    Widget::Tile { emoji: emoji.to_string(), color }
+}
+
+pub fn switch<M>(label: impl ToString, checked: bool) -> Widget<M> {
+    Widget::Switch { label: label.to_string(), checked, on_toggle: None }
 }
 
 impl<M> Widget<M> {
@@ -154,26 +214,51 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Met un bouton en avant (sans effet sur les autres composants).
+    /// Centre un texte.
+    pub fn center(mut self) -> Self {
+        if let Widget::Text { center, .. } = &mut self {
+            *center = true;
+        }
+        self
+    }
+
+    /// Cache le texte d'un champ de saisie.
+    pub fn password(mut self) -> Self {
+        if let Widget::TextField { password, .. } = &mut self {
+            *password = true;
+        }
+        self
+    }
+
+    /// Barre de navigation en bas d'un écran.
+    pub fn tabs(mut self, new: impl Into<Vec<Tab<M>>>) -> Self {
+        if let Widget::Screen { tabs, .. } = &mut self {
+            *tabs = new.into();
+        }
+        self
+    }
+
+    /// Met un bouton ou une carte en avant.
     pub fn primary(mut self) -> Self {
-        if let Widget::Button { primary, .. } = &mut self {
+        if let Widget::Button { primary, .. } | Widget::Card { primary, .. } = &mut self {
             *primary = true;
         }
         self
     }
 
-    /// Message envoyé au clic, pour un bouton ou une ligne de liste.
+    /// Message envoyé au clic, pour un bouton, une carte ou une ligne de liste.
     /// Un bouton sans message est désactivé.
     pub fn on_click(mut self, msg: M) -> Self {
-        if let Widget::Button { on_click, .. } | Widget::Item { on_click, .. } = &mut self {
+        if let Widget::Button { on_click, .. } | Widget::Item { on_click, .. }
+        | Widget::Card { on_click, .. } = &mut self {
             *on_click = Some(msg);
         }
         self
     }
 
-    /// Message envoyé quand on touche la case d'une ligne de liste.
+    /// Message envoyé quand on touche une case à cocher ou un interrupteur.
     pub fn on_toggle(mut self, msg: M) -> Self {
-        if let Widget::Item { on_toggle, .. } = &mut self {
+        if let Widget::Item { on_toggle, .. } | Widget::Switch { on_toggle, .. } = &mut self {
             *on_toggle = Some(msg);
         }
         self
@@ -304,15 +389,19 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_type("list", out);
             write_children(children, out, handlers);
         }
-        Widget::Text { value, style } => {
+        Widget::Text { value, style, center } => {
             write_type("text", out);
             let style = match style {
                 Style::Body => "body",
                 Style::Title => "title",
                 Style::Display => "display",
+                Style::Heading => "heading",
+                Style::Caption => "caption",
+                Style::Error => "error",
             };
             write_text("style", style, out);
             write_text("value", &value, out);
+            write_bool("center", center, out);
         }
         Widget::Button { label, primary, on_click } => {
             write_type("button", out);
@@ -320,11 +409,12 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_bool("primary", primary, out);
             write_handler("click", on_click.map(Handler::Send), out, handlers);
         }
-        Widget::TextField { label, value, multiline, on_input, on_submit } => {
+        Widget::TextField { label, value, multiline, password, on_input, on_submit } => {
             write_type("text_field", out);
             write_text("label", &label, out);
             write_text("value", &value, out);
             write_bool("multiline", multiline, out);
+            write_bool("password", password, out);
             write_handler("input", on_input.map(Handler::Input), out, handlers);
             write_handler("submit", on_submit.map(Handler::Send), out, handlers);
         }
@@ -335,11 +425,54 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_handler("toggle", on_toggle.map(Handler::Send), out, handlers);
             write_handler("click", on_click.map(Handler::Send), out, handlers);
         }
-        Widget::Screen { title, on_back, body } => {
+        Widget::Screen { title, on_back, body, tabs } => {
             write_type("screen", out);
             write_text("title", &title, out);
             write_handler("back", on_back.map(Handler::Send), out, handlers);
             write_children(body, out, handlers);
+            write_key("tabs", out);
+            out.push('[');
+            for (i, tab) in tabs.into_iter().enumerate() {
+                out.push_str(if i > 0 { ",{" } else { "{" });
+                write_type("tab", out);
+                write_text("label", &tab.label, out);
+                let icon = match tab.icon {
+                    Icon::Home => "home",
+                    Icon::Search => "search",
+                    Icon::Cart => "cart",
+                    Icon::Person => "person",
+                    Icon::Settings => "settings",
+                    Icon::Favorite => "favorite",
+                };
+                write_text("icon", icon, out);
+                write_bool("selected", tab.selected, out);
+                write_key("badge", out);
+                out.push_str(&tab.badge.to_string());
+                write_handler("click", Some(Handler::Send(tab.on_click)), out, handlers);
+                out.push('}');
+            }
+            out.push(']');
+        }
+        Widget::Card { children, primary, on_click } => {
+            write_type("card", out);
+            write_bool("primary", primary, out);
+            write_handler("click", on_click.map(Handler::Send), out, handlers);
+            write_children(children, out, handlers);
+        }
+        Widget::Grid(children) => {
+            write_type("grid", out);
+            write_children(children, out, handlers);
+        }
+        Widget::Tile { emoji, color } => {
+            write_type("tile", out);
+            write_text("emoji", &emoji, out);
+            write_text("color", &format!("#{:06x}", color.0), out);
+        }
+        Widget::Switch { label, checked, on_toggle } => {
+            write_type("switch", out);
+            write_text("label", &label, out);
+            write_bool("checked", checked, out);
+            write_handler("toggle", on_toggle.map(Handler::Send), out, handlers);
         }
     }
     out.push('}');

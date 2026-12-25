@@ -28,6 +28,11 @@ android {
             applicationId = "framework.rust.taches"
             resValue("string", "app_name", "Mes tâches")
         }
+        create("boutique") {
+            dimension = "app"
+            applicationId = "framework.rust.boutique"
+            resValue("string", "app_name", "Boutique")
+        }
     }
 
     buildTypes {

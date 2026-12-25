@@ -1,4 +1,4 @@
-"""Installe les deux applications dans l'émulateur, les utilise et prend des captures."""
+"""Installe les applications dans l'émulateur, les utilise et prend des captures."""
 import pathlib, re, subprocess, time
 import xml.etree.ElementTree as ET
 
@@ -50,7 +50,7 @@ def lancer(app):
     adb("shell", "am", "start", "-W", "-n", f"framework.rust.{app}/rust.ui.MainActivity")
 
 
-for app in ("compteur", "taches"):
+for app in ("compteur", "taches", "boutique"):
     adb("install", "-r", f"app/build/outputs/apk/{app}/release/app-{app}-release.apk")
 
 lancer("compteur")
@@ -81,4 +81,34 @@ adb("shell", "am", "force-stop", "framework.rust.taches")
 lancer("taches")
 attendre("Acheter du pain")
 capture("4-apres-redemarrage")
+lancer("boutique")
+attendre("Se connecter")
+capture("5-connexion")
+champs = [b for _, c, b in textes() if c == "android.widget.EditText"]
+toucher_bornes(champs[0])
+adb("shell", "input", "text", "Awa")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+time.sleep(1)
+champs = [b for _, c, b in textes() if c == "android.widget.EditText"]
+toucher_bornes(champs[1])
+adb("shell", "input", "text", "demo1234")
+adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+attendre("Bonjour, Awa")
+capture("6-accueil")
+toucher("Mangue")
+toucher("Ajouter au panier")
+capture("7-produit")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+toucher("Catalogue")
+attendre("Rechercher")
+capture("8-catalogue")
+toucher("Panier")
+attendre("Commander")
+capture("9-panier")
+toucher("Commander")
+toucher("Profil")
+attendre("Commande n° 1")
+capture("10-profil")
+toucher("Se déconnecter")
+attendre("Se connecter")
 print("Essai réussi : la tâche est toujours là après un redémarrage.")

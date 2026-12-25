@@ -1,7 +1,7 @@
 # Framework mobile en Rust (étape 4)
 
 - `ui/` : le framework (composants, messages, description de l'écran en JSON)
-- `compteur/` et `taches/` : les applications d’exemple
+- `compteur/`, `taches/` et `boutique/` : les applications d’exemple
 - `web/` : l’afficheur web (modèle et script de construction)
 - `docs/` : la page construite, mise en ligne par GitHub Pages
 

@@ -3,6 +3,15 @@
 version = 4
 
 [[package]]
+name = "boutique"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ui",
+]
+
+[[package]]
 name = "compteur"
 version = "0.1.0"
 dependencies = [
