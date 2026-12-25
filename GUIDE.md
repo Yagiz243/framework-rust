@@ -35,7 +35,7 @@ p-rust run android    # sur un téléphone branché ou un émulateur
 p-rust run ios        # dans le simulateur d'iPhone, sur un Mac
 ```
 
-Pour partir d'une application déjà faite, ajoute `--modele` : `compteur`, `taches`, `boutique` ou `telephone`.
+Pour partir d'une application déjà faite, ajoute `--modele` : `compteur`, `taches`, `boutique`, `formulaire` ou `telephone`.
 
 ```
 p-rust new ma-boutique --modele boutique

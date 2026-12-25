@@ -19,9 +19,14 @@ L'état doit implémenter `Default`. Navigation : garde l'écran actif dans un `
 Mise en page : `screen(titre, [..])`, `column([..])`, `row([..])`, `list([..])`, `grid([..])` (2 colonnes),
 `card([..])`, `divider()`.
 Affichage : `text(x)`, `pair(libellé, valeur)`, `tag(x)`, `avatar(nom)`, `picture(art)`, `photo(&photo)`, `loading()`,
-`time(secondes)` (heure Unix), `bubble(texte, de_moi)` (message de discussion).
+`time(secondes)` (heure Unix), `bubble(texte, de_moi)` (message de discussion), `progress(0.0 à 1.0)`, `photo_at(url)`,
+`audio(url, secondes)`, `video(url)`, `map(latitude, longitude)`.
 Actions : `button(x)`, `icon_button(Icon, libellé)`, `text_field(libellé, valeur)`, `switch(libellé, actif)`, `item(titre, coché)`,
 `menu_item(icône, libellé, détail)`, `stepper(n)`, `chips([chip(libellé, choisi, msg)])`.
+Formulaires : `checkbox(libellé, coché)`, `slider(libellé, valeur, 0.0..=100.0)`, `select(libellé, ["A", "B"], Option<usize>)`,
+`date_field(libellé, "2026-12-25")`, `time_field(libellé, "14:30")` (texte vide : rien de choisi).
+Animations : `reveal(visible, [..])` s'ouvre et se referme ; garde-le dans la vue même fermé.
+`.animate(Animation::Fade / Rise / Zoom)`, en dernier, anime l'arrivée d'un composant.
 
 Les enfants d'un même tableau `[..]` ou `vec![..]` sont tous des `Widget<Msg>`.
 
@@ -37,6 +42,10 @@ Méthodes :
 | `card` | `.primary()` `.on_click(msg)` |
 | `text_field` | `.on_input(Msg::Variante)` `.on_submit(msg)` `.password()` `.multiline()` `.placeholder(x)` `.icon(Icon)` |
 | `switch` | `.on_toggle(msg)` |
+| `checkbox` | `.on_toggle(msg)` |
+| `slider` | `.on_change(Msg::Variante)` (un `f64`) `.step(x)` `.unit("kg")` |
+| `select` | `.on_select(Msg::Variante)` (un `usize`) `.placeholder(x)` |
+| `date_field`, `time_field` | `.on_input(Msg::Variante)` (un `String`) `.placeholder(x)` |
 | `item` | `.on_toggle(msg)` `.on_click(msg)` |
 | `menu_item` | `.on_click(msg)` |
 | `stepper` | `.on_less(msg)` `.on_more(msg)` |
@@ -83,14 +92,16 @@ Dans `update`, avec `use p_rust::device::{Error, Notification, Photo, Position};
 
 - avec réponse : `ctx.take_photo(f)`, `ctx.pick_photo(f)` (`Result<Photo, Error>`), `ctx.locate(f)` (`Result<Position, Error>`),
   `ctx.notify(Notification::new(id, titre, texte).after_seconds(n), f)` (`Result<(), Error>`)
+- vocal et vidéo : `ctx.record(f)` (`Result<(), Error>`), `ctx.stop_recording(f)` et `ctx.pick_video(f)` (`Result<Media, Error>`),
+  `ctx.cancel_recording()` ; envoi avec `Request::post(url).media(&media)`
 - sans réponse : `ctx.call(numero)`, `ctx.sms(numero, texte)`, `ctx.email(adresse, sujet, texte)`, `ctx.open(url)`,
   `ctx.share(texte)`, `ctx.copy(texte)`, `ctx.vibrate()`, `ctx.cancel_notification(id)`, `ctx.delete_photo(&photo)`
 
 `f` est souvent une variante de `Msg`. `Error` vaut `Denied`, `Cancelled`, `Unavailable` ou `NotDeclared`.
-Notifications et position : ajoute `permissions = ["notifications", "position"]` sous `[package.metadata.p-rust]`.
+Notifications, position et micro : ajoute `permissions = ["notifications", "position", "micro"]` sous `[package.metadata.p-rust]`.
 Une `Photo` se garde avec `save` et s'envoie avec `Request::post(url).photo(&photo)`.
 Il y a deux types `Error` : `p_rust::http::Error` et `p_rust::device::Error`. Renomme l'un des deux si tu utilises les deux.
-Non disponibles : notifications venant d'un serveur, vidéo, son, cartes, Bluetooth.
+Notifications venant d'un serveur : sur le web seulement, avec `ctx.subscribe_push`. Non disponible : Bluetooth.
 
 ## Tester
 

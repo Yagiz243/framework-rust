@@ -12,7 +12,7 @@ const AIDE: &str = "P-Rust : des applications mobiles écrites en Rust
 
   p-rust new <nom>              crée une application
       --modele <modele>         depart (par défaut), compteur, taches, boutique,
-                                telephone
+                                formulaire, telephone
       --framework <dossier>     utilise une copie locale de P-Rust
   p-rust run web                essaie l'application dans le navigateur
   p-rust run android            l'installe sur un téléphone ou un émulateur

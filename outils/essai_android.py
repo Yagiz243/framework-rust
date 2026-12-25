@@ -60,7 +60,7 @@ def lancer(app):
     adb("shell", "am", "start", "-W", "-n", f"framework.rust.{app}/prust.MainActivity")
 
 
-for app in ("compteur", "taches", "boutique", "carnet", "telephone", "discussion"):
+for app in ("compteur", "taches", "boutique", "carnet", "telephone", "formulaire", "discussion"):
     adb("install", "-r", f"target/p-rust/{app}.apk")
 
 def toucher_loin(texte):
@@ -130,6 +130,36 @@ time.sleep(1)
 capture("26-discussions")
 print("Palabre : réussi.")
 
+
+# Le formulaire : listes, date, heure, curseur, cases.
+lancer("formulaire")
+toucher("Départ")
+toucher("Kinshasa")
+toucher("Arrivée")
+capture("27-liste")
+toucher("Matadi")
+toucher("Jour du départ")
+time.sleep(1)
+capture("28-date")
+toucher("OK")
+toucher("Heure du départ")
+time.sleep(1)
+capture("29-heure")
+toucher("OK")
+bornes = next(b for t, c, b in textes() if c and c.endswith("SeekBar"))
+x1, y1, x2, y2 = map(int, re.findall(r"\d+", bornes))
+adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+attendre("20 kg")
+toucher_loin("Aller-retour")
+attendre("Jour du retour")
+toucher_loin("J'accepte les conditions du voyage")
+capture("30-formulaire")
+toucher_loin("Aller-retour")
+toucher("Préparer ma demande")
+attendre("Demande prête")
+time.sleep(1)
+capture("31-demande")
+print("Formulaire : réussi.")
 
 lancer("compteur")
 toucher("Ajouter")
