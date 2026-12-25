@@ -500,7 +500,7 @@ private fun Node(w: JSONObject, modifier: Modifier = Modifier, section: Boolean 
             w.nodes().forEach { c ->
                 val selected = c.getBoolean("selected")
                 Surface(
-                    selected, { Bridge.click(c.id("click")) }, Modifier.height(44.dp), shape = CircleShape,
+                    selected = selected, onClick = { Bridge.click(c.id("click")) }, modifier = Modifier.height(44.dp), shape = CircleShape,
                     color = if (selected) colors.primary else colors.surface,
                     contentColor = if (selected) colors.onPrimary else colors.onSurface,
                     border = if (selected) null else BorderStroke(1.dp, colors.outline),
