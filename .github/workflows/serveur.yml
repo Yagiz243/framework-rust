@@ -2,7 +2,7 @@
 name: Serveur
 on:
   push:
-    paths: ["Dockerfile", "Cargo.lock", "docs/palabre/**", "exemples/discussion/**", ".github/workflows/serveur.yml"]
+    paths: ["Dockerfile", "Cargo.lock", "docs/palabre/**", "exemples/discussion/**", "outils/essai_push.py", ".github/workflows/serveur.yml"]
 permissions:
   contents: read
 jobs:
@@ -24,3 +24,7 @@ jobs:
           curl -fsS -H "$json" -d '{"numero":"0812345678","nom":"Awa","mot_de_passe":"motdepasse"}' localhost:10000/inscription | grep -q jeton
           docker restart palabre && sleep 3
           curl -fsS -H "$json" -d '{"numero":"0812345678","mot_de_passe":"motdepasse"}' localhost:10000/connexion | grep -q Awa
+      - name: Vraie notification avec Palabre fermée
+        run: |
+          pip install --quiet --break-system-packages playwright
+          xvfb-run -a python3 outils/essai_push.py http://localhost:10000/ || { docker logs palabre; exit 1; }

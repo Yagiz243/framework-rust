@@ -4,6 +4,9 @@ use p_rust::device::{self, Media, Notification, Photo, Position};
 use p_rust::http::{Error, Request};
 use p_rust::live::Event;
 use p_rust::*;
+use serde::{Deserialize, Serialize};
+
+const WEB: bool = cfg!(target_arch = "wasm32");
 
 /// Adresse du serveur. Sur le web, c'est le serveur lui-même qui donne la page : rien à préciser.
 const SERVEUR: &str = match option_env!("PALABRE_SERVEUR") {
@@ -38,6 +41,8 @@ pub struct Palabre {
     attente: bool,
     erreur: Option<String>,
     en_ligne: bool,
+    /// Palabre n'est pas à l'écran.
+    cachee: bool,
     conversations: Vec<Conversation>,
     /// Page d'ajout par numéro.
     ajout: bool,
@@ -47,6 +52,26 @@ pub struct Palabre {
     /// Qui écrit en ce moment, et combien d'attentes sont en cours pour l'effacer.
     ecrit: Vec<(String, u32)>,
     signale: bool,
+    /// Messages à envoyer dès que la connexion revient.
+    en_attente: Vec<(String, Contenu)>,
+    push: Push,
+    cle_push: Option<String>,
+}
+
+/// Les notifications quand Palabre est fermée.
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub enum Push {
+    #[default]
+    Proposer,
+    Actif,
+    Refuse,
+}
+
+/// Ce qui reste sur le téléphone.
+#[derive(Serialize, Deserialize)]
+struct Sauvegarde {
+    session: Option<Session>,
+    push: Push,
 }
 
 #[derive(Clone)]
@@ -89,6 +114,11 @@ pub enum Msg {
     Carte(f64, f64),
     PlusEcrit(String),
     PeutSignaler,
+    ClePush(Result<Option<String>, Error>),
+    ActiverPush,
+    PasDePush,
+    Abonne(Result<String, device::Error>),
+    AbonnementGarde(Result<String, Error>),
     Notifie,
 }
 
@@ -176,7 +206,7 @@ impl Palabre {
 
     fn quitter(&mut self, raison: Option<String>, ctx: &mut Ctx<Msg>) {
         ctx.disconnect("direct");
-        *self = Palabre { erreur: raison, ..Palabre::default() };
+        *self = Palabre { erreur: raison, push: self.push, ..Palabre::default() };
     }
 
     fn echec(&mut self, erreur: Error, ctx: &mut Ctx<Msg>) {
@@ -211,8 +241,18 @@ impl Palabre {
         }
     }
 
-    fn envoyer(&self, a: String, contenu: Contenu, ctx: &mut Ctx<Msg>) {
-        self.dire(VersServeur::Envoyer { a, contenu }, ctx);
+    fn envoyer(&mut self, a: String, contenu: Contenu, ctx: &mut Ctx<Msg>) {
+        if self.en_ligne {
+            self.dire(VersServeur::Envoyer { a, contenu }, ctx);
+        } else {
+            self.en_attente.push((a, contenu));
+        }
+    }
+
+    fn abonner(&self, ctx: &mut Ctx<Msg>) {
+        if let Some(cle) = &self.cle_push {
+            ctx.subscribe_push(cle, Msg::Abonne);
+        }
     }
 
     fn recevoir(&mut self, avec: Profil, m: Message, ctx: &mut Ctx<Msg>) {
@@ -224,7 +264,10 @@ impl Palabre {
         } else if de_lui {
             // Un numéro par personne : un nouveau message remplace l'ancien.
             let id = avec.numero.bytes().fold(7u32, |n, b| n.wrapping_mul(31).wrapping_add(b as u32)) & 0x7fff_ffff;
-            ctx.notify(Notification::new(id, &avec.nom, resume(&m.contenu)), |_| Msg::Notifie);
+            // Sur le web, si on reçoit ceci, la page est à l'écran : pas besoin de notification.
+            if !WEB {
+                ctx.notify(Notification::new(id, &avec.nom, resume(&m.contenu)), |_| Msg::Notifie);
+            }
             ctx.vibrate();
         }
         let ancienne = self.conversations.iter().position(|c| c.avec.numero == avec.numero);
@@ -244,7 +287,13 @@ impl Palabre {
             VersApp::Bienvenue => {
                 self.en_ligne = true;
                 self.erreur = None;
+                for (a, contenu) in std::mem::take(&mut self.en_attente) {
+                    self.envoyer(a, contenu, ctx);
+                }
                 self.charger(ctx);
+                if WEB && self.cle_push.is_none() && self.push != Push::Refuse {
+                    ctx.send(Request::get(format!("{SERVEUR}/push")), |r| Msg::ClePush(r.json()));
+                }
             }
             VersApp::Message { avec, message } => self.recevoir(avec, message, ctx),
             VersApp::Etat { avec, etat } => {
@@ -313,6 +362,16 @@ impl Palabre {
     fn vue_liste(&self, session: &Session) -> Widget<Msg> {
         let mut corps = Vec::new();
         self.montrer_erreur(&mut corps);
+        if self.push == Push::Proposer && self.cle_push.is_some() {
+            corps.push(card([
+                text("Ne rate aucun message").style(Style::Heading),
+                text("Reçois une notification même quand Palabre est fermée."),
+                row([
+                    button("Plus tard").on_click(Msg::PasDePush),
+                    button("Activer").primary().on_click(Msg::ActiverPush),
+                ]),
+            ]));
+        }
         if self.conversations.is_empty() {
             corps.push(picture(logo()).height(150));
             corps.push(text("Aucune discussion").style(Style::Heading).center());
@@ -462,6 +521,17 @@ impl App for Palabre {
         self.rejoindre(ctx);
     }
 
+    /// Hors de l'écran, on se déconnecte : le serveur sait alors qu'il doit envoyer une notification.
+    fn visible(&mut self, visible: bool, ctx: &mut Ctx<Msg>) {
+        self.cachee = !visible;
+        if visible {
+            self.rejoindre(ctx);
+        } else {
+            ctx.disconnect("direct");
+            self.en_ligne = false;
+        }
+    }
+
     fn update(&mut self, msg: Msg, ctx: &mut Ctx<Msg>) {
         match msg {
             Msg::Notifie => {}
@@ -497,7 +567,7 @@ impl App for Palabre {
                 ctx.send(requete, |r| Msg::Connecte(r.json()));
             }
             Msg::Connecte(Ok(session)) => {
-                *self = Palabre { session: Some(session), ..Palabre::default() };
+                *self = Palabre { session: Some(session), push: self.push, ..Palabre::default() };
                 self.rejoindre(ctx);
             }
             Msg::Quitter => {
@@ -520,10 +590,35 @@ impl App for Palabre {
                 }
             }
             Msg::Reprendre => {
-                if !self.en_ligne {
+                if !self.en_ligne && !self.cachee {
                     self.rejoindre(ctx);
                 }
             }
+            Msg::ClePush(cle) => {
+                self.cle_push = cle.ok().flatten();
+                // L'abonnement peut changer avec le temps : on le redonne au serveur à chaque ouverture.
+                if self.push == Push::Actif {
+                    self.abonner(ctx);
+                }
+            }
+            Msg::ActiverPush => {
+                self.erreur = None;
+                self.abonner(ctx);
+            }
+            Msg::PasDePush => self.push = Push::Refuse,
+            Msg::Abonne(Ok(abonnement)) => {
+                let requete = Request { body: Some(abonnement), ..Request::post(format!("{SERVEUR}/push")) };
+                let requete = self.requete(requete.header("Content-Type", "application/json"));
+                ctx.send(requete, |r| Msg::AbonnementGarde(r.text()));
+            }
+            Msg::Abonne(Err(e)) => {
+                self.push = Push::Proposer;
+                self.erreur = Some(match e {
+                    device::Error::Denied => "Notifications bloquées. Autorise-les pour ce site dans les réglages du navigateur.",
+                    _ => "Sur iPhone : touche Partager, puis « Sur l'écran d'accueil ». Ouvre Palabre avec sa nouvelle icône, connecte-toi et réessaie.",
+                }.into());
+            }
+            Msg::AbonnementGarde(Ok(_)) => self.push = Push::Actif,
             Msg::Conversations(Ok(liste)) => self.conversations = liste,
             Msg::Ajouter => {
                 self.ajout = true;
@@ -544,7 +639,7 @@ impl App for Palabre {
                 self.attente = false;
                 self.trouve = Some(profil);
             }
-            Msg::Connecte(Err(e)) | Msg::Trouve(Err(e)) | Msg::Conversations(Err(e)) => {
+            Msg::AbonnementGarde(Err(e)) | Msg::Connecte(Err(e)) | Msg::Trouve(Err(e)) | Msg::Conversations(Err(e)) => {
                 self.attente = false;
                 self.echec(e, ctx);
             }
@@ -717,11 +812,15 @@ impl App for Palabre {
     }
 
     fn save(&self) -> Option<String> {
-        serde_json::to_string(&self.session).ok()
+        serde_json::to_string(&Sauvegarde { session: self.session.clone(), push: self.push }).ok()
     }
 
     fn load(&mut self, saved: &str) {
-        self.session = serde_json::from_str(saved).unwrap_or_default();
+        match serde_json::from_str::<Sauvegarde>(saved) {
+            Ok(s) => (self.session, self.push) = (s.session, s.push),
+            // La première version ne gardait que la session.
+            Err(_) => self.session = serde_json::from_str(saved).unwrap_or_default(),
+        }
     }
 
     fn theme(&self) -> Theme {
@@ -824,6 +923,18 @@ mod tests {
         assert!(requete.headers.iter().any(|(_, v)| v == "audio/mp4"));
         app.update(msg, &mut ctx);
         assert!(matches!(vide(&mut ctx), Device::Emit { text, .. } if text.contains(r#""secondes":4"#)));
+    }
+
+    #[test]
+    fn envoie_plus_tard_ce_qui_n_a_pas_pu_partir() {
+        let (mut app, mut ctx) = en_ligne();
+        app.visible(false, &mut ctx);
+        assert!(matches!(vide(&mut ctx), Device::Disconnect(_)));
+        app.envoyer(ben().numero, Contenu::Texte("Plus tard".into()), &mut ctx);
+        app.visible(true, &mut ctx);
+        assert!(matches!(vide(&mut ctx), Device::Connect { .. }));
+        arrive(&mut app, &mut ctx, VersApp::Bienvenue);
+        assert!(matches!(vide(&mut ctx), Device::Emit { text, .. } if text.contains("Plus tard")));
     }
 
     #[test]

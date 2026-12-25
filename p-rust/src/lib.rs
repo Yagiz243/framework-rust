@@ -84,6 +84,9 @@ pub trait App: Default {
 
     /// Appelé une fois au démarrage, après `load`.
     fn start(&mut self, _ctx: &mut Ctx<Self::Msg>) {}
+
+    /// La page passe à l'arrière-plan (`false`) ou revient à l'écran (`true`). Sur le web seulement.
+    fn visible(&mut self, _visible: bool, _ctx: &mut Ctx<Self::Msg>) {}
 }
 
 enum Call {
@@ -167,6 +170,18 @@ impl<M> Ctx<M> {
     /// Annule une notification prévue, ou retire celle qui est affichée.
     pub fn cancel_notification(&mut self, id: u32) {
         self.tell(Device::CancelNotification(id));
+    }
+
+    /// Demande l'accord pour les notifications envoyées par un serveur, même quand la page est fermée.
+    /// `key` est la clé publique VAPID du serveur. La réponse est l'abonnement, en JSON, à donner au serveur.
+    /// À appeler après un appui sur un bouton. Disponible sur le web seulement ; sur iPhone, la page
+    /// doit d'abord être ajoutée à l'écran d'accueil.
+    pub fn subscribe_push(
+        &mut self,
+        key: impl Into<String>,
+        reply: impl FnOnce(Result<String, device::Error>) -> M + 'static,
+    ) {
+        self.ask(Device::SubscribePush(key.into()), |r| reply(device::result(r)));
     }
 
     /// Demande la position. Il faut `permissions = ["position"]` dans Cargo.toml.
@@ -986,6 +1001,12 @@ impl<A: App> Runtime<A> {
         self.render();
     }
 
+    /// L'afficheur signale que l'application est cachée ou revenue.
+    pub fn visible(&mut self, visible: bool) {
+        self.app.visible(visible, &mut self.ctx);
+        self.render();
+    }
+
     /// Prépare les nouvelles requêtes, en JSON. Chacune n'est donnée qu'une fois.
     pub fn take_requests(&mut self) {
         self.requests.clear();
@@ -1425,6 +1446,10 @@ macro_rules! export_app {
         #[unsafe(no_mangle)]
         pub extern "C" fn ui_start() {
             RUNTIME.with(|r| r.borrow_mut().start())
+        }
+        #[unsafe(no_mangle)]
+        pub extern "C" fn ui_visible(visible: u32) {
+            RUNTIME.with(|r| r.borrow_mut().visible(visible != 0))
         }
         #[unsafe(no_mangle)]
         pub extern "C" fn ui_take_requests() {

@@ -1,0 +1,9 @@
+{
+  "name": "@@NOMJSON@@",
+  "short_name": "@@NOMJSON@@",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "@@COULEUR@@",
+  "theme_color": "@@COULEUR@@",
+  "icons": [{ "src": "icon.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any maskable" }]
+}

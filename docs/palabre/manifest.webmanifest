@@ -1,0 +1,9 @@
+{
+  "name": "Palabre",
+  "short_name": "Palabre",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#62C0F7",
+  "theme_color": "#62C0F7",
+  "icons": [{ "src": "icon.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any maskable" }]
+}

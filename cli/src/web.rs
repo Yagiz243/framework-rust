@@ -1,12 +1,14 @@
 //! `p-rust build web` et `p-rust run web`
 use crate::nouveau::ecrire;
-use crate::projet::Projet;
+use crate::projet::{copier, Projet};
 use crate::Resultat;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 
 const PAGE: &str = include_str!("../modeles/web/index.html");
+const OUVRIER: &str = include_str!("../modeles/web/sw.js");
+const MANIFESTE: &str = include_str!("../modeles/web/manifest.webmanifest");
 const POLICES: [(&str, &[u8]); 5] = [
     ("figtree-400.woff2", include_bytes!("../modeles/web/fonts/figtree-400.woff2")),
     ("figtree-600.woff2", include_bytes!("../modeles/web/fonts/figtree-600.woff2")),
@@ -29,6 +31,16 @@ pub fn construire() -> Resultat<PathBuf> {
     ecrire(&dossier.join("index.html"), page.as_bytes())?;
     for (nom, contenu) in POLICES {
         ecrire(&dossier.join("fonts").join(nom), contenu)?;
+    }
+    ecrire(&dossier.join("sw.js"), OUVRIER.as_bytes())?;
+    let nom = serde_json::Value::from(projet.nom.as_str()).to_string();
+    let manifeste = MANIFESTE.replace("\"@@NOMJSON@@\"", &nom).replace("@@COULEUR@@", &projet.couleur);
+    ecrire(&dossier.join("manifest.webmanifest"), manifeste.as_bytes())?;
+    ecrire(&dossier.join("icon.png"), &crate::ios::icone(&projet.couleur))?;
+    // Le dossier `web/` de l'application passe par-dessus : son icône, par exemple.
+    let ajouts = projet.dossier.join("web");
+    if ajouts.is_dir() {
+        copier(&ajouts, &dossier)?;
     }
     Ok(dossier)
 }
@@ -60,6 +72,9 @@ fn repondre(mut connexion: TcpStream, dossier: &Path) -> Option<()> {
     let chemin = ligne.split(' ').nth(1)?.split('?').next()?;
     let trouve = match chemin {
         "/" | "/index.html" => Some(("index.html".to_string(), "text/html; charset=utf-8")),
+        "/sw.js" => Some(("sw.js".to_string(), "text/javascript")),
+        "/icon.png" => Some(("icon.png".to_string(), "image/png")),
+        "/manifest.webmanifest" => Some(("manifest.webmanifest".to_string(), "application/manifest+json")),
         _ => POLICES
             .iter()
             .find(|(nom, _)| chemin == format!("/fonts/{nom}"))
