@@ -1,5 +1,5 @@
 [workspace]
-members = ["ui", "compteur", "taches", "boutique"]
+members = ["p-rust", "cli", "exemples/compteur", "exemples/taches", "exemples/boutique", "exemples/carnet/app", "exemples/carnet/types", "exemples/carnet/serveur"]
 resolver = "2"
 
 [profile.release]

@@ -4,3 +4,6 @@ jniLibs/
 build/
 captures/
 local.properties
+*.db
+/premiere-app/
+serveur.log

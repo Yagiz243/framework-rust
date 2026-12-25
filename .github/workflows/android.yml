@@ -1,7 +1,7 @@
 name: Android
 on:
   push:
-    paths-ignore: ["docs/**", "web/**", "README.md"]
+    paths-ignore: ["docs/**", "README.md", "GUIDE.md", "LICENSE"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,23 +14,29 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.10.2" }
       # Garde la même signature d'essai d'une version à l'autre.
       - uses: actions/cache@v4
         with: { path: ~/.android/debug.keystore, key: signature-essai-v1 }
       - name: Tests Rust
-        run: cargo test
-      - name: Compiler Rust pour Android
+        run: cargo test --workspace
+      - name: Installer l'outil p-rust
+        run: cargo install --path cli
+      - name: Fabriquer les APK des exemples
         run: |
-          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-          sh android/rust.sh
-      - name: Fabriquer les APK
-        working-directory: android
-        run: gradle --no-daemon assembleRelease
+          for app in compteur taches boutique carnet/app; do (cd "exemples/$app" && p-rust build android); done
+      - name: Créer une application neuve
+        run: |
+          p-rust doctor
+          p-rust new premiere-app --framework p-rust
+          cd premiere-app && cargo test
+      - name: Lancer le serveur du carnet
+        run: |
+          cargo build -p carnet-serveur
+          nohup ./target/debug/carnet-serveur > serveur.log 2>&1 &
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: android/app/build/outputs/apk/*/release/*.apk
+          path: target/p-rust/*.apk
       - name: Activer KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -43,11 +49,10 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          working-directory: android
-          script: python3 essai.py
+          script: python3 outils/essai_android.py
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: captures, path: android/captures, if-no-files-found: ignore }
+        with: { name: captures, path: captures, if-no-files-found: ignore }
   # Range les captures dans la branche `captures`, visible depuis un téléphone.
   captures:
     needs: apk
@@ -83,11 +88,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          cp apk/boutique/release/*.apk wenze.apk
-          cp apk/taches/release/*.apk taches.apk
-          cp apk/compteur/release/*.apk compteur.apk
+          cp apk/boutique.apk wenze.apk
+          cp apk/taches.apk apk/compteur.apk .
           cat > notes.md <<'FIN'
-          Applications de démonstration pour Android 8 ou plus, faites avec notre framework Rust.
+          Applications de démonstration pour Android 8 ou plus, faites avec P-Rust.
 
           - `wenze.apk` : un marché avec connexion simulée, catalogue, favoris et panier
           - `taches.apk` : une liste de tâches

@@ -1,0 +1,15 @@
+[package]
+name = "p-rust"
+description = "Écrire des applications mobiles en Rust"
+license = "MIT"
+repository = "https://github.com/Yagiz243/framework-rust"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = "1"
+serde_json = "1"
+
+# Le pont Android ; toujours compilé sauf pour le web, donc vérifié aussi sur ordinateur.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+jni-sys = "0.3"

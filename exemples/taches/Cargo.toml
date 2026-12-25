@@ -1,0 +1,18 @@
+[package]
+name = "taches"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+p-rust = { path = "../../p-rust" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[package.metadata.p-rust]
+nom = "Mes tâches"
+id = "framework.rust.taches"
+couleur = "#FFC91F"
+description = "Une liste de tâches avec des notes et des thèmes."

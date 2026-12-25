@@ -1,0 +1,12 @@
+#!/bin/sh
+# Refait les pages de docs/ avec l'outil p-rust de ce dépôt.
+set -e
+cd "$(dirname "$0")/.."
+racine=$(pwd)
+cargo build --quiet --package p-rust-cli
+for paire in compteur:index taches:taches boutique:wenze; do
+    app="${paire%%:*}"
+    (cd "exemples/$app" && "$racine/target/debug/p-rust" build web)
+    cp "target/p-rust/web/$app/index.html" "docs/${paire##*:}.html"
+    cp target/p-rust/web/"$app"/fonts/* docs/fonts/
+done

@@ -1,0 +1,47 @@
+//! `p-rust` : crée, essaie et construit des applications P-Rust.
+mod android;
+mod nouveau;
+mod outils;
+mod projet;
+mod web;
+
+type Resultat<T = ()> = Result<T, String>;
+
+const AIDE: &str = "P-Rust : des applications mobiles écrites en Rust
+
+  p-rust new <nom>              crée une application
+      --modele <modele>         depart (par défaut), compteur, taches ou boutique
+      --framework <dossier>     utilise une copie locale de P-Rust
+  p-rust run web                essaie l'application dans le navigateur
+  p-rust run android            l'installe sur un téléphone ou un émulateur
+  p-rust build web              fabrique les pages web
+  p-rust build android          fabrique l'APK
+  p-rust doctor                 vérifie ce qui est installé
+
+Guide : https://github.com/Yagiz243/framework-rust/blob/main/GUIDE.md";
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mots: Vec<&str> = args.iter().map(String::as_str).collect();
+    let resultat = match mots.as_slice() {
+        ["new", reste @ ..] => nouveau::creer(reste),
+        ["run", "web"] => web::lancer(),
+        ["run", "android"] => android::lancer(),
+        ["build", "web"] => web::construire().map(|d| println!("Pages prêtes : {}", d.display())),
+        ["build", "android"] => android::construire(None).map(|apk| println!("APK prêt : {}", apk.display())),
+        ["doctor"] => outils::verifier(),
+        [] | ["help" | "--help" | "-h"] => {
+            println!("{AIDE}");
+            Ok(())
+        }
+        ["--version" | "-V"] => {
+            println!("p-rust {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        _ => Err(format!("Commande inconnue : {}\n\n{AIDE}", mots.join(" "))),
+    };
+    if let Err(message) = resultat {
+        eprintln!("Erreur : {message}");
+        std::process::exit(1);
+    }
+}

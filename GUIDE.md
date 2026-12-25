@@ -1,0 +1,196 @@
+# Guide de P-Rust
+
+1. [Installer](#installer)
+2. [Créer une application](#créer-une-application)
+3. [Comprendre le code](#comprendre-le-code)
+4. [Garder des données](#garder-des-données)
+5. [Parler à un serveur](#parler-à-un-serveur)
+6. [Faire le backend](#faire-le-backend)
+7. [Fabriquer l'APK](#fabriquer-lapk)
+8. [Tu ne connais pas Rust ?](#tu-ne-connais-pas-rust-)
+
+## Installer
+
+1. Installe Rust depuis [rustup.rs](https://rustup.rs).
+2. Installe l'outil :
+
+   ```
+   cargo install --git https://github.com/Yagiz243/framework-rust p-rust-cli
+   ```
+
+C'est tout pour essayer une application dans le navigateur. Pour fabriquer un APK sur ton ordinateur, installe
+aussi [Android Studio](https://developer.android.com/studio), puis dans **SDK Manager > SDK Tools** coche
+**NDK (Side by side)**. La commande `p-rust doctor` dit ce qui manque.
+
+## Créer une application
+
+```
+p-rust new mon-app
+cd mon-app
+p-rust run web        # dans le navigateur
+p-rust run android    # sur un téléphone branché ou un émulateur
+```
+
+Pour partir d'une application déjà faite, ajoute `--modele` : `compteur`, `taches` ou `boutique`.
+
+```
+p-rust new ma-boutique --modele boutique
+```
+
+Le nom affiché, l'identifiant et la couleur de l'icône se règlent dans `Cargo.toml`, sous `[package.metadata.p-rust]`.
+
+## Comprendre le code
+
+Une application a trois parties. Voici un compteur complet :
+
+```rust
+use p_rust::*;
+
+// 1. L'état : ce que l'application retient.
+#[derive(Default)]
+struct Compteur { total: i32 }
+
+// 2. Les messages : ce que l'utilisateur peut faire.
+#[derive(Clone)]
+enum Msg { Ajouter }
+
+impl App for Compteur {
+    type Msg = Msg;
+
+    // Un message arrive : on change l'état.
+    fn update(&mut self, msg: Msg, _ctx: &mut Ctx<Msg>) {
+        match msg {
+            Msg::Ajouter => self.total += 1,
+        }
+    }
+
+    // 3. L'écran, décrit à partir de l'état.
+    fn view(&self) -> Widget<Msg> {
+        screen("Compteur", [
+            text(self.total).style(Style::Display),
+            button("Ajouter").primary().on_click(Msg::Ajouter),
+        ])
+    }
+}
+
+export_app!(Compteur);
+```
+
+Après chaque message, P-Rust appelle `view` et met l'écran à jour. Pour changer de page, garde la page active dans
+l'état et choisis l'écran avec `match`. La liste des composants est dans
+[AGENTS.md](cli/modeles/depart/AGENTS.md#composants).
+
+## Garder des données
+
+Ajoute deux fonctions à `impl App`. P-Rust enregistre ce texte sur le téléphone et le rend au démarrage :
+
+```rust
+fn save(&self) -> Option<String> {
+    serde_json::to_string(&self.donnees).ok()
+}
+
+fn load(&mut self, saved: &str) {
+    if let Ok(donnees) = serde_json::from_str(saved) {
+        self.donnees = donnees;
+    }
+}
+```
+
+Ces données ne sont pas chiffrées par P-Rust. N'y mets jamais de mot de passe.
+
+## Parler à un serveur
+
+```rust
+use p_rust::http::{Error, Request};
+
+// Dans update :
+Msg::Charger => {
+    ctx.send(Request::get("https://exemple.com/notes"), |reponse| Msg::Notes(reponse.json()));
+}
+Msg::Notes(Ok(notes)) => self.notes = notes,
+Msg::Notes(Err(Error::Unreachable)) => self.erreur = Some("Pas de connexion.".into()),
+Msg::Notes(Err(_)) => self.erreur = Some("Le serveur a eu un problème.".into()),
+```
+
+`send` n'attend pas : l'application reste fluide, et la réponse revient plus tard sous forme de message. Il existe
+aussi `post`, `put` et `delete`, avec `.json(&valeur)` pour envoyer des données et `.bearer(&jeton)` pour prouver
+qui est connecté.
+
+## Faire le backend
+
+Le backend est un programme à part, sur un serveur. Il peut être écrit en Rust, en Node.js, en PHP ou autre : il doit
+seulement recevoir et rendre du JSON.
+
+`exemples/carnet` est un exemple complet, avec comptes et notes. Lance le serveur dans un terminal :
+
+```
+cargo run -p carnet-serveur
+```
+
+et l'application dans un autre :
+
+```
+cd exemples/carnet/app
+p-rust run web
+```
+
+Voici ce que ce serveur sait faire. Le même contrat peut être écrit dans n'importe quel langage :
+
+| Requête | Envoie | Reçoit |
+|---|---|---|
+| `POST /inscription` | `{"nom", "mot_de_passe"}` | `{"nom", "jeton"}` |
+| `POST /connexion` | `{"nom", "mot_de_passe"}` | `{"nom", "jeton"}` |
+| `POST /deconnexion` | le jeton | rien |
+| `GET /notes` | le jeton | `[{"id", "texte"}]` |
+| `POST /notes` | le jeton, `{"texte"}` | `{"id", "texte"}` |
+| `DELETE /notes/{id}` | le jeton | rien |
+
+Avec Rust des deux côtés, l'application et le serveur partagent leurs types (`exemples/carnet/types`) : si tu changes
+un champ, le compilateur montre tout ce qu'il faut corriger.
+
+**Avant de mettre un serveur en ligne :**
+
+- utilise HTTPS : les applications Android de P-Rust refusent HTTP, sauf vers ton ordinateur pendant le développement
+- garde les mots de passe hachés, comme dans l'exemple, jamais en clair
+- limite le nombre d'essais de connexion : l'exemple ne le fait pas
+- vérifie sur le serveur à qui appartient chaque donnée
+- ne mets aucune clé secrète dans l'application, car on peut la lire dans l'APK
+- fais des sauvegardes de la base
+
+## Fabriquer l'APK
+
+```
+p-rust build android
+```
+
+L'APK se trouve dans `target/p-rust/`. Il fonctionne à partir d'Android 8.
+
+**Sans Android Studio** : envoie ton projet sur GitHub. Chaque nouveau projet contient un fichier qui demande à GitHub
+de fabriquer l'APK. Il se télécharge dans l'onglet **Actions**.
+
+Cet APK a une signature d'essai. Il s'installe à la main, mais le Play Store demande ta propre signature et un fichier
+AAB : P-Rust ne s'en occupe pas encore.
+
+Pour ajouter tes fichiers Android (une icône, par exemple), crée un dossier `android/` dans ton projet. Son contenu
+remplace celui de P-Rust. L'exemple `boutique` le fait pour son icône.
+
+## Tu ne connais pas Rust ?
+
+Une application P-Rust s'écrit en Rust : il n'y a pas encore de façon de s'en passer. Mais il en faut peu pour commencer.
+
+**1. Pars d'un modèle.** Crée une application avec `--modele boutique`, puis change les textes, les prix et les couleurs
+dans `src/lib.rs`. Relance `p-rust run web` après chaque changement.
+
+**2. Fais-toi aider par une IA.** Chaque nouveau projet contient `AGENTS.md`, un résumé de P-Rust fait pour les assistants.
+Donne-lui ce fichier et ton `src/lib.rs`, puis demande par exemple : « Ajoute une page Contacts dans la barre du bas. »
+Relis, puis lance `cargo test` et `p-rust run web`.
+
+**3. Apprends le nécessaire.** Pour une application P-Rust, ces notions suffisent au début :
+
+- les textes et les nombres : `String`, `i32`, `bool`
+- les groupes de données : `struct` et `Vec`
+- les choix : `enum`, `match` et `if`
+- les valeurs absentes : `Option`
+
+Les parties difficiles de Rust, comme les durées de vie ou les threads, ne servent presque jamais ici. Le
+[livre de Rust](https://jimskapt.github.io/rust-book-fr/) existe en français : les chapitres 1 à 6 et 8 couvrent cette liste.

@@ -1,9 +1,20 @@
-# Framework mobile en Rust
+# P-Rust
 
-Écris la logique et l'interface d'une application en Rust. Le framework l'affiche
-avec Jetpack Compose sur Android, et dans une page web pour l'essayer partout.
+Des applications mobiles écrites en Rust, du bouton jusqu'aux données. P-Rust les affiche avec
+Jetpack Compose sur Android, et dans une page web pour les essayer partout.
 
-## Essayer
+```
+cargo install --git https://github.com/Yagiz243/framework-rust p-rust-cli
+p-rust new mon-app
+cd mon-app
+p-rust run web
+```
+
+**[Lire le guide](GUIDE.md)** : installation, première application, Internet, backend et publication.
+
+P-Rust est jeune : l'API peut encore changer, et iOS n'est pas encore pris en charge.
+
+## Essayer les exemples
 
 | Application | Web | Android |
 |---|---|---|
@@ -12,17 +23,20 @@ avec Jetpack Compose sur Android, et dans une page web pour l'essayer partout.
 | Compteur | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/index.html) | [compteur.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/compteur.apk) |
 
 Ce sont des démonstrations : les produits et les prix sont inventés, et rien n'est payé.
+Un quatrième exemple, `exemples/carnet`, a une vraie connexion et un serveur en Rust. Il se lance sur ton ordinateur.
 
-## Le projet
+## Le dépôt
 
-- `ui/` : le framework (composants, messages, thèmes, illustrations, enregistrement)
-- `compteur/`, `taches/` et `boutique/` : les applications d'exemple
-- `web/` : l'afficheur web ; `docs/` : les pages construites
-- `android/` : l'afficheur Jetpack Compose
+- `p-rust/` : le framework
+- `cli/` : l'outil `p-rust`, avec les afficheurs web et Android
+- `exemples/` : les applications
+- `docs/` : les pages web construites par `outils/pages.sh`
 
-Tests : `cargo test`. Pages web : `rustup target add wasm32-unknown-unknown`, puis `sh web/construire.sh`.
+`cargo test --workspace` lance les tests. À chaque envoi, GitHub Actions fabrique les APK et les essaie dans un émulateur.
 
-À chaque envoi, GitHub Actions compile les APK et les essaie dans un émulateur. Les captures
-vont dans la branche `captures`, et les APK de `main` dans la version « essai ».
+## Licence
 
-Police : Figtree (SIL Open Font License, voir `docs/fonts`). Icônes : Material Icons (Apache 2.0).
+P-Rust est sous licence [MIT](LICENSE). La police Figtree est sous SIL Open Font License (voir `docs/fonts`),
+et les icônes viennent de Material Icons (Apache 2.0).
+
+P-Rust est un projet indépendant. Il n'est ni affilié à la Rust Foundation, ni approuvé par elle.
