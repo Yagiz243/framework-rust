@@ -1,6 +1,7 @@
 //! Le serveur de Palabre : comptes par numéro, messages en temps réel, photos, sons et vidéos.
 //! Il donne aussi la page web de l'application : un seul lien suffit.
 mod journal;
+mod push;
 
 use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
@@ -13,6 +14,7 @@ use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use discussion_types::*;
 use journal::{Journal, Resultat};
+use push::{Abonnement, Cle, Echec};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -51,6 +53,10 @@ enum Ligne {
     Message(Message),
     /// Les messages de `de` à `a` sont maintenant dans cet état.
     Etat { de: String, a: String, etat: Etat },
+    /// La clé du serveur pour les notifications, créée au premier démarrage.
+    Cle(String),
+    Abonne { empreinte: String, abonnement: Abonnement },
+    Desabonne { endpoint: String },
 }
 
 struct Compte {
@@ -72,6 +78,9 @@ struct Memoire {
     /// Essais de mot de passe ratés : nombre et début.
     essais: HashMap<String, (u32, i64)>,
     depots: HashMap<String, u32>,
+    cle: Option<Cle>,
+    /// Un abonnement par appareil, rangé par adresse, avec l'empreinte de sa session.
+    abonnements: HashMap<String, (String, Abonnement)>,
 }
 
 fn paire(a: &str, b: &str) -> (String, String) {
@@ -83,7 +92,15 @@ impl Memoire {
         match ligne {
             Ligne::Compte { numero, nom, hache } => drop(self.comptes.insert(numero, Compte { nom, hache })),
             Ligne::Session { empreinte, numero, expire } => drop(self.sessions.insert(empreinte, (numero, expire))),
-            Ligne::Fin { empreinte } => drop(self.sessions.remove(&empreinte)),
+            Ligne::Fin { empreinte } => {
+                self.sessions.remove(&empreinte);
+                self.abonnements.retain(|_, (e, _)| *e != empreinte);
+            }
+            Ligne::Cle(texte) => self.cle = Cle::lire(&texte),
+            Ligne::Abonne { empreinte, abonnement } => {
+                self.abonnements.insert(abonnement.endpoint.clone(), (empreinte, abonnement));
+            }
+            Ligne::Desabonne { endpoint } => drop(self.abonnements.remove(&endpoint)),
             Ligne::Message(m) => {
                 self.dernier_id = self.dernier_id.max(m.id);
                 self.fils.entry(paire(&m.de, &m.a)).or_default().push(m);
@@ -124,6 +141,16 @@ impl Memoire {
         self.presents.get(numero).is_some_and(|a| !a.is_empty())
     }
 
+    /// Les appareils à prévenir pour cette personne.
+    fn appareils(&self, numero: &str) -> Vec<Abonnement> {
+        let sien = |e: &str| self.sessions.get(e).is_some_and(|(n, expire)| n == numero && *expire > maintenant());
+        self.abonnements.values().filter(|(e, _)| sien(e)).map(|(_, a)| a.clone()).collect()
+    }
+
+    fn non_lus(&self, numero: &str) -> usize {
+        self.fils.values().flatten().filter(|m| m.a == numero && m.de != numero && m.etat < Etat::Lu).count()
+    }
+
     fn a_des_messages(&self, de: &str, a: &str, etat: Etat) -> bool {
         self.fils.get(&paire(de, a)).into_iter().flatten().any(|m| m.de == de && m.a == a && m.etat < etat)
     }
@@ -132,6 +159,7 @@ impl Memoire {
 struct Palabre {
     memoire: Mutex<Memoire>,
     journal: Journal,
+    http: reqwest::Client,
 }
 
 type Serveur = Arc<Palabre>;
@@ -145,7 +173,16 @@ impl Palabre {
                 Err(e) => eprintln!("ligne du journal ignorée : {e}"),
             }
         }
-        Ok(Arc::new(Palabre { memoire: Mutex::new(memoire), journal }))
+        if memoire.cle.is_none() {
+            let ligne = Ligne::Cle(Cle::nouvelle().ecrire());
+            journal.ajouter(serde_json::to_string(&ligne)?).await?;
+            memoire.appliquer(ligne);
+        }
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()?;
+        Ok(Arc::new(Palabre { memoire: Mutex::new(memoire), journal, http }))
     }
 
     /// Écrit dans le journal, puis change la mémoire. La mémoire reste verrouillée pendant ce temps.
@@ -172,7 +209,35 @@ impl Palabre {
         Ok(Json(Session { moi: memoire.profil(numero), jeton }))
     }
 
-    async fn poster(&self, moi: &str, a: &str, contenu: Contenu) -> Result<(), Erreur> {
+    /// Prévient quelqu'un qui n'a pas Palabre à l'écran. Se fait à part, sans retarder le message.
+    fn prevenir(self: &Arc<Self>, memoire: &Memoire, message: &Message) {
+        let Some(cle) = memoire.cle.clone() else { return };
+        let texte = serde_json::json!({
+            "title": memoire.profil(&message.de).nom,
+            "body": resume(&message.contenu),
+            "tag": message.de,
+            "badge": memoire.non_lus(&message.a),
+        })
+        .to_string();
+        for abonnement in memoire.appareils(&message.a) {
+            let (serveur, cle, texte) = (self.clone(), cle.clone(), texte.clone());
+            tokio::spawn(async move {
+                match push::envoyer(&serveur.http, &cle, &abonnement, &texte, maintenant()).await {
+                    Ok(()) => {}
+                    Err(Echec::Autre(e)) => eprintln!("notification : {e}"),
+                    Err(Echec::Parti) => {
+                        let mut memoire = serveur.memoire.lock().await;
+                        let ligne = Ligne::Desabonne { endpoint: abonnement.endpoint };
+                        if let Err(e) = serveur.noter(&mut memoire, ligne).await {
+                            eprintln!("journal : {e}");
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    async fn poster(self: &Arc<Self>, moi: &str, a: &str, contenu: Contenu) -> Result<(), Erreur> {
         verifier(&contenu)?;
         let mut memoire = self.memoire.lock().await;
         if !memoire.comptes.contains_key(a) {
@@ -193,10 +258,25 @@ impl Palabre {
         let pour_moi = VersApp::Message { avec: memoire.profil(a), message: message.clone() };
         memoire.dire(moi, &pour_moi);
         if a != moi {
+            if !memoire.en_ligne(a) {
+                self.prevenir(&memoire, &message);
+            }
             let pour_lui = VersApp::Message { avec: memoire.profil(moi), message };
             memoire.dire(a, &pour_lui);
         }
         Ok(())
+    }
+}
+
+/// Ce qu'on lit dans la notification.
+fn resume(contenu: &Contenu) -> String {
+    match contenu {
+        Contenu::Texte(t) if t.chars().count() > 160 => t.chars().take(160).collect::<String>() + "…",
+        Contenu::Texte(t) => t.clone(),
+        Contenu::Photo { .. } => "📷 Photo".into(),
+        Contenu::Audio { .. } => "🎤 Message vocal".into(),
+        Contenu::Video { .. } => "🎬 Vidéo".into(),
+        Contenu::Position { .. } => "📍 Position".into(),
     }
 }
 
@@ -382,6 +462,30 @@ async fn deposer(State(s): State<Serveur>, moi: Moi, entetes: HeaderMap, corps: 
     Ok(Json(Depot { media }))
 }
 
+/// La clé publique que le navigateur demande pour s'abonner.
+async fn cle_push(State(s): State<Serveur>) -> Json<Option<String>> {
+    Json(s.memoire.lock().await.cle.as_ref().map(Cle::publique))
+}
+
+async fn abonner(State(s): State<Serveur>, moi: Moi, Json(abonnement): Json<Abonnement>) -> Result<StatusCode, Erreur> {
+    if !abonnement.valide() {
+        return Err(Erreur(StatusCode::BAD_REQUEST, "Ce navigateur n'est pas reconnu."));
+    }
+    let mut memoire = s.memoire.lock().await;
+    let deja = memoire.abonnements.get(&abonnement.endpoint).is_some_and(|(e, a)| {
+        *e == moi.empreinte && a.keys.p256dh == abonnement.keys.p256dh && a.keys.auth == abonnement.keys.auth
+    });
+    if !deja {
+        // Une session, un appareil : le nouvel abonnement remplace l'ancien.
+        let anciens = memoire.abonnements.iter().filter(|(_, (e, _))| *e == moi.empreinte).map(|(a, _)| a.clone());
+        for endpoint in anciens.collect::<Vec<_>>() {
+            s.noter(&mut memoire, Ligne::Desabonne { endpoint }).await?;
+        }
+        s.noter(&mut memoire, Ligne::Abonne { empreinte: moi.empreinte, abonnement }).await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Lit `bytes=debut-fin`. Safari demande toujours les vidéos par morceaux.
 fn morceau(demande: &str, taille: usize) -> Option<(usize, usize)> {
     let (debut, fin) = demande.strip_prefix("bytes=")?.split_once('-')?;
@@ -526,6 +630,7 @@ fn routes(serveur: Serveur, page: &str) -> Router {
         .route("/messages/{numero}", get(messages))
         .route("/media", post(deposer).layer(DefaultBodyLimit::max(TAILLE_MAX)))
         .route("/media/{nom}", get(media))
+        .route("/push", get(cle_push).post(abonner))
         .route("/direct", any(direct))
         .route("/sante", get(|| async { "ok" }))
         .with_state(serveur)

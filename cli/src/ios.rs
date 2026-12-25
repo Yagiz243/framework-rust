@@ -126,7 +126,7 @@ fn simulateur() -> Resultat<String> {
 }
 
 /// L'icône par défaut : une coche sur la couleur de l'application, en PNG de 1024 pixels.
-fn icone(couleur: &str) -> Vec<u8> {
+pub fn icone(couleur: &str) -> Vec<u8> {
     const COTE: usize = 1024;
     let rouge_vert_bleu = |c: &str| {
         let n = u32::from_str_radix(&c[1..], 16).unwrap_or(0);

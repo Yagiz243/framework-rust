@@ -6,6 +6,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-title" content="@@TITRE@@">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
 <style>
 @font-face{font-family:Figtree;font-weight:400;font-display:swap;src:url(fonts/figtree-400.woff2) format("woff2")}
 @font-face{font-family:Figtree;font-weight:600;font-display:swap;src:url(fonts/figtree-600.woff2) format("woff2")}
@@ -194,7 +196,12 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
   const clock=at=>{
     const d=new Date(at*1000),today=d.toDateString()===new Date().toDateString();
     return new Intl.DateTimeFormat(undefined,today?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short'}).format(d)};
-  const show=q=>{try{new Notification(q.title,{body:q.body,tag:'p-rust-'+q.notification});return true}catch{return false}};
+  // Sur Android, une page ne peut montrer une notification que par son « service worker ».
+  const worker=async()=>{await navigator.serviceWorker.register('sw.js');return navigator.serviceWorker.ready};
+  const show=async q=>{
+    const o={body:q.body,tag:'p-rust-'+q.notification};
+    try{await(await worker()).showNotification(q.title,o);return true}catch{}
+    try{new Notification(q.title,o);return true}catch{return false}};
   const device=q=>{
     const id=q.id;
     if(q.kind==='take_photo')choose(id,true);
@@ -222,7 +229,17 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
       Notification.requestPermission().then(a=>{
         if(a!=='granted')reply(id,403);
         else if(q.delay){clearTimeout(timers[q.notification]);timers[q.notification]=setTimeout(show,q.delay*1000,q);reply(id,200,'null')}
-        else reply(id,show(q)?200:503,'null')})}
+        else show(q).then(ok=>reply(id,ok?200:503,'null'))})}
+    else if(q.kind==='subscribe_push'){
+      if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){reply(id,503);return}
+      Notification.requestPermission().then(async a=>{
+        if(a!=='granted'){reply(id,403);return}
+        try{
+          const m=(await worker()).pushManager,o={userVisibleOnly:true,applicationServerKey:q.key};let s;
+          // Un ancien abonnement, fait avec une autre clé, empêche le nouveau.
+          try{s=await m.subscribe(o)}catch(e){const old=await m.getSubscription();if(!old)throw e;await old.unsubscribe();s=await m.subscribe(o)}
+          reply(id,200,JSON.stringify(JSON.stringify(s)))
+        }catch(e){console.warn('push',e);reply(id,503)}})}
     else if(q.kind==='cancel_notification')clearTimeout(timers[q.notification]);
     else if(q.kind==='locate'){
       if(!navigator.geolocation){reply(id,503);return}
@@ -438,6 +455,9 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
     if(tree.stick&&(low||tree.title!==title))scrollTo(0,document.documentElement.scrollHeight);
     title=tree.title;save();send()};
   dark.onchange=draw;
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden)navigator.clearAppBadge?.()?.catch(()=>{});
+    x.ui_visible(document.hidden?0:1);draw()});
   app.replaceChildren(root);load();x.ui_start();draw();
 }).catch(e=>{app.textContent='L\'application ne s\'est pas chargée : '+e.message});
 }

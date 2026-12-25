@@ -65,6 +65,8 @@ pub enum Device {
     DeletePhoto(Photo),
     Notify(Notification),
     CancelNotification(u32),
+    /// Demande l'accord pour les notifications envoyées par un serveur.
+    SubscribePush(String),
     Locate,
     Share(String),
     Open(String),
@@ -91,6 +93,7 @@ impl Device {
                 "kind": "notify", "notification": n.id, "title": n.title, "body": n.body, "delay": n.delay,
             }),
             Device::CancelNotification(n) => json!({ "kind": "cancel_notification", "notification": n }),
+            Device::SubscribePush(key) => json!({ "kind": "subscribe_push", "key": key }),
             Device::Locate => json!({ "kind": "locate" }),
             Device::Share(text) => json!({ "kind": "share", "text": text }),
             Device::Open(url) => json!({ "kind": "open", "url": url }),
