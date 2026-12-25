@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -121,7 +122,8 @@ private fun PickerField(
 ) {
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        if (label.isNotEmpty()) Text(label, style = style("small"))
+        // Le champ porte déjà ce nom pour les lecteurs d'écran.
+        if (label.isNotEmpty()) Text(label, Modifier.clearAndSetSemantics {}, style = style("small"))
         Box {
             Surface(
                 onOpen,
