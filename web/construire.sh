@@ -9,7 +9,7 @@ modele = open('web/modele.html').read()
 for app, titre, resume, page in [
     ('compteur', 'Compteur', 'Un compteur tout simple.', 'index'),
     ('taches', 'Mes tâches', 'Une liste de tâches avec des notes et des thèmes.', 'taches'),
-    ('boutique', 'Wenze', 'Le marché frais, dans ta poche. Application de démonstration.', 'boutique'),
+    ('boutique', 'Wenze', 'Le marché frais, dans ta poche. Application de démonstration.', 'wenze'),
 ]:
     wasm = open(f'target/wasm32-unknown-unknown/release/{app}.wasm', 'rb').read()
     sortie = modele.replace('@@TITRE@@', titre).replace('@@RESUME@@', resume).replace('@@APP@@', app)
