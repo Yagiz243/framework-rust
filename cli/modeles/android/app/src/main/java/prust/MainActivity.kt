@@ -1,5 +1,6 @@
 package prust
 
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -27,12 +28,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -52,13 +57,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
+    private lateinit var device: Device
+
+    override fun onDestroy() {
+        if (Bridge.device === device) Bridge.device = null
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        device = Device(this)
+        Bridge.device = device
         Bridge.start(applicationContext)
         setContent {
             val state = Bridge.state
@@ -82,7 +98,7 @@ private fun JSONObject.nodes(name: String = "children"): List<JSONObject> {
 /** Vrai pour ce qui garde sa taille dans une ligne. */
 private fun JSONObject.fixed() = when (getString("type")) {
     "stepper", "tag", "avatar" -> true
-    "picture" -> getInt("size") > 0
+    "picture", "photo" -> getInt("size") > 0
     else -> false
 }
 
@@ -252,6 +268,7 @@ private fun Screen(w: JSONObject) {
         if (docked) colors.surface else colors.background,
     )
     BackHandler(enabled = back != null) { Bridge.click(back) }
+    w.optJSONObject("dialog")?.let { Question(it) }
     Scaffold(
         containerColor = colors.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -281,6 +298,39 @@ private fun Screen(w: JSONObject) {
             }
             if (!docked) Spacer(Modifier.navigationBarsPadding())
         }
+    }
+}
+
+@Composable
+private fun Question(w: JSONObject) {
+    val colors = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = { Bridge.click(w.id("no")) },
+        containerColor = colors.surface,
+        titleContentColor = colors.onSurface,
+        textContentColor = colors.onSurface,
+        shape = RoundedCornerShape(LocalRadius.current.dp),
+        title = { Text(w.getString("title"), style = style("section")) },
+        text = { Text(w.getString("text"), style = style("body")) },
+        confirmButton = {
+            TextButton({ Bridge.click(w.id("yes")) }) { Text(w.getString("confirm"), style = style("button")) }
+        },
+        dismissButton = {
+            TextButton({ Bridge.click(w.id("no")) }) { Text(w.getString("cancel"), style = style("button"), color = colors.onSurface) }
+        },
+    )
+}
+
+@Composable
+private fun Photo(id: String, modifier: Modifier) {
+    val context = LocalContext.current
+    val image by produceState<ImageBitmap?>(null, id) {
+        value = withContext(Dispatchers.IO) {
+            BitmapFactory.decodeFile(photoFile(context, id).path)?.asImageBitmap()
+        }
+    }
+    Box(modifier) {
+        image?.let { Image(it, "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
 }
 
@@ -466,6 +516,15 @@ private fun Node(w: JSONObject, modifier: Modifier = Modifier, section: Boolean 
                 val inner = if (size == 0) 14.dp else if (tint.isEmpty()) 0.dp else 9.dp
                 Art(w.getJSONObject("art"), Modifier.fillMaxSize().padding(inner))
             }
+        }
+
+        "photo" -> {
+            val size = w.getInt("size")
+            Photo(
+                w.getString("photo"),
+                (if (size > 0) modifier.size(size.dp) else modifier.fillMaxWidth().height(w.getInt("height").dp))
+                    .clip(RoundedCornerShape((radius * 0.72f).dp)).background(colors.surface),
+            )
         }
 
         "button" -> {

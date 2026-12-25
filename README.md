@@ -21,9 +21,10 @@ P-Rust est jeune : l'API peut encore changer, et iOS n'est pas encore pris en ch
 | Wenze, un marché | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/wenze.html) | [wenze.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/wenze.apk) |
 | Mes tâches | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/taches.html) | [taches.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/taches.apk) |
 | Compteur | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/index.html) | [compteur.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/compteur.apk) |
+| Téléphone, toutes les fonctions | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/telephone.html) | [telephone.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/telephone.apk) |
 
 Ce sont des démonstrations : les produits et les prix sont inventés, et rien n'est payé.
-Un quatrième exemple, `exemples/carnet`, a une vraie connexion et un serveur en Rust. Il se lance sur ton ordinateur.
+Un autre exemple, `exemples/carnet`, a une vraie connexion et un serveur en Rust. Il se lance sur ton ordinateur.
 
 ## Le dépôt
 

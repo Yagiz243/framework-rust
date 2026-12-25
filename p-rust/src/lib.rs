@@ -5,8 +5,10 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jni;
 
+pub mod device;
 pub mod http;
 
+use device::{Device, Notification, Photo, Position};
 use http::{Request, Response};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -82,29 +84,128 @@ pub trait App: Default {
     fn start(&mut self, _ctx: &mut Ctx<Self::Msg>) {}
 }
 
+enum Call {
+    Http(Request),
+    Device(Device),
+}
+
 type Reply<M> = Box<dyn FnOnce(Response) -> M>;
 
 /// Ce qu'une application peut demander au téléphone pendant `update`.
 pub struct Ctx<M> {
-    requests: Vec<(Request, Reply<M>)>,
+    calls: Vec<(Call, Option<Reply<M>>)>,
 }
 
 impl<M> Default for Ctx<M> {
     fn default() -> Self {
-        Ctx { requests: Vec::new() }
+        Ctx { calls: Vec::new() }
     }
 }
 
 impl<M> Ctx<M> {
     /// Envoie une requête. La réponse revient dans `update`, sous forme de message.
     pub fn send(&mut self, request: Request, reply: impl FnOnce(Response) -> M + 'static) {
-        self.requests.push((request, Box::new(reply)));
+        self.calls.push((Call::Http(request), Some(Box::new(reply))));
     }
 
-    /// Pour les tests : retire la première requête et y répond.
+    fn ask(&mut self, device: Device, reply: impl FnOnce(Response) -> M + 'static) {
+        self.calls.push((Call::Device(device), Some(Box::new(reply))));
+    }
+
+    fn tell(&mut self, device: Device) {
+        self.calls.push((Call::Device(device), None));
+    }
+
+    /// Ouvre l'appareil photo.
+    pub fn take_photo(&mut self, reply: impl FnOnce(Result<Photo, device::Error>) -> M + 'static) {
+        self.ask(Device::TakePhoto, |r| reply(device::result(r)));
+    }
+
+    /// Laisse choisir une photo déjà prise.
+    pub fn pick_photo(&mut self, reply: impl FnOnce(Result<Photo, device::Error>) -> M + 'static) {
+        self.ask(Device::PickPhoto, |r| reply(device::result(r)));
+    }
+
+    /// Efface une photo gardée par l'application.
+    pub fn delete_photo(&mut self, photo: &Photo) {
+        self.tell(Device::DeletePhoto(photo.clone()));
+    }
+
+    /// Affiche une notification. Il faut `permissions = ["notifications"]` dans Cargo.toml.
+    pub fn notify(
+        &mut self,
+        notification: Notification,
+        reply: impl FnOnce(Result<(), device::Error>) -> M + 'static,
+    ) {
+        self.ask(Device::Notify(notification), |r| reply(device::result(r)));
+    }
+
+    /// Annule une notification prévue, ou retire celle qui est affichée.
+    pub fn cancel_notification(&mut self, id: u32) {
+        self.tell(Device::CancelNotification(id));
+    }
+
+    /// Demande la position. Il faut `permissions = ["position"]` dans Cargo.toml.
+    pub fn locate(&mut self, reply: impl FnOnce(Result<Position, device::Error>) -> M + 'static) {
+        self.ask(Device::Locate, |r| reply(device::result(r)));
+    }
+
+    /// Ouvre le menu de partage du téléphone.
+    pub fn share(&mut self, text: impl Into<String>) {
+        self.tell(Device::Share(text.into()));
+    }
+
+    /// Ouvre un site (`https:`) ou un lieu (`geo:`).
+    pub fn open(&mut self, url: impl Into<String>) {
+        self.tell(Device::Open(url.into()));
+    }
+
+    /// Ouvre le téléphone avec ce numéro. L'utilisateur lance l'appel lui-même.
+    pub fn call(&mut self, number: &str) {
+        self.tell(Device::Open(format!("tel:{}", device::encode(number))));
+    }
+
+    /// Prépare un SMS. L'utilisateur l'envoie lui-même.
+    pub fn sms(&mut self, number: &str, text: &str) {
+        self.tell(Device::Open(format!("sms:{}?body={}", device::encode(number), device::encode(text))));
+    }
+
+    /// Prépare un e-mail. L'utilisateur l'envoie lui-même.
+    pub fn email(&mut self, address: &str, subject: &str, body: &str) {
+        self.tell(Device::Open(format!(
+            "mailto:{address}?subject={}&body={}",
+            device::encode(subject),
+            device::encode(body)
+        )));
+    }
+
+    /// Copie un texte.
+    pub fn copy(&mut self, text: impl Into<String>) {
+        self.tell(Device::Copy(text.into()));
+    }
+
+    /// Fait une petite vibration.
+    pub fn vibrate(&mut self) {
+        self.tell(Device::Vibrate);
+    }
+
+    /// Pour les tests : retire la première requête Internet et y répond.
     pub fn answer(&mut self, response: Response) -> (Request, M) {
-        let (request, reply) = self.requests.remove(0);
-        (request, reply(response))
+        let place = self.calls.iter().position(|(call, _)| matches!(call, Call::Http(_)));
+        match self.calls.remove(place.expect("aucune requête Internet")) {
+            (Call::Http(request), Some(reply)) => (request, reply(response)),
+            _ => unreachable!(),
+        }
+    }
+
+    /// Pour les tests : retire la première demande faite au téléphone. Le message est `None`
+    /// si l'application n'attend pas de réponse.
+    pub fn answer_device(&mut self, response: Response) -> (Device, Option<M>) {
+        let place = self.calls.iter().position(|(call, _)| matches!(call, Call::Device(_)));
+        match self.calls.remove(place.expect("aucune demande au téléphone")) {
+            (Call::Device(device), reply) => (device, reply.map(|r| r(response))),
+            _ => unreachable!(),
+        }
     }
 }
 
@@ -193,6 +294,7 @@ pub enum Widget<M> {
         body: Vec<Widget<M>>,
         footer: Vec<Widget<M>>,
         tabs: Vec<Tab<M>>,
+        dialog: Option<Dialog<M>>,
     },
     /// Bloc sur fond coloré, qu'on peut rendre cliquable.
     Card { children: Vec<Widget<M>>, primary: bool, on_click: Option<M> },
@@ -200,6 +302,8 @@ pub enum Widget<M> {
     Grid(Vec<Widget<M>>),
     /// Illustration, sur un fond de couleur ou non. Sans `size`, elle prend la largeur.
     Picture { art: Art, background: Option<Color>, height: u16, size: Option<u16> },
+    /// Photo prise ou choisie avec `Ctx`.
+    Photo { id: String, height: u16, size: Option<u16> },
     /// Boutons de filtre, sur une ligne qui défile.
     Chips(Vec<Chip<M>>),
     /// Quantité avec moins et plus. Garde sa taille dans une ligne.
@@ -217,6 +321,29 @@ pub enum Widget<M> {
     MenuItem { icon: Icon, label: String, detail: String, on_click: Option<M> },
     /// Réglage avec un interrupteur.
     Switch { label: String, checked: bool, on_toggle: Option<M> },
+}
+
+/// Une question posée par-dessus l'écran.
+pub struct Dialog<M> {
+    title: String,
+    text: String,
+    confirm: (String, M),
+    cancel: (String, M),
+}
+
+/// Une question avec deux réponses. Le retour en arrière compte comme `cancel`.
+pub fn dialog<M>(
+    title: impl ToString,
+    text: impl ToString,
+    confirm: (&str, M),
+    cancel: (&str, M),
+) -> Dialog<M> {
+    Dialog {
+        title: title.to_string(),
+        text: text.to_string(),
+        confirm: (confirm.0.to_string(), confirm.1),
+        cancel: (cancel.0.to_string(), cancel.1),
+    }
 }
 
 /// Un filtre de `chips`.
@@ -347,6 +474,7 @@ pub fn screen<M>(title: impl ToString, body: impl Into<Vec<Widget<M>>>) -> Widge
         body: body.into(),
         footer: Vec::new(),
         tabs: Vec::new(),
+        dialog: None,
     }
 }
 
@@ -360,6 +488,10 @@ pub fn grid<M>(children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
 
 pub fn picture<M>(art: Art) -> Widget<M> {
     Widget::Picture { art, background: None, height: 120, size: None }
+}
+
+pub fn photo<M>(photo: &Photo) -> Widget<M> {
+    Widget::Photo { id: photo.id.clone(), height: 220, size: None }
 }
 
 pub fn chips<M>(items: impl Into<Vec<Chip<M>>>) -> Widget<M> {
@@ -450,7 +582,7 @@ impl<M> Widget<M> {
 
     /// Hauteur d'une illustration qui prend toute la largeur.
     pub fn height(mut self, new: u16) -> Self {
-        if let Widget::Picture { height, .. } = &mut self {
+        if let Widget::Picture { height, .. } | Widget::Photo { height, .. } = &mut self {
             *height = new;
         }
         self
@@ -458,7 +590,7 @@ impl<M> Widget<M> {
 
     /// Illustration carrée de taille fixe, par exemple dans une ligne.
     pub fn size(mut self, new: u16) -> Self {
-        if let Widget::Picture { size, .. } = &mut self {
+        if let Widget::Picture { size, .. } | Widget::Photo { size, .. } = &mut self {
             *size = Some(new);
         }
         self
@@ -514,6 +646,14 @@ impl<M> Widget<M> {
     pub fn footer(mut self, new: impl Into<Vec<Widget<M>>>) -> Self {
         if let Widget::Screen { footer, .. } = &mut self {
             *footer = new.into();
+        }
+        self
+    }
+
+    /// Pose une question par-dessus l'écran.
+    pub fn dialog(mut self, new: Dialog<M>) -> Self {
+        if let Widget::Screen { dialog, .. } = &mut self {
+            *dialog = Some(new);
         }
         self
     }
@@ -669,12 +809,17 @@ impl<A: App> Runtime<A> {
     pub fn take_requests(&mut self) {
         self.requests.clear();
         self.requests.push('[');
-        for (i, (request, reply)) in self.ctx.requests.drain(..).enumerate() {
+        for (i, (call, reply)) in self.ctx.calls.drain(..).enumerate() {
             if i > 0 {
                 self.requests.push(',');
             }
-            self.requests.push_str(&request.to_json(self.next_request));
-            self.waiting.insert(self.next_request, reply);
+            self.requests.push_str(&match call {
+                Call::Http(request) => request.to_json(self.next_request),
+                Call::Device(device) => device.to_json(self.next_request),
+            });
+            if let Some(reply) = reply {
+                self.waiting.insert(self.next_request, reply);
+            }
             self.next_request = self.next_request.wrapping_add(1);
         }
         self.requests.push(']');
@@ -763,7 +908,7 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_handler("toggle", on_toggle.map(Handler::Send), out, handlers);
             write_handler("click", on_click.map(Handler::Send), out, handlers);
         }
-        Widget::Screen { title, subtitle, cover, on_back, action, body, footer, tabs } => {
+        Widget::Screen { title, subtitle, cover, on_back, action, body, footer, tabs, dialog } => {
             write_type("screen", out);
             write_text("title", &title, out);
             write_text("subtitle", &subtitle, out);
@@ -783,6 +928,18 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             }
             write_children(body, out, handlers);
             write_nodes("footer", footer, out, handlers);
+            if let Some(d) = dialog {
+                write_key("dialog", out);
+                out.push('{');
+                write_type("dialog", out);
+                write_text("title", &d.title, out);
+                write_text("text", &d.text, out);
+                write_text("confirm", &d.confirm.0, out);
+                write_handler("yes", Some(Handler::Send(d.confirm.1)), out, handlers);
+                write_text("cancel", &d.cancel.0, out);
+                write_handler("no", Some(Handler::Send(d.cancel.1)), out, handlers);
+                out.push('}');
+            }
             write_key("tabs", out);
             out.push('[');
             for (i, tab) in tabs.into_iter().enumerate() {
@@ -813,6 +970,14 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_key("art", out);
             write_art(&art, out);
             write_text("background", &background.map_or(String::new(), |c| format!("#{:06x}", c.0)), out);
+            write_key("height", out);
+            out.push_str(&height.to_string());
+            write_key("size", out);
+            out.push_str(&size.unwrap_or(0).to_string());
+        }
+        Widget::Photo { id, height, size } => {
+            write_type("photo", out);
+            write_text("photo", &id, out);
             write_key("height", out);
             out.push_str(&height.to_string());
             write_key("size", out);

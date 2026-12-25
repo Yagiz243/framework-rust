@@ -10,12 +10,14 @@ type Resultat<T = ()> = Result<T, String>;
 const AIDE: &str = "P-Rust : des applications mobiles écrites en Rust
 
   p-rust new <nom>              crée une application
-      --modele <modele>         depart (par défaut), compteur, taches ou boutique
+      --modele <modele>         depart (par défaut), compteur, taches, boutique
+                                ou telephone
       --framework <dossier>     utilise une copie locale de P-Rust
   p-rust run web                essaie l'application dans le navigateur
   p-rust run android            l'installe sur un téléphone ou un émulateur
   p-rust build web              fabrique les pages web
-  p-rust build android          fabrique l'APK
+  p-rust build android          fabrique l'APK, à installer ou à partager
+  p-rust build play             fabrique le fichier pour le Play Store
   p-rust doctor                 vérifie ce qui est installé
 
 Guide : https://github.com/Yagiz243/framework-rust/blob/main/GUIDE.md";
@@ -29,6 +31,7 @@ fn main() {
         ["run", "android"] => android::lancer(),
         ["build", "web"] => web::construire().map(|d| println!("Pages prêtes : {}", d.display())),
         ["build", "android"] => android::construire(None).map(|apk| println!("APK prêt : {}", apk.display())),
+        ["build", "play"] => android::construire_play().map(|aab| println!("Fichier prêt pour le Play Store : {}", aab.display())),
         ["doctor"] => outils::verifier(),
         [] | ["help" | "--help" | "-h"] => {
             println!("{AIDE}");

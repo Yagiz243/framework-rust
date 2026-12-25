@@ -789,6 +789,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "telephone"
+version = "0.1.0"
+dependencies = [
+ "p-rust",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "tokio"
 version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

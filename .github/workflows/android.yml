@@ -23,12 +23,32 @@ jobs:
         run: cargo install --path cli
       - name: Fabriquer les APK des exemples
         run: |
-          for app in compteur taches boutique carnet/app; do (cd "exemples/$app" && p-rust build android); done
+          for app in compteur taches boutique telephone carnet/app; do (cd "exemples/$app" && p-rust build android); done
       - name: Créer une application neuve
         run: |
           p-rust doctor
           p-rust new premiere-app --framework p-rust
           cd premiere-app && cargo test
+      - name: Préparer l'essai d'envoi de photo
+        run: |
+          pip install --quiet --break-system-packages pillow
+          python3 outils/envoi/photo.py photo.jpg
+          p-rust new envoi-photo --framework p-rust
+          cp outils/envoi/lib.rs envoi-photo/src/lib.rs
+          nohup python3 outils/envoi/serveur.py > envoi.log 2>&1 &
+      - name: Fabriquer un fichier pour le Play Store
+        env:
+          P_RUST_CLE: essai.jks
+          P_RUST_CLE_ALIAS: essai
+          P_RUST_CLE_MOT_DE_PASSE: cle-jetable-pour-le-test
+        run: |
+          p-rust new app-play --framework p-rust
+          cd app-play
+          keytool -genkeypair -keystore essai.jks -alias essai -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Essai P-Rust" -storepass "$P_RUST_CLE_MOT_DE_PASSE"
+          if p-rust build play; then echo "l'identifiant com.exemple aurait dû être refusé"; exit 1; fi
+          sed -i 's/com.exemple.app_play/framework.rust.app_play/' Cargo.toml
+          p-rust build play
+          jarsigner -verify -verbose -certs target/p-rust/app-play.aab | grep -m1 "CN=Essai P-Rust"
       - name: Lancer le serveur du carnet
         run: |
           cargo build -p carnet-serveur
@@ -89,16 +109,17 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cp apk/boutique.apk wenze.apk
-          cp apk/taches.apk apk/compteur.apk .
+          cp apk/taches.apk apk/compteur.apk apk/telephone.apk .
           cat > notes.md <<'FIN'
           Applications de démonstration pour Android 8 ou plus, faites avec P-Rust.
 
           - `wenze.apk` : un marché avec connexion simulée, catalogue, favoris et panier
           - `taches.apk` : une liste de tâches
           - `compteur.apk` : un compteur
+          - `telephone.apk` : photos, notifications, position et partage
 
           Versions d'essai : les produits et les prix sont inventés, rien n'est payé ni livré. N'utilise pas de vrai mot de passe.
           FIN
           gh release view essai >/dev/null 2>&1 || gh release create essai --prerelease --target "$GITHUB_SHA" --title "Applications d'essai" --notes-file notes.md
           gh release edit essai --notes-file notes.md
-          gh release upload essai wenze.apk taches.apk compteur.apk --clobber
+          gh release upload essai wenze.apk taches.apk compteur.apk telephone.apk --clobber

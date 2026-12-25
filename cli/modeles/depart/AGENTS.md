@@ -18,7 +18,7 @@ L'état doit implémenter `Default`. Navigation : garde l'écran actif dans un `
 
 Mise en page : `screen(titre, [..])`, `column([..])`, `row([..])`, `list([..])`, `grid([..])` (2 colonnes),
 `card([..])`, `divider()`.
-Affichage : `text(x)`, `pair(libellé, valeur)`, `tag(x)`, `avatar(nom)`, `picture(art)`, `loading()`.
+Affichage : `text(x)`, `pair(libellé, valeur)`, `tag(x)`, `avatar(nom)`, `picture(art)`, `photo(&photo)`, `loading()`.
 Actions : `button(x)`, `text_field(libellé, valeur)`, `switch(libellé, actif)`, `item(titre, coché)`,
 `menu_item(icône, libellé, détail)`, `stepper(n)`, `chips([chip(libellé, choisi, msg)])`.
 
@@ -28,7 +28,7 @@ Méthodes :
 
 | Composant | Méthodes |
 |---|---|
-| `screen` | `.subtitle(x)` `.on_back(msg)` `.action(Icon, libellé, msg)` `.cover(art)` `.footer([..])` `.tabs([tab(libellé, Icon, choisi, msg).badge(n)])` |
+| `screen` | `.subtitle(x)` `.on_back(msg)` `.action(Icon, libellé, msg)` `.cover(art)` `.footer([..])` `.dialog(dialog(titre, texte, (libellé, msg_oui), (libellé, msg_non)))` `.tabs([tab(libellé, Icon, choisi, msg).badge(n)])` |
 | `text` | `.style(Style::Title / Heading / Body / Caption / Error / Display)` `.center()` |
 | `button` | `.primary()` `.on_click(msg)` ; sans `on_click`, il est désactivé |
 | `card` | `.primary()` `.on_click(msg)` |
@@ -38,6 +38,7 @@ Méthodes :
 | `menu_item` | `.on_click(msg)` |
 | `stepper` | `.on_less(msg)` `.on_more(msg)` |
 | `pair` | `.strong()` |
+| `photo` | `.height(n)` `.size(n)` |
 | `picture` | `.background(Color(0xrrggbb))` `.height(n)` `.size(n)` |
 
 `on_input` prend une variante qui contient un `String` : `Msg::Nom(String)` donne `.on_input(Msg::Nom)`.
@@ -68,6 +69,21 @@ ctx.send(Request::post(url).json(&donnees), |r| Msg::Envoye(r.json()));
 Seul HTTPS est accepté sur Android, sauf `10.0.2.2` et `localhost` pour le développement.
 Ne mets aucune clé secrète dans l'application : tout le monde peut l'extraire d'un APK.
 
+## Téléphone
+
+Dans `update`, avec `use p_rust::device::{Error, Notification, Photo, Position};` :
+
+- avec réponse : `ctx.take_photo(f)`, `ctx.pick_photo(f)` (`Result<Photo, Error>`), `ctx.locate(f)` (`Result<Position, Error>`),
+  `ctx.notify(Notification::new(id, titre, texte).after_seconds(n), f)` (`Result<(), Error>`)
+- sans réponse : `ctx.call(numero)`, `ctx.sms(numero, texte)`, `ctx.email(adresse, sujet, texte)`, `ctx.open(url)`,
+  `ctx.share(texte)`, `ctx.copy(texte)`, `ctx.vibrate()`, `ctx.cancel_notification(id)`, `ctx.delete_photo(&photo)`
+
+`f` est souvent une variante de `Msg`. `Error` vaut `Denied`, `Cancelled`, `Unavailable` ou `NotDeclared`.
+Notifications et position : ajoute `permissions = ["notifications", "position"]` sous `[package.metadata.p-rust]`.
+Une `Photo` se garde avec `save` et s'envoie avec `Request::post(url).photo(&photo)`.
+Il y a deux types `Error` : `p_rust::http::Error` et `p_rust::device::Error`. Renomme l'un des deux si tu utilises les deux.
+Non disponibles : notifications venant d'un serveur, vidéo, son, Bluetooth, iOS.
+
 ## Tester
 
 ```rust
@@ -76,5 +92,7 @@ app.update(Msg::Charger, &mut ctx);
 let (requete, msg) = ctx.answer(Response::new(200, "[]"));
 app.update(msg, &mut ctx);
 ```
+
+Pour le téléphone : `let (demande, msg) = ctx.answer_device(Response::new(403, ""));`, où `msg` est une `Option`.
 
 Vérifie avec `cargo test`, puis `p-rust run web`.

@@ -18,6 +18,8 @@ pub struct Projet {
     pub description: String,
     pub version: String,
     pub code: u32,
+    /// Les lignes à mettre dans le manifeste Android.
+    pub permissions: String,
 }
 
 impl Projet {
@@ -58,6 +60,7 @@ impl Projet {
             dossier: manifeste.parent().unwrap_or(Path::new(".")).to_path_buf(),
             cible: PathBuf::from(meta["target_directory"].as_str().unwrap_or("target")),
             code: code_version(&version),
+            permissions: permissions(&paquet["metadata"]["p-rust"]["permissions"])?,
             version,
             paquet: nom_paquet,
         };
@@ -87,6 +90,20 @@ impl Projet {
     }
 }
 
+/// Traduit `permissions = ["notifications", "position"]` pour Android.
+fn permissions(liste: &Value) -> Resultat<String> {
+    let mut lignes = Vec::new();
+    for nom in liste.as_array().into_iter().flatten() {
+        let android: &[&str] = match nom.as_str() {
+            Some("notifications") => &["POST_NOTIFICATIONS"],
+            Some("position") => &["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
+            _ => return Err(format!("permission {nom} inconnue. Choisis parmi : notifications, position.")),
+        };
+        lignes.extend(android.iter().map(|p| format!("<uses-permission android:name=\"android.permission.{p}\" />")));
+    }
+    Ok(lignes.join("\n    "))
+}
+
 /// 1.2.3 devient 10203. Android refuse d'installer une version plus petite que l'actuelle.
 fn code_version(version: &str) -> u32 {
     let base = version.split(['-', '+']).next().unwrap_or_default();
@@ -114,6 +131,14 @@ mod tests {
         assert_eq!(code_version("0.1.0"), 100);
         assert_eq!(code_version("1.2.3-beta"), 10203);
         assert_eq!(code_version("0.0.0"), 1);
+    }
+
+    #[test]
+    fn traduit_les_permissions() {
+        let position = permissions(&serde_json::json!(["position"])).unwrap();
+        assert_eq!(position.matches("uses-permission").count(), 2);
+        assert_eq!(permissions(&Value::Null).unwrap(), "");
+        assert!(permissions(&serde_json::json!(["camera"])).is_err());
     }
 
     #[test]

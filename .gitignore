@@ -7,3 +7,8 @@ local.properties
 *.db
 /premiere-app/
 serveur.log
+/envoi-photo/
+/app-play/
+/photo.jpg
+envoi.log
+*.jks

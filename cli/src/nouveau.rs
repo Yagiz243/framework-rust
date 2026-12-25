@@ -7,28 +7,39 @@ const DEPOT: &str = "https://github.com/Yagiz243/framework-rust";
 struct Modele {
     nom: &'static str,
     couleur: &'static str,
+    permissions: &'static str,
     fichiers: &'static [(&'static str, &'static str)],
 }
 
-const MODELES: [Modele; 4] = [
+const MODELES: [Modele; 5] = [
     Modele {
         nom: "depart",
         couleur: "#2447D6",
+        permissions: "",
         fichiers: &[("src/lib.rs", include_str!("../modeles/depart/lib.rs"))],
     },
     Modele {
         nom: "compteur",
         couleur: "#FFC91F",
+        permissions: "",
         fichiers: &[("src/lib.rs", include_str!("../../exemples/compteur/src/lib.rs"))],
     },
     Modele {
         nom: "taches",
         couleur: "#FFC91F",
+        permissions: "",
         fichiers: &[("src/lib.rs", include_str!("../../exemples/taches/src/lib.rs"))],
+    },
+    Modele {
+        nom: "telephone",
+        couleur: "#5B2A86",
+        permissions: r#""notifications", "position""#,
+        fichiers: &[("src/lib.rs", include_str!("../../exemples/telephone/src/lib.rs"))],
     },
     Modele {
         nom: "boutique",
         couleur: "#0E4B33",
+        permissions: "",
         fichiers: &[
             ("src/lib.rs", include_str!("../../exemples/boutique/src/lib.rs")),
             ("src/dessins.rs", include_str!("../../exemples/boutique/src/dessins.rs")),
@@ -65,7 +76,7 @@ fn titre(nom: &str) -> String {
     lettres.next().map(|c| c.to_ascii_uppercase().to_string() + lettres.as_str()).unwrap_or_default()
 }
 
-fn cargo_toml(nom: &str, couleur: &str, framework: Option<&str>) -> String {
+fn cargo_toml(nom: &str, modele: &Modele, framework: Option<&str>) -> String {
     let source = match framework {
         // {:?} ajoute les guillemets et protège les barres obliques inversées de Windows.
         Some(chemin) => format!("{{ path = {chemin:?} }}"),
@@ -93,6 +104,8 @@ id = "com.exemple.{id}"
 # Fond de l'icône.
 couleur = "{couleur}"
 description = ""
+# Ce que l'application demandera à l'utilisateur : "notifications", "position".
+permissions = [{permissions}]
 
 [profile.release]
 opt-level = "z"
@@ -102,6 +115,8 @@ strip = true
 
 [workspace]
 "#,
+        couleur = modele.couleur,
+        permissions = modele.permissions,
         titre = titre(nom),
         id = nom.replace('-', "_"),
     )
@@ -140,13 +155,13 @@ pub fn creer(args: &[&str]) -> Resultat {
         return Err(format!("le dossier {nom} existe déjà."));
     }
 
-    let cargo = cargo_toml(nom, modele.couleur, framework.as_deref());
+    let cargo = cargo_toml(nom, modele, framework.as_deref());
     let lisez_moi = include_str!("../modeles/depart/LISEZMOI.md").replace("@NOM@", &titre(nom));
     let communs = [
         ("Cargo.toml", cargo.as_str()),
         ("README.md", &lisez_moi),
         ("AGENTS.md", include_str!("../modeles/depart/AGENTS.md")),
-        (".gitignore", "/target\n"),
+        (".gitignore", "/target\n*.jks\n"),
         (".github/workflows/android.yml", include_str!("../modeles/depart/android.yml")),
     ];
     for (chemin, contenu) in communs.iter().chain(modele.fichiers) {
