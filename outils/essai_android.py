@@ -191,6 +191,7 @@ adb("shell", "input", "text", "Salut%sBen")
 toucher("Envoyer")
 attendre("Bien reçu : Salut Ben")
 time.sleep(1)
+attendre("Message")  # le champ reste visible au-dessus du clavier
 capture("21-discussion")
 toucher("Retour")
 time.sleep(1)

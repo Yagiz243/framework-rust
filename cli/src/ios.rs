@@ -41,7 +41,7 @@ fn identifiant(projet: &Projet) -> String {
 
 fn preparer(projet: &Projet, cibles: &[(&str, &str)]) -> Resultat<PathBuf> {
     if !cfg!(target_os = "macos") {
-        return Err("Apple ne permet de compiler pour iPhone que sur un Mac, avec Xcode. Sans Mac, GitHub peut le faire (voir le guide).".into());
+        return Err("Apple ne permet de compiler pour iPhone que sur un Mac, avec Xcode. Sans Mac, GitHub peut compiler le projet (voir le guide).".into());
     }
     let dossier = projet.sortie().join("ios").join(&projet.paquet);
     let declarations: String = projet.declarations.iter().map(|p| format!("<string>{p}</string>")).collect();
@@ -117,7 +117,9 @@ fn simulateur() -> Resultat<String> {
     if let Some(ouvert) = iphones.iter().find(|a| a["state"] == "Booted") {
         return Ok(udid(ouvert));
     }
-    let choisi = iphones.last().ok_or("aucun simulateur d'iPhone. Ajoute-en un dans Xcode > Settings > Components.")?;
+    // Un iPhone récent plutôt qu'un SE, dont l'écran est petit.
+    let recent = iphones.iter().rfind(|a| a["name"].as_str().is_some_and(|n| n.contains("Pro")));
+    let choisi = recent.or(iphones.last()).ok_or("aucun simulateur d'iPhone. Ajoute-en un dans Xcode > Settings > Components.")?;
     println!("Démarrage de {}…", choisi["name"].as_str().unwrap_or("l'iPhone"));
     executer(Command::new("xcrun").args(["simctl", "bootstatus", &udid(choisi), "-b"]))?;
     Ok(udid(choisi))

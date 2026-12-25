@@ -1,7 +1,7 @@
 # P-Rust
 
 Des applications mobiles écrites en Rust, du bouton jusqu'aux données. P-Rust les affiche avec
-Jetpack Compose sur Android, et dans une page web pour les essayer partout.
+Jetpack Compose sur Android, SwiftUI sur iPhone, et dans une page web pour les essayer partout.
 
 ```
 cargo install --git https://github.com/Yagiz243/framework-rust p-rust-cli
@@ -12,7 +12,8 @@ p-rust run web
 
 **[Lire le guide](GUIDE.md)** : installation, première application, Internet, backend et publication.
 
-P-Rust est jeune : l'API peut encore changer, et iOS n'est pas encore pris en charge.
+P-Rust est jeune : l'API peut encore changer. Les versions Android et iPhone sont essayées dans des simulateurs,
+pas encore sur beaucoup de vrais téléphones.
 
 ## Essayer les exemples
 
@@ -24,16 +25,18 @@ P-Rust est jeune : l'API peut encore changer, et iOS n'est pas encore pris en ch
 | Téléphone, toutes les fonctions | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/telephone.html) | [telephone.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/telephone.apk) |
 
 Ce sont des démonstrations : les produits et les prix sont inventés, et rien n'est payé.
-Un autre exemple, `exemples/carnet`, a une vraie connexion et un serveur en Rust. Il se lance sur ton ordinateur.
+Deux autres exemples ont un vrai serveur en Rust et se lancent sur ton ordinateur : `exemples/carnet` garde des notes, et
+`exemples/discussion` est une messagerie en temps réel.
 
 ## Le dépôt
 
 - `p-rust/` : le framework
-- `cli/` : l'outil `p-rust`, avec les afficheurs web et Android
+- `cli/` : l'outil `p-rust`, avec les afficheurs web, Android et iOS
 - `exemples/` : les applications
 - `docs/` : les pages web construites par `outils/pages.sh`
 
-`cargo test --workspace` lance les tests. À chaque envoi, GitHub Actions fabrique les APK et les essaie dans un émulateur.
+`cargo test --workspace` lance les tests. À chaque envoi, GitHub Actions fabrique les applications et les essaie dans un
+émulateur Android et un simulateur d'iPhone.
 
 ## Licence
 

@@ -393,10 +393,13 @@ private fun Cover(w: JSONObject, art: JSONObject) {
 }
 
 @Composable
-private fun Dock(footer: List<JSONObject>, tabs: List<JSONObject>) {
+private fun Dock(footer: List<JSONObject>, allTabs: List<JSONObject>) {
     val colors = MaterialTheme.colorScheme
+    // Pendant la saisie, le bas de l'écran monte au-dessus du clavier et les onglets s'effacent.
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val tabs = if (typing && footer.isNotEmpty()) emptyList() else allTabs
     Surface(color = colors.surface) {
-        Column {
+        Column(if (footer.isNotEmpty()) Modifier.imePadding() else Modifier) {
             HorizontalDivider(color = colors.outlineVariant)
             if (footer.isNotEmpty()) {
                 Column(

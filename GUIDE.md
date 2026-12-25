@@ -9,7 +9,8 @@
 7. [Faire le backend](#faire-le-backend)
 8. [Fabriquer l'APK](#fabriquer-lapk)
 9. [Publier sur le Play Store](#publier-sur-le-play-store)
-10. [Tu ne connais pas Rust ?](#tu-ne-connais-pas-rust-)
+10. [Faire la version iPhone](#faire-la-version-iphone)
+11. [Tu ne connais pas Rust ?](#tu-ne-connais-pas-rust-)
 
 ## Installer
 
@@ -31,6 +32,7 @@ p-rust new mon-app
 cd mon-app
 p-rust run web        # dans le navigateur
 p-rust run android    # sur un téléphone branché ou un émulateur
+p-rust run ios        # dans le simulateur d'iPhone, sur un Mac
 ```
 
 Pour partir d'une application déjà faite, ajoute `--modele` : `compteur`, `taches`, `boutique` ou `telephone`.
@@ -118,6 +120,34 @@ Msg::Notes(Err(_)) => self.erreur = Some("Le serveur a eu un problème.".into())
 aussi `post`, `put` et `delete`, avec `.json(&valeur)` pour envoyer des données et `.bearer(&jeton)` pour prouver
 qui est connecté.
 
+### En temps réel
+
+Une requête ordinaire pose une question et attend la réponse. Pour que le serveur parle quand il veut, comme dans une
+discussion, garde une connexion ouverte :
+
+```rust
+use p_rust::live::Event;
+
+fn start(&mut self, ctx: &mut Ctx<Msg>) {
+    ctx.connect("direct", "wss://exemple.com/direct", Msg::Direct);
+}
+
+// Dans update :
+Msg::Direct(Event::Open) => ctx.emit("direct", &bonjour),
+Msg::Direct(Event::Message(texte)) => { /* un message du serveur */ }
+Msg::Direct(Event::Closed) => ctx.after(3000, Msg::Reconnecter),
+```
+
+La connexion s'arrête quand l'application est fermée, et le téléphone peut la couper en arrière-plan : au retour,
+reconnecte-toi et recharge ce qui a changé. `exemples/discussion` montre tout cela, avec son serveur. Pour l'essayer :
+
+```
+cargo run -p discussion-serveur
+```
+
+puis, dans un autre terminal, `cd exemples/discussion/app` et `p-rust run web`. Ouvre la page dans deux navigateurs
+différents pour parler à deux.
+
 ## Utiliser le téléphone
 
 Dans `update`, `ctx` donne accès au téléphone :
@@ -155,7 +185,7 @@ L'utilisateur peut refuser : traite toujours le cas `Err`. Les photos n'ont pas 
 À savoir :
 
 - L'appel et le SMS sont préparés : c'est l'utilisateur qui appuie pour appeler ou envoyer.
-- Une notification prévue est perdue si le téléphone redémarre.
+- Sur Android, une notification prévue est perdue si le téléphone redémarre.
 - Les notifications envoyées par un serveur, comme celles d'une messagerie, ne sont pas encore disponibles.
 - Dans le navigateur, certaines fonctions sont limitées. Sur iPhone, Safari ne donne pas les notifications à une page ordinaire.
 
@@ -243,6 +273,39 @@ remplace celui de P-Rust. L'exemple `boutique` le fait pour son icône.
    fichier `.aab` de `target/p-rust/`.
 
 À chaque mise à jour, augmente `version` dans `Cargo.toml`.
+
+## Faire la version iPhone
+
+Le même code Rust fonctionne sur iPhone, à partir d'iOS 17. Apple demande un Mac avec Xcode pour le compiler.
+
+```
+p-rust run ios      # essaie dans le simulateur
+p-rust build ios    # prépare le projet Xcode
+```
+
+Pour installer sur un vrai iPhone ou publier, ouvre le projet créé par `p-rust build ios`, puis choisis ton équipe dans
+**Signing & Capabilities**. Un compte Apple gratuit suffit pour essayer sur ton propre iPhone, pendant quelques jours.
+L'App Store et TestFlight demandent le programme développeur payant.
+
+**Sans Mac**, GitHub peut vérifier que l'application compile. Ajoute `.github/workflows/ios.yml` :
+
+```yaml
+name: iOS
+on: [push, workflow_dispatch]
+jobs:
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo install --git https://github.com/Yagiz243/framework-rust p-rust-cli
+      - run: p-rust run ios
+      - run: sleep 5 && xcrun simctl io booted screenshot capture.png
+      - uses: actions/upload-artifact@v4
+        with: { name: capture, path: capture.png }
+```
+
+Cela donne une capture d'écran, pas une application à installer : pour cela, il faut la signature d'Apple.
+Dans un dépôt privé, ces machines consomment vite les minutes gratuites de GitHub.
 
 ## Tu ne connais pas Rust ?
 
