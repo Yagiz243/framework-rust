@@ -2,7 +2,9 @@
 //! au démarrage, le serveur relit le journal et retrouve tout.
 //! Sans réglage, le journal est un fichier. Avec `DATABASE_URL`, c'est une table PostgreSQL.
 use std::path::PathBuf;
+use std::time::Duration;
 use tokio::io::AsyncWriteExt;
+use tokio::time::timeout;
 use tokio_postgres::{Client, NoTls};
 
 pub type Resultat<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -15,7 +17,7 @@ pub enum Journal {
 }
 
 async fn joindre(adresse: &str) -> Resultat<Client> {
-    let (client, lien) = tokio_postgres::connect(adresse, NoTls).await?;
+    let (client, lien) = timeout(Duration::from_secs(8), tokio_postgres::connect(adresse, NoTls)).await??;
     tokio::spawn(async move {
         if let Err(e) = lien.await {
             eprintln!("base de données : {e}");
@@ -57,9 +59,13 @@ impl Journal {
         }
     }
 
-    /// Reprend la connexion si la base l'a coupée.
+    /// Reprend la connexion si elle est coupée. Une coupure peut être silencieuse : sans cette
+    /// question, une écriture attendrait plusieurs minutes, et l'application dirait « injoignable ».
     async fn reprendre(adresse: &str, client: &mut Client) -> Resultat<()> {
-        if client.is_closed() {
+        let vivante = !client.is_closed()
+            && matches!(timeout(Duration::from_secs(2), client.simple_query("SELECT 1")).await, Ok(Ok(_)));
+        if !vivante {
+            eprintln!("base de données : nouvelle connexion");
             *client = joindre(adresse).await?;
         }
         Ok(())
