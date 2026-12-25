@@ -96,8 +96,14 @@ final class Essai: XCTestCase {
         attendre(app.staticTexts["Awa iPhone, en ligne"])
         toucher(app.textFields["Nom d'un ami"])
         app.textFields["Nom d'un ami"].typeText("Ben\n")
-        toucher(app.textFields["Message"])
-        app.textFields["Message"].typeText("Salut Ben, on se voit samedi ?\n")
+        attendre(app.staticTexts["Dis bonjour à Ben !"])
+        sleep(1)
+        let champ = app.textFields["Message"]
+        toucher(champ)
+        // Le clavier de l'écran précédent finit peut-être de se fermer : on touche à nouveau.
+        for _ in 0..<5 where !app.keyboards.firstMatch.waitForExistence(timeout: 2) { champ.tap() }
+        sleep(1)
+        champ.typeText("Salut Ben, on se voit samedi ?\n")
         attendre(app.staticTexts["Bien reçu : Salut Ben, on se voit samedi ?"])
         capture("10-discussion")
         toucher(app.buttons["Retour"])
