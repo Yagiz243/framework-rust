@@ -223,7 +223,7 @@ impl Palabre {
             let (serveur, cle, texte) = (self.clone(), cle.clone(), texte.clone());
             tokio::spawn(async move {
                 match push::envoyer(&serveur.http, &cle, &abonnement, &texte, maintenant()).await {
-                    Ok(()) => {}
+                    Ok(()) => println!("notification remise au service du navigateur"),
                     Err(Echec::Autre(e)) => eprintln!("notification : {e}"),
                     Err(Echec::Parti) => {
                         let mut memoire = serveur.memoire.lock().await;

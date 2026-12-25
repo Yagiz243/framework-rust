@@ -26,5 +26,6 @@ jobs:
           curl -fsS -H "$json" -d '{"numero":"0812345678","mot_de_passe":"motdepasse"}' localhost:10000/connexion | grep -q Awa
       - name: Vraie notification avec Palabre fermée
         run: |
+          set +e
           pip install --quiet --break-system-packages playwright
-          xvfb-run -a python3 outils/essai_push.py http://localhost:10000/ || { docker logs palabre; exit 1; }
+          xvfb-run -a python3 outils/essai_push.py http://localhost:10000/; code=$?; docker logs palabre; exit $code
