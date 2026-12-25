@@ -48,3 +48,23 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: captures, path: android/captures, if-no-files-found: ignore }
+  # Range les captures dans la branche `captures`, visible depuis un téléphone.
+  captures:
+    needs: apk
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: captures, path: captures }
+      - name: Remplacer la branche captures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd captures
+          git init -q -b captures
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- *.png
+          git commit -qm "Captures de ${{ github.sha }}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" captures
