@@ -167,17 +167,22 @@ Msg::Rappeler => ctx.notify(
 | Prendre ou choisir une photo | `ctx.take_photo(Msg::Photo)`, `ctx.pick_photo(Msg::Photo)` |
 | Afficher une photo | `photo(&p).height(200)` dans `view` |
 | Envoyer une photo au serveur | `Request::post(url).photo(&p)` |
+| Enregistrer un vocal | `ctx.record(Msg::Debut)`, puis `ctx.stop_recording(Msg::Vocal)` ou `ctx.cancel_recording()` |
+| Choisir une vidéo | `ctx.pick_video(Msg::Video)` |
+| Envoyer un vocal ou une vidéo | `Request::post(url).media(&m)` |
+| Afficher un son, une vidéo, une photo en ligne | `audio(url, secondes)`, `video(url)`, `photo_at(url)` dans `view` |
+| Afficher une carte | `map(latitude, longitude)` dans `view` |
 | Notification, maintenant ou plus tard | `ctx.notify(notification, Msg::Fait)` |
 | Position | `ctx.locate(Msg::Position)` |
 | Appel, SMS, e-mail | `ctx.call(numero)`, `ctx.sms(numero, texte)`, `ctx.email(adresse, sujet, texte)` |
 | Partager, copier, ouvrir un site | `ctx.share(texte)`, `ctx.copy(texte)`, `ctx.open(url)` |
 | Vibrer | `ctx.vibrate()` |
 
-Les notifications et la position demandent l'accord de l'utilisateur. Déclare-les dans `Cargo.toml` :
+Les notifications, la position et le micro demandent l'accord de l'utilisateur. Déclare-les dans `Cargo.toml` :
 
 ```toml
 [package.metadata.p-rust]
-permissions = ["notifications", "position"]
+permissions = ["notifications", "position", "micro"]
 ```
 
 L'utilisateur peut refuser : traite toujours le cas `Err`. Les photos n'ont pas besoin d'autorisation.
@@ -186,8 +191,8 @@ L'utilisateur peut refuser : traite toujours le cas `Err`. Les photos n'ont pas 
 
 - L'appel et le SMS sont préparés : c'est l'utilisateur qui appuie pour appeler ou envoyer.
 - Sur Android, une notification prévue est perdue si le téléphone redémarre.
-- Les notifications envoyées par un serveur, comme celles d'une messagerie, ne sont pas encore disponibles.
-- Dans le navigateur, certaines fonctions sont limitées. Sur iPhone, Safari ne donne pas les notifications à une page ordinaire.
+- Les notifications envoyées par un serveur marchent sur le web, avec `ctx.subscribe_push` : regarde `exemples/discussion`. Dans les applications Android et iPhone, elles ne sont pas encore disponibles.
+- Dans le navigateur, certaines fonctions sont limitées. Sur iPhone, les notifications demandent d'ajouter la page à l'écran d'accueil.
 
 `p-rust new essai --modele telephone` crée une application qui montre toutes ces fonctions.
 
