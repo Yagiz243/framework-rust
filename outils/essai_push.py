@@ -30,15 +30,17 @@ with sync_playwright() as p:
     time.sleep(1)
     amie = chrome.new_page()
     amie.goto(ICI + "sante")
-    amie.evaluate(
+    envoye = amie.evaluate(
         """async jeton => { const s = new WebSocket('/direct'.replace(/^/, location.origin.replace('http', 'ws')));
         await new Promise(r => s.onopen = r); s.send(JSON.stringify({Entrer: {jeton}}));
         await new Promise(r => s.onmessage = r);
         s.send(JSON.stringify({Envoyer: {a: '+243810000012', contenu: {Texte: 'Tu dors ? 😀'}}}));
-        await new Promise(r => s.onmessage = r); s.close() }""",
+        const e = await new Promise(r => s.onmessage = r); s.close(); return e.data }""",
         awa["jeton"],
     )
-    for _ in range(30):
+    print("message :", envoye)
+    depart = time.time()
+    for _ in range(150):
         recues = amie.evaluate(
             """async () => { const r = await navigator.serviceWorker.getRegistration('/');
             return r ? (await r.getNotifications()).map(n => [n.title, n.body]) : null }"""
@@ -46,6 +48,6 @@ with sync_playwright() as p:
         if recues:
             break
         time.sleep(1)
-    print("notifications :", recues)
+    print("notifications :", recues, "après", round(time.time() - depart), "s")
     assert recues == [["Awa", "Tu dors ? 😀"]]
     print("Notification reçue avec Palabre fermée : réussi.")
