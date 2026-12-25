@@ -1,0 +1,26 @@
+# Construit l'image de Palabre comme le fera l'hébergeur, et vérifie que les comptes survivent à un redémarrage.
+name: Serveur
+on:
+  push:
+    paths: ["Dockerfile", "Cargo.lock", "docs/palabre/**", "exemples/discussion/**", ".github/workflows/serveur.yml"]
+permissions:
+  contents: read
+jobs:
+  palabre:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t palabre .
+      - name: Essai avec PostgreSQL
+        run: |
+          docker network create r
+          docker run -d --network r --name base -e POSTGRES_PASSWORD=essai postgres:17
+          sleep 8
+          docker run -d --network r --name palabre -p 10000:10000 -e DATABASE_URL=postgresql://postgres:essai@base/postgres palabre
+          sleep 3
+          docker logs palabre
+          json='Content-Type: application/json'
+          curl -fsS localhost:10000/ | grep -q "<title>Palabre"
+          curl -fsS -H "$json" -d '{"numero":"0812345678","nom":"Awa","mot_de_passe":"motdepasse"}' localhost:10000/inscription | grep -q jeton
+          docker restart palabre && sleep 3
+          curl -fsS -H "$json" -d '{"numero":"0812345678","mot_de_passe":"motdepasse"}' localhost:10000/connexion | grep -q Awa

@@ -1,234 +1,456 @@
-//! Palabre : une discussion en temps réel.
-use comptes_types::{Identifiants, Session};
-use discussion_types::{Message, VersApp, VersServeur};
-use p_rust::device::{self, Notification};
+//! Palabre : une messagerie par numéro de téléphone.
+use discussion_types::*;
+use p_rust::device::{self, Media, Notification, Photo, Position};
 use p_rust::http::{Error, Request};
 use p_rust::live::Event;
 use p_rust::*;
 
-/// Adresse du serveur, sans `http` : la connexion en temps réel l'utilise aussi.
-const SERVEUR: &str = match option_env!("DISCUSSION_SERVEUR") {
+/// Adresse du serveur. Sur le web, c'est le serveur lui-même qui donne la page : rien à préciser.
+const SERVEUR: &str = match option_env!("PALABRE_SERVEUR") {
     Some(adresse) => adresse,
+    None if cfg!(target_arch = "wasm32") => "",
     None if cfg!(target_os = "android") => "http://10.0.2.2:3002",
     None => "http://localhost:3002",
 };
 
 #[derive(Default)]
+struct Fil {
+    avec: Option<Profil>,
+    messages: Vec<Message>,
+    saisie: String,
+    /// Montre les boutons Photo, Vidéo, Position.
+    joindre: bool,
+    /// Durée du message vocal en cours.
+    enregistre: Option<u32>,
+    /// Nombre de fichiers en cours d'envoi.
+    envois: u32,
+    /// Photo regardée en grand.
+    photo: Option<String>,
+}
+
+#[derive(Default)]
 pub struct Palabre {
     session: Option<Session>,
+    inscription: bool,
+    numero: String,
     nom: String,
     mot_de_passe: String,
     attente: bool,
     erreur: Option<String>,
     en_ligne: bool,
-    /// Le dernier message de chaque conversation.
-    conversations: Vec<Message>,
+    conversations: Vec<Conversation>,
+    /// Page d'ajout par numéro.
+    ajout: bool,
     recherche: String,
-    /// La personne avec qui on parle, et les messages échangés.
-    ouverte: Option<String>,
-    messages: Vec<Message>,
-    saisie: String,
+    trouve: Option<Profil>,
+    fil: Option<Fil>,
+    /// Qui écrit en ce moment, et combien d'attentes sont en cours pour l'effacer.
+    ecrit: Vec<(String, u32)>,
+    signale: bool,
 }
 
 #[derive(Clone)]
 pub enum Msg {
+    Numero(String),
     Nom(String),
     MotDePasse(String),
-    SeConnecter,
-    CreerCompte,
+    Recherche(String),
+    Texte(String),
+    Basculer,
+    Valider,
     Connecte(Result<Session, Error>),
-    SeDeconnecter,
+    Quitter,
     Direct(Event),
     Reprendre,
-    Conversations(Result<Vec<Message>, Error>),
-    Recherche(String),
+    Conversations(Result<Vec<Conversation>, Error>),
+    Ajouter,
     Chercher,
-    Trouve(Result<String, Error>),
-    Ouvrir(String),
+    Trouve(Result<Profil, Error>),
+    Ouvrir(Profil),
     Messages(String, Result<Vec<Message>, Error>),
-    Fermer,
-    Saisir(String),
+    Retour,
     Envoyer,
-    Notifie(Result<(), device::Error>),
-    Ignorer,
+    Joindre,
+    PrendrePhoto,
+    ChoisirPhoto,
+    ChoisirVideo,
+    PhotoPrete(Result<Photo, device::Error>),
+    VideoPrete(Result<Media, device::Error>),
+    DonnerPosition,
+    Localise(Result<Position, device::Error>),
+    Enregistrer,
+    EnregistrementLance(Result<(), device::Error>),
+    Seconde,
+    FinirVocal,
+    AnnulerVocal,
+    VocalPret(Result<Media, device::Error>),
+    Depose { a: String, genre: Genre, resultat: Result<Depot, Error> },
+    Voir(String),
+    Carte(f64, f64),
+    PlusEcrit(String),
+    PeutSignaler,
+    Notifie,
 }
 
-/// Code un nom pour le mettre dans une adresse.
-fn coder(nom: &str) -> String {
-    nom.bytes()
-        .map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") })
-        .collect()
+#[derive(Clone, Copy, PartialEq)]
+pub enum Genre {
+    Photo,
+    Video,
+    Audio(u32),
+}
+
+fn adresse_media(media: &str) -> String {
+    format!("{SERVEUR}/media/{media}")
+}
+
+/// +243812345678 devient « +243 812 345 678 ».
+fn lisible(numero: &str) -> String {
+    let coupe = if numero.starts_with("+243") { 4 } else { 3.min(numero.len()) };
+    let (indicatif, reste) = numero.split_at(coupe);
+    let groupes: Vec<_> = reste.as_bytes().chunks(3).map(|g| String::from_utf8_lossy(g).into_owned()).collect();
+    format!("{indicatif} {}", groupes.join(" "))
+}
+
+fn resume(contenu: &Contenu) -> String {
+    match contenu {
+        Contenu::Texte(t) => {
+            let ligne = t.lines().next().unwrap_or_default();
+            let court: String = ligne.chars().take(34).collect();
+            if court.len() < t.len() { court + "…" } else { court }
+        }
+        Contenu::Photo { .. } => "📷 Photo".into(),
+        Contenu::Audio { .. } => "🎤 Message vocal".into(),
+        Contenu::Video { .. } => "🎬 Vidéo".into(),
+        Contenu::Position { .. } => "📍 Position".into(),
+    }
+}
+
+/// Deux bulles qui se répondent.
+fn logo() -> Art {
+    let point = |x: f32| Shape::ellipse(x, 47.0, 5.0, 5.0, 0x1c7fc0);
+    Art {
+        width: 180.0,
+        height: 120.0,
+        shapes: vec![
+            Shape::path("M88 44 L150 44 C161 44 170 53 170 64 L170 82 C170 93 161 102 150 102 L148 102 L148 116 L130 102 L88 102 C77 102 68 93 68 82 L68 64 C68 53 77 44 88 44 Z", 0xffc94a),
+            Shape::path("M34 12 L100 12 C113 12 122 21 122 34 L122 60 C122 73 113 82 100 82 L56 82 L36 98 L36 82 L34 82 C21 82 12 73 12 60 L12 34 C12 21 21 12 34 12 Z", 0xffffff),
+            point(46.0),
+            point(67.0),
+            point(88.0),
+        ],
+    }
 }
 
 impl Palabre {
     fn moi(&self) -> &str {
-        self.session.as_ref().map_or("", |s| &s.nom)
+        self.session.as_ref().map_or("", |s| &s.moi.numero)
     }
 
-    /// L'autre personne d'un message.
-    fn autre<'a>(&self, m: &'a Message) -> &'a str {
-        if m.de == self.moi() { &m.a } else { &m.de }
+    /// Le numéro de la personne dont la conversation est ouverte.
+    fn ouvert(&self) -> Option<&str> {
+        self.fil.as_ref()?.avec.as_ref().map(|p| p.numero.as_str())
     }
 
-    fn identifier(&mut self, chemin: &str, ctx: &mut Ctx<Msg>) {
-        if self.attente {
-            return;
-        }
-        self.attente = true;
-        self.erreur = None;
-        let identifiants =
-            Identifiants { nom: self.nom.trim().to_string(), mot_de_passe: self.mot_de_passe.clone() };
-        ctx.send(Request::post(format!("{SERVEUR}{chemin}")).json(&identifiants), |r| Msg::Connecte(r.json()));
-    }
-
-    fn rejoindre(&mut self, ctx: &mut Ctx<Msg>) {
+    fn rejoindre(&self, ctx: &mut Ctx<Msg>) {
         if self.session.is_some() {
             ctx.connect("direct", format!("{}/direct", SERVEUR.replacen("http", "ws", 1)), Msg::Direct);
         }
     }
 
-    fn lire<T: serde::de::DeserializeOwned>(
-        &self,
-        chemin: String,
-        ctx: &mut Ctx<Msg>,
-        suite: impl FnOnce(Result<T, Error>) -> Msg + 'static,
-    ) {
-        if let Some(session) = &self.session {
-            ctx.send(Request::get(format!("{SERVEUR}{chemin}")).bearer(&session.jeton), |r| suite(r.json()));
-        }
-    }
-
-    fn charger_messages(&self, ctx: &mut Ctx<Msg>) {
-        if let Some(nom) = self.ouverte.clone() {
-            self.lire(format!("/messages/{}", coder(&nom)), ctx, |r| Msg::Messages(nom, r));
-        }
+    fn requete(&self, r: Request) -> Request {
+        r.bearer(self.session.as_ref().map_or("", |s| &s.jeton))
     }
 
     /// Tout recharger : on a pu manquer des messages pendant une coupure.
     fn charger(&self, ctx: &mut Ctx<Msg>) {
-        self.lire("/conversations".into(), ctx, Msg::Conversations);
-        self.charger_messages(ctx);
+        ctx.send(self.requete(Request::get(format!("{SERVEUR}/conversations"))), |r| Msg::Conversations(r.json()));
+        if let Some(numero) = self.ouvert().map(String::from) {
+            let requete = self.requete(Request::get(format!("{SERVEUR}/messages/{numero}")));
+            ctx.send(requete, |r| Msg::Messages(numero, r.json()));
+        }
     }
 
-    fn quitter(&mut self, raison: &str, ctx: &mut Ctx<Msg>) {
+    fn dire(&self, message: VersServeur, ctx: &mut Ctx<Msg>) {
+        ctx.emit("direct", &message);
+    }
+
+    fn quitter(&mut self, raison: Option<String>, ctx: &mut Ctx<Msg>) {
         ctx.disconnect("direct");
-        *self = Palabre { erreur: (!raison.is_empty()).then(|| raison.to_string()), ..Palabre::default() };
+        *self = Palabre { erreur: raison, ..Palabre::default() };
     }
 
     fn echec(&mut self, erreur: Error, ctx: &mut Ctx<Msg>) {
         self.erreur = Some(match erreur {
             Error::Status(401, _) if self.session.is_some() => {
-                return self.quitter("Ta session est terminée. Reconnecte-toi.", ctx);
+                return self.quitter(Some("Ta session est terminée. Reconnecte-toi.".into()), ctx);
             }
             Error::Unreachable => "Serveur injoignable. Vérifie ta connexion.".into(),
+            Error::Status(413, _) => "Ce fichier est trop lourd : 16 Mo au plus.".into(),
             Error::Status(500.., _) | Error::Invalid(_) => "Le serveur a eu un problème.".into(),
             Error::Status(_, message) => message,
         });
     }
 
-    fn recevoir(&mut self, m: Message, ctx: &mut Ctx<Msg>) {
-        let autre = self.autre(&m).to_string();
-        let ouverte = self.ouverte.as_ref() == Some(&autre);
-        if m.de != self.moi() && !ouverte {
-            // Un numéro par personne : un nouveau message remplace l'ancien.
-            let numero = autre.bytes().fold(7u32, |n, b| n.wrapping_mul(31).wrapping_add(b as u32)) & 0x7fff_ffff;
-            ctx.notify(Notification::new(numero, &autre, &m.texte), Msg::Notifie);
-        }
-        if ouverte && self.messages.last().is_none_or(|d| d.id < m.id) {
-            self.messages.push(m.clone());
-        }
-        let anciennes = std::mem::take(&mut self.conversations);
-        self.conversations = std::iter::once(m)
-            .chain(anciennes.into_iter().filter(|c| self.autre(c) != autre))
-            .collect();
+    fn refus(&mut self, erreur: device::Error) {
+        self.erreur = match erreur {
+            device::Error::Cancelled => None,
+            device::Error::Denied => Some("Autorise l'accès dans les réglages pour continuer.".into()),
+            _ => Some("Ton appareil ne peut pas le faire pour le moment.".into()),
+        };
     }
 
-    fn vue_connexion(&self) -> Widget<Msg> {
+    /// Envoie un fichier au serveur, puis le message qui le contient.
+    fn deposer(&mut self, requete: Request, genre: Genre, ctx: &mut Ctx<Msg>) {
+        if let Some(a) = self.ouvert().map(String::from) {
+            if let Some(fil) = &mut self.fil {
+                fil.envois += 1;
+                fil.joindre = false;
+            }
+            self.erreur = None;
+            ctx.send(self.requete(requete), move |r| Msg::Depose { a, genre, resultat: r.json() });
+        }
+    }
+
+    fn envoyer(&self, a: String, contenu: Contenu, ctx: &mut Ctx<Msg>) {
+        self.dire(VersServeur::Envoyer { a, contenu }, ctx);
+    }
+
+    fn recevoir(&mut self, avec: Profil, m: Message, ctx: &mut Ctx<Msg>) {
+        let ouvert = self.ouvert() == Some(&avec.numero);
+        let de_lui = m.de == avec.numero && m.de != self.moi();
+        self.ecrit.retain(|(n, _)| *n != m.de);
+        if de_lui && ouvert {
+            self.dire(VersServeur::Lu { de: avec.numero.clone() }, ctx);
+        } else if de_lui {
+            // Un numéro par personne : un nouveau message remplace l'ancien.
+            let id = avec.numero.bytes().fold(7u32, |n, b| n.wrapping_mul(31).wrapping_add(b as u32)) & 0x7fff_ffff;
+            ctx.notify(Notification::new(id, &avec.nom, resume(&m.contenu)), |_| Msg::Notifie);
+            ctx.vibrate();
+        }
+        let ancienne = self.conversations.iter().position(|c| c.avec.numero == avec.numero);
+        let ancienne = ancienne.map(|i| self.conversations.remove(i));
+        let non_lus = if ouvert || !de_lui { 0 } else { ancienne.as_ref().map_or(0, |c| c.non_lus) + 1 };
+        let en_ligne = de_lui || ancienne.is_some_and(|c| c.en_ligne) || m.etat >= Etat::Recu;
+        if let (true, Some(fil)) = (ouvert, &mut self.fil) {
+            if fil.messages.last().is_none_or(|d| d.id < m.id) {
+                fil.messages.push(m.clone());
+            }
+        }
+        self.conversations.insert(0, Conversation { avec, en_ligne, dernier: m, non_lus });
+    }
+
+    fn direct(&mut self, message: VersApp, ctx: &mut Ctx<Msg>) {
+        match message {
+            VersApp::Bienvenue => {
+                self.en_ligne = true;
+                self.erreur = None;
+                self.charger(ctx);
+            }
+            VersApp::Message { avec, message } => self.recevoir(avec, message, ctx),
+            VersApp::Etat { avec, etat } => {
+                let moi = self.moi().to_string();
+                let dernier = self.conversations.iter_mut().filter(|c| c.avec.numero == avec).map(|c| &mut c.dernier);
+                let fil = self.fil.iter_mut().filter(|f| f.avec.as_ref().is_some_and(|p| p.numero == avec));
+                for m in dernier.chain(fil.flat_map(|f| &mut f.messages)) {
+                    if m.de == moi && m.etat < etat {
+                        m.etat = etat;
+                    }
+                }
+            }
+            VersApp::Ecrit { de } => {
+                match self.ecrit.iter_mut().find(|(n, _)| *n == de) {
+                    Some((_, attentes)) => *attentes += 1,
+                    None => self.ecrit.push((de.clone(), 1)),
+                }
+                ctx.after(4000, Msg::PlusEcrit(de));
+            }
+            VersApp::Present { numero, en_ligne } => {
+                for c in self.conversations.iter_mut().filter(|c| c.avec.numero == numero) {
+                    c.en_ligne = en_ligne;
+                }
+            }
+            VersApp::Refuse(raison) if !self.en_ligne => self.quitter(Some(raison), ctx),
+            VersApp::Refuse(raison) => self.erreur = Some(raison),
+        }
+    }
+
+    fn montrer_erreur(&self, corps: &mut Vec<Widget<Msg>>) {
+        corps.extend(self.erreur.as_ref().map(|e| text(e).style(Style::Error)));
+    }
+
+    fn vue_entree(&self) -> Widget<Msg> {
+        let (titre, action, question, autre) = if self.inscription {
+            ("Créer mon compte", "M'inscrire", "J'ai déjà un compte", "Choisis un mot de passe")
+        } else {
+            ("Me connecter", "Me connecter", "Créer un compte", "Ton mot de passe")
+        };
         let mut corps = vec![
-            text("Connecte-toi, ou crée un compte avec le même formulaire."),
-            text_field("Nom", &self.nom).placeholder("Ton nom").on_input(Msg::Nom),
+            text(titre).style(Style::Title),
+            text_field("Numéro de téléphone", &self.numero)
+                .placeholder("+243 812 345 678")
+                .on_input(Msg::Numero),
+        ];
+        if self.inscription {
+            corps.push(text_field("Nom", &self.nom).placeholder("Le nom que tes amis verront").on_input(Msg::Nom));
+        }
+        corps.push(
             text_field("Mot de passe", &self.mot_de_passe)
                 .password()
-                .placeholder("8 caractères ou plus")
+                .placeholder(autre)
                 .on_input(Msg::MotDePasse)
-                .on_submit(Msg::SeConnecter),
-        ];
-        corps.extend(self.erreur.as_ref().map(|e| text(e).style(Style::Error)));
+                .on_submit(Msg::Valider),
+        );
+        self.montrer_erreur(&mut corps);
         if self.attente {
             corps.push(loading());
         } else {
-            corps.push(button("Se connecter").primary().on_click(Msg::SeConnecter));
-            corps.push(button("Créer un compte").on_click(Msg::CreerCompte));
+            corps.push(button(action).primary().on_click(Msg::Valider));
+            corps.push(button(question).on_click(Msg::Basculer));
         }
-        screen("Palabre", corps).subtitle("Parle avec tes amis.")
+        screen("Palabre", corps).subtitle("Écris, parle et partage.").cover(logo())
     }
 
-    fn vue_liste(&self) -> Widget<Msg> {
-        let mut chercher = icon_button(Icon::Add, "Commencer la discussion").primary();
-        if !self.recherche.trim().is_empty() {
+    fn vue_liste(&self, session: &Session) -> Widget<Msg> {
+        let mut corps = Vec::new();
+        self.montrer_erreur(&mut corps);
+        if self.conversations.is_empty() {
+            corps.push(picture(logo()).height(150));
+            corps.push(text("Aucune discussion").style(Style::Heading).center());
+            corps.push(text("Ajoute un ami avec son numéro pour lui écrire.").center());
+        }
+        corps.extend(self.conversations.iter().map(|c| {
+            let extrait = if self.ecrit.iter().any(|(n, _)| *n == c.avec.numero) {
+                "écrit…".to_string()
+            } else if c.dernier.de == self.moi() {
+                format!("Toi : {}", resume(&c.dernier.contenu))
+            } else {
+                resume(&c.dernier.contenu)
+            };
+            let mut ligne = vec![
+                avatar(&c.avec.nom),
+                column([text(&c.avec.nom).style(Style::Heading), text(extrait).style(Style::Caption)]),
+            ];
+            if c.non_lus > 0 {
+                ligne.push(tag(c.non_lus));
+            }
+            ligne.push(time(c.dernier.date));
+            card([row(ligne)]).on_click(Msg::Ouvrir(c.avec.clone()))
+        }));
+        let etat = if self.en_ligne { format!("{}, en ligne", session.moi.nom) } else { "Connexion…".into() };
+        screen("Discussions", corps)
+            .subtitle(etat)
+            .action(Icon::Logout, "Se déconnecter", Msg::Quitter)
+            .footer([button("Ajouter un numéro").primary().on_click(Msg::Ajouter)])
+    }
+
+    fn vue_ajout(&self) -> Widget<Msg> {
+        let mut chercher = button("Chercher").primary();
+        if !self.recherche.trim().is_empty() && !self.attente {
             chercher = chercher.on_click(Msg::Chercher);
         }
-        let mut corps = vec![row([
-            text_field("", &self.recherche)
-                .icon(Icon::Search)
-                .placeholder("Nom d'un ami")
+        let mut corps = vec![
+            text_field("Numéro de ton ami", &self.recherche)
+                .placeholder("+243 812 345 678")
                 .on_input(Msg::Recherche)
                 .on_submit(Msg::Chercher),
             chercher,
-        ])];
-        corps.extend(self.erreur.as_ref().map(|e| text(e).style(Style::Error)));
-        if self.conversations.is_empty() {
-            corps.push(text("Aucune discussion. Écris le nom d'un ami qui a un compte.").center());
+        ];
+        self.montrer_erreur(&mut corps);
+        if self.attente {
+            corps.push(loading());
         }
-        corps.extend(self.conversations.iter().map(|m| {
-            let autre = self.autre(m);
-            let mut extrait: String = m.texte.lines().next().unwrap_or_default().chars().take(40).collect();
-            if extrait.len() < m.texte.len() {
-                extrait.push('…');
-            }
-            if m.de == self.moi() {
-                extrait = format!("Toi : {extrait}");
-            }
-            card([row([
-                avatar(autre),
-                column([text(autre).style(Style::Heading), text(extrait).style(Style::Caption)]),
-                time(m.date),
-            ])])
-            .on_click(Msg::Ouvrir(autre.to_string()))
-        }));
-        screen("Discussions", corps)
-            .subtitle(self.etat_du_lien())
-            .action(Icon::Logout, "Se déconnecter", Msg::SeDeconnecter)
+        if let Some(p) = &self.trouve {
+            corps.push(card([
+                row([
+                    avatar(&p.nom),
+                    column([text(&p.nom).style(Style::Heading), text(lisible(&p.numero)).style(Style::Caption)]),
+                ]),
+                button(format!("Écrire à {}", p.nom)).primary().on_click(Msg::Ouvrir(p.clone())),
+            ]));
+        }
+        screen("Ajouter un ami", corps).on_back(Msg::Retour)
     }
 
-    fn etat_du_lien(&self) -> String {
-        if self.en_ligne { format!("{}, en ligne", self.moi()) } else { "Connexion…".into() }
+    fn bulle(&self, m: &Message) -> Widget<Msg> {
+        let mien = m.de == self.moi();
+        let bulle = match &m.contenu {
+            Contenu::Texte(t) => bubble(t, mien),
+            Contenu::Photo { media } => bubble("", mien)
+                .with([photo_at(adresse_media(media)).height(230).on_click(Msg::Voir(media.clone()))]),
+            Contenu::Audio { media, secondes } => bubble("", mien).with([audio(adresse_media(media), *secondes)]),
+            Contenu::Video { media } => bubble("", mien).with([video(adresse_media(media)).height(230)]),
+            Contenu::Position { latitude, longitude } => bubble("", mien)
+                .with([map(*latitude, *longitude).height(170).on_click(Msg::Carte(*latitude, *longitude))]),
+        };
+        bulle.at(m.date).status(if mien { m.etat as u8 } else { 0 })
     }
 
-    fn vue_discussion(&self, nom: &str) -> Widget<Msg> {
+    fn vue_fil(&self, fil: &Fil, avec: &Profil) -> Widget<Msg> {
+        if let Some(media) = &fil.photo {
+            return screen("Photo", [photo_at(adresse_media(media)).height(560).whole()]).on_back(Msg::Retour);
+        }
         let mut corps = Vec::new();
         if self.attente {
             corps.push(loading());
-        } else if self.messages.is_empty() {
-            corps.push(text(format!("Dis bonjour à {nom} !")).center());
+        } else if fil.messages.is_empty() {
+            corps.push(text(format!("Dis bonjour à {} !", avec.nom)).center());
         }
-        corps.extend(self.messages.iter().map(|m| bubble(&m.texte, m.de == self.moi()).at(m.date)));
-        corps.extend(self.erreur.as_ref().map(|e| text(e).style(Style::Error)));
-        let mut envoyer = icon_button(Icon::Send, "Envoyer").primary();
-        if self.en_ligne && !self.saisie.trim().is_empty() {
-            envoyer = envoyer.on_click(Msg::Envoyer);
+        corps.extend(fil.messages.iter().map(|m| self.bulle(m)));
+        if fil.envois > 0 {
+            corps.push(text("Envoi du fichier…").style(Style::Caption).center());
         }
-        let ecran = screen(nom, corps)
-            .on_back(Msg::Fermer)
-            .stick_to_bottom()
-            .footer([row([
-                text_field("", &self.saisie)
-                    .placeholder("Message")
-                    .on_input(Msg::Saisir)
-                    .on_submit(Msg::Envoyer),
-                envoyer,
-            ])]);
-        if self.en_ligne { ecran } else { ecran.subtitle("Connexion…") }
+        self.montrer_erreur(&mut corps);
+
+        let mut pied = Vec::new();
+        if fil.joindre {
+            pied.push(row([
+                button("Photo").on_click(Msg::ChoisirPhoto),
+                button("Appareil").on_click(Msg::PrendrePhoto),
+            ]));
+            pied.push(row([
+                button("Vidéo").on_click(Msg::ChoisirVideo),
+                button("Position").on_click(Msg::DonnerPosition),
+            ]));
+        }
+        pied.push(match fil.enregistre {
+            Some(s) => row([
+                icon_button(Icon::Delete, "Annuler le message vocal").on_click(Msg::AnnulerVocal),
+                text(format!("Enregistrement {}:{:02}", s / 60, s % 60)).style(Style::Heading).center(),
+                icon_button(Icon::Send, "Envoyer le message vocal").primary().on_click(Msg::FinirVocal),
+            ]),
+            None => {
+                let vide = fil.saisie.trim().is_empty();
+                let mut droite = if vide {
+                    icon_button(Icon::Mic, "Enregistrer un message vocal").primary()
+                } else {
+                    icon_button(Icon::Send, "Envoyer").primary()
+                };
+                if self.en_ligne {
+                    droite = droite.on_click(if vide { Msg::Enregistrer } else { Msg::Envoyer });
+                }
+                let (icone, nom) =
+                    if fil.joindre { (Icon::Close, "Fermer") } else { (Icon::Add, "Joindre un fichier") };
+                row([
+                    icon_button(icone, nom).on_click(Msg::Joindre),
+                    text_field("", &fil.saisie)
+                        .placeholder("Message")
+                        .on_input(Msg::Texte)
+                        .on_submit(Msg::Envoyer),
+                    droite,
+                ])
+            }
+        });
+        let present = self.conversations.iter().any(|c| c.avec.numero == avec.numero && c.en_ligne);
+        let etat = if !self.en_ligne {
+            "Connexion…".to_string()
+        } else if self.ecrit.iter().any(|(n, _)| *n == avec.numero) {
+            "écrit…".to_string()
+        } else if present {
+            "en ligne".to_string()
+        } else {
+            lisible(&avec.numero)
+        };
+        screen(&avec.nom, corps).subtitle(etat).on_back(Msg::Retour).stick_to_bottom().footer(pied)
     }
 }
 
@@ -236,116 +458,261 @@ impl App for Palabre {
     type Msg = Msg;
 
     fn start(&mut self, ctx: &mut Ctx<Msg>) {
+        self.inscription = self.session.is_none();
         self.rejoindre(ctx);
     }
 
     fn update(&mut self, msg: Msg, ctx: &mut Ctx<Msg>) {
         match msg {
-            Msg::Nom(texte) => self.nom = texte,
-            Msg::MotDePasse(texte) => self.mot_de_passe = texte,
-            Msg::SeConnecter => self.identifier("/connexion", ctx),
-            Msg::CreerCompte => self.identifier("/inscription", ctx),
+            Msg::Notifie => {}
+            Msg::Numero(t) => self.numero = t,
+            Msg::Nom(t) => self.nom = t,
+            Msg::MotDePasse(t) => self.mot_de_passe = t,
+            Msg::Recherche(t) => {
+                self.recherche = t;
+                self.trouve = None;
+                self.erreur = None;
+            }
+            Msg::Basculer => {
+                self.inscription = !self.inscription;
+                self.erreur = None;
+            }
+            Msg::Valider => {
+                if self.attente {
+                    return;
+                }
+                if numero(&self.numero).is_none() {
+                    self.erreur = Some("Vérifie le numéro, par exemple +243 812 345 678.".into());
+                    return;
+                }
+                self.attente = true;
+                self.erreur = None;
+                let (numero, mot_de_passe) = (self.numero.clone(), self.mot_de_passe.clone());
+                let requete = if self.inscription {
+                    Request::post(format!("{SERVEUR}/inscription"))
+                        .json(&Inscription { numero, nom: self.nom.clone(), mot_de_passe })
+                } else {
+                    Request::post(format!("{SERVEUR}/connexion")).json(&Connexion { numero, mot_de_passe })
+                };
+                ctx.send(requete, |r| Msg::Connecte(r.json()));
+            }
             Msg::Connecte(Ok(session)) => {
                 *self = Palabre { session: Some(session), ..Palabre::default() };
                 self.rejoindre(ctx);
             }
-            Msg::Connecte(Err(e)) => {
-                self.attente = false;
-                self.echec(e, ctx);
-            }
-            Msg::SeDeconnecter => {
-                if let Some(session) = &self.session {
-                    let requete = Request::post(format!("{SERVEUR}/deconnexion")).bearer(&session.jeton);
-                    ctx.send(requete, |_| Msg::Ignorer);
-                }
-                self.quitter("", ctx);
+            Msg::Quitter => {
+                let requete = self.requete(Request::post(format!("{SERVEUR}/deconnexion")));
+                ctx.send(requete, |_| Msg::Notifie);
+                self.quitter(None, ctx);
             }
             Msg::Direct(Event::Open) => {
-                if let Some(session) = &self.session {
-                    ctx.emit("direct", &VersServeur::Entrer { jeton: session.jeton.clone() });
+                if let Some(s) = &self.session {
+                    self.dire(VersServeur::Entrer { jeton: s.jeton.clone() }, ctx);
                 }
             }
             Msg::Direct(Event::Closed) => {
                 self.en_ligne = false;
                 ctx.after(3000, Msg::Reprendre);
             }
-            Msg::Direct(evenement) => match evenement.json() {
-                Some(VersApp::Bienvenue) => {
-                    self.en_ligne = true;
-                    self.erreur = None;
-                    self.charger(ctx);
+            Msg::Direct(evenement) => {
+                if let Some(message) = evenement.json() {
+                    self.direct(message, ctx);
                 }
-                Some(VersApp::Message(m)) => self.recevoir(m, ctx),
-                Some(VersApp::Refuse(raison)) if !self.en_ligne => self.quitter(&raison, ctx),
-                Some(VersApp::Refuse(raison)) => self.erreur = Some(raison),
-                None => {}
-            },
+            }
             Msg::Reprendre => {
                 if !self.en_ligne {
                     self.rejoindre(ctx);
                 }
             }
-            Msg::Conversations(Ok(conversations)) => self.conversations = conversations,
-            Msg::Conversations(Err(e)) => self.echec(e, ctx),
-            Msg::Recherche(texte) => self.recherche = texte,
-            Msg::Chercher => {
-                let nom = self.recherche.trim().to_string();
-                if !nom.is_empty() {
-                    self.erreur = None;
-                    self.lire(format!("/comptes/{}", coder(&nom)), ctx, Msg::Trouve);
-                }
-            }
-            Msg::Trouve(Ok(nom)) => {
+            Msg::Conversations(Ok(liste)) => self.conversations = liste,
+            Msg::Ajouter => {
+                self.ajout = true;
                 self.recherche.clear();
-                self.update(Msg::Ouvrir(nom), ctx);
+                self.trouve = None;
+                self.erreur = None;
             }
-            Msg::Trouve(Err(e)) => self.echec(e, ctx),
-            Msg::Ouvrir(nom) => {
-                self.ouverte = Some(nom);
-                self.messages.clear();
-                self.saisie.clear();
+            Msg::Chercher => match numero(&self.recherche) {
+                Some(numero) => {
+                    self.attente = true;
+                    self.erreur = None;
+                    let requete = self.requete(Request::get(format!("{SERVEUR}/profils/{numero}")));
+                    ctx.send(requete, |r| Msg::Trouve(r.json()));
+                }
+                None => self.erreur = Some("Vérifie le numéro, par exemple +243 812 345 678.".into()),
+            },
+            Msg::Trouve(Ok(profil)) => {
+                self.attente = false;
+                self.trouve = Some(profil);
+            }
+            Msg::Connecte(Err(e)) | Msg::Trouve(Err(e)) | Msg::Conversations(Err(e)) => {
+                self.attente = false;
+                self.echec(e, ctx);
+            }
+            Msg::Ouvrir(profil) => {
+                self.ajout = false;
                 self.erreur = None;
                 self.attente = true;
-                self.charger_messages(ctx);
+                for c in self.conversations.iter_mut().filter(|c| c.avec == profil) {
+                    c.non_lus = 0;
+                }
+                self.dire(VersServeur::Lu { de: profil.numero.clone() }, ctx);
+                self.fil = Some(Fil { avec: Some(profil), ..Fil::default() });
+                self.charger(ctx);
             }
-            Msg::Messages(nom, resultat) => {
-                if self.ouverte.as_ref() == Some(&nom) {
-                    self.attente = false;
-                    match resultat {
-                        Ok(mut messages) => {
-                            // Garde ce qui est arrivé en direct pendant le chargement.
-                            let dernier = messages.last().map_or(0, |m| m.id);
-                            messages.extend(self.messages.drain(..).filter(|m| m.id > dernier));
-                            self.messages = messages;
-                        }
-                        Err(e) => self.echec(e, ctx),
+            Msg::Messages(numero, resultat) => {
+                if self.ouvert() != Some(&numero) {
+                    return;
+                }
+                self.attente = false;
+                match (resultat, &mut self.fil) {
+                    (Ok(mut messages), Some(fil)) => {
+                        // Garde ce qui est arrivé en direct pendant le chargement.
+                        let dernier = messages.last().map_or(0, |m| m.id);
+                        messages.extend(fil.messages.drain(..).filter(|m| m.id > dernier));
+                        fil.messages = messages;
+                        self.dire(VersServeur::Lu { de: numero }, ctx);
+                    }
+                    (Err(e), _) => self.echec(e, ctx),
+                    _ => {}
+                }
+            }
+            Msg::Retour => {
+                self.erreur = None;
+                if let Some(fil) = &mut self.fil {
+                    if fil.photo.take().is_some() {
+                        return;
+                    }
+                    if fil.enregistre.is_some() {
+                        ctx.cancel_recording();
+                    }
+                }
+                self.fil = None;
+                self.ajout = false;
+                self.attente = false;
+            }
+            Msg::Texte(t) => {
+                if let Some(fil) = &mut self.fil {
+                    fil.saisie = t;
+                }
+                // Prévient l'autre personne, au plus une fois toutes les trois secondes.
+                if let (false, Some(a)) = (self.signale, self.ouvert().map(String::from)) {
+                    self.signale = true;
+                    self.dire(VersServeur::Ecrit { a }, ctx);
+                    ctx.after(3000, Msg::PeutSignaler);
+                }
+            }
+            Msg::PeutSignaler => self.signale = false,
+            Msg::PlusEcrit(numero) => {
+                for (_, attentes) in self.ecrit.iter_mut().filter(|(n, _)| *n == numero) {
+                    *attentes = attentes.saturating_sub(1);
+                }
+                self.ecrit.retain(|(_, attentes)| *attentes > 0);
+            }
+            Msg::Envoyer => {
+                if !self.en_ligne {
+                    return;
+                }
+                if let (Some(a), Some(fil)) = (self.ouvert().map(String::from), &mut self.fil) {
+                    let texte = std::mem::take(&mut fil.saisie).trim().to_string();
+                    if !texte.is_empty() {
+                        self.erreur = None;
+                        self.envoyer(a, Contenu::Texte(texte), ctx);
                     }
                 }
             }
-            Msg::Fermer => {
-                self.ouverte = None;
-                self.attente = false;
-                self.erreur = None;
-            }
-            Msg::Saisir(texte) => self.saisie = texte,
-            Msg::Envoyer => {
-                let texte = self.saisie.trim().to_string();
-                if let (Some(a), true, false) = (&self.ouverte, self.en_ligne, texte.is_empty()) {
-                    ctx.emit("direct", &VersServeur::Envoyer { a: a.clone(), texte });
-                    self.saisie.clear();
-                    self.erreur = None;
+            Msg::Joindre => {
+                if let Some(fil) = &mut self.fil {
+                    fil.joindre = !fil.joindre;
                 }
             }
-            // Un refus des notifications n'empêche pas de discuter.
-            Msg::Notifie(_) | Msg::Ignorer => {}
+            Msg::PrendrePhoto => ctx.take_photo(Msg::PhotoPrete),
+            Msg::ChoisirPhoto => ctx.pick_photo(Msg::PhotoPrete),
+            Msg::ChoisirVideo => ctx.pick_video(Msg::VideoPrete),
+            Msg::PhotoPrete(Ok(p)) => {
+                self.deposer(Request::post(format!("{SERVEUR}/media")).photo(&p), Genre::Photo, ctx);
+            }
+            Msg::VideoPrete(Ok(m)) => {
+                self.deposer(Request::post(format!("{SERVEUR}/media")).media(&m), Genre::Video, ctx);
+            }
+            Msg::VocalPret(Ok(m)) => {
+                let genre = Genre::Audio(m.seconds);
+                self.deposer(Request::post(format!("{SERVEUR}/media")).media(&m), genre, ctx);
+            }
+            Msg::Depose { a, genre, resultat } => {
+                if let Some(fil) = self.fil.as_mut() {
+                    fil.envois = fil.envois.saturating_sub(1);
+                }
+                match resultat {
+                    Ok(Depot { media }) => {
+                        let contenu = match genre {
+                            Genre::Photo => Contenu::Photo { media },
+                            Genre::Video => Contenu::Video { media },
+                            Genre::Audio(secondes) => Contenu::Audio { media, secondes },
+                        };
+                        self.envoyer(a, contenu, ctx);
+                    }
+                    Err(e) => self.echec(e, ctx),
+                }
+            }
+            Msg::DonnerPosition => ctx.locate(Msg::Localise),
+            Msg::Localise(Ok(p)) => {
+                if let Some(a) = self.ouvert().map(String::from) {
+                    self.envoyer(a, Contenu::Position { latitude: p.latitude, longitude: p.longitude }, ctx);
+                }
+                if let Some(fil) = &mut self.fil {
+                    fil.joindre = false;
+                }
+            }
+            Msg::Enregistrer => ctx.record(Msg::EnregistrementLance),
+            Msg::EnregistrementLance(Ok(())) => match &mut self.fil {
+                Some(fil) => {
+                    fil.enregistre = Some(0);
+                    ctx.after(1000, Msg::Seconde);
+                }
+                None => ctx.cancel_recording(),
+            },
+            Msg::Seconde => {
+                if let Some(s) = self.fil.as_mut().and_then(|f| f.enregistre.as_mut()) {
+                    *s += 1;
+                    if *s >= 300 {
+                        self.update(Msg::FinirVocal, ctx);
+                    } else {
+                        ctx.after(1000, Msg::Seconde);
+                    }
+                }
+            }
+            Msg::FinirVocal => {
+                if self.fil.as_mut().and_then(|f| f.enregistre.take()).is_some() {
+                    ctx.stop_recording(Msg::VocalPret);
+                }
+            }
+            Msg::AnnulerVocal => {
+                if self.fil.as_mut().and_then(|f| f.enregistre.take()).is_some() {
+                    ctx.cancel_recording();
+                }
+            }
+            Msg::PhotoPrete(Err(e))
+            | Msg::VideoPrete(Err(e))
+            | Msg::VocalPret(Err(e))
+            | Msg::Localise(Err(e))
+            | Msg::EnregistrementLance(Err(e)) => self.refus(e),
+            Msg::Voir(media) => {
+                if let Some(fil) = &mut self.fil {
+                    fil.photo = Some(media);
+                }
+            }
+            Msg::Carte(latitude, longitude) => {
+                ctx.open(format!("geo:{latitude},{longitude}?q={latitude},{longitude}"));
+            }
         }
     }
 
     fn view(&self) -> Widget<Msg> {
-        match (&self.session, &self.ouverte) {
-            (None, _) => self.vue_connexion(),
-            (_, Some(nom)) => self.vue_discussion(nom),
-            _ => self.vue_liste(),
+        let Some(session) = &self.session else { return self.vue_entree() };
+        match &self.fil {
+            Some(Fil { avec: Some(avec), .. }) => self.vue_fil(self.fil.as_ref().unwrap(), avec),
+            _ if self.ajout => self.vue_ajout(),
+            _ => self.vue_liste(session),
         }
     }
 
@@ -360,18 +727,18 @@ impl App for Palabre {
     fn theme(&self) -> Theme {
         Theme {
             light: Palette {
-                background: Color(0xeef5f1),
+                background: Color(0xedf7fe),
                 surface: Color(0xffffff),
-                text: Color(0x10241c),
-                accent: Color(0x0b6e4f),
-                on_accent: Color(0xffffff),
+                text: Color(0x0b2233),
+                accent: Color(0x62c0f7),
+                on_accent: Color(0x05233a),
             },
             dark: Palette {
-                background: Color(0x0b1512),
-                surface: Color(0x18261f),
-                text: Color(0xebf5f0),
-                accent: Color(0x7fdcb8),
-                on_accent: Color(0x05291d),
+                background: Color(0x08131c),
+                surface: Color(0x142433),
+                text: Color(0xeaf5fc),
+                accent: Color(0x7ccbff),
+                on_accent: Color(0x05233a),
             },
             radius: 20,
             font: Font::Sans,
@@ -387,43 +754,81 @@ mod tests {
     use p_rust::device::Device;
     use p_rust::http::Response;
 
-    fn message(id: i64, de: &str, a: &str) -> Event {
-        let m = Message { id, de: de.into(), a: a.into(), texte: format!("n° {id}"), date: 0 };
-        Event::Message(serde_json::to_string(&VersApp::Message(m)).unwrap())
+    const AWA: &str = "+243810000001";
+
+    fn ben() -> Profil {
+        Profil { numero: "+243810000002".into(), nom: "Ben".into() }
+    }
+
+    fn vide(ctx: &mut Ctx<Msg>) -> Device {
+        ctx.answer_device(Response::new(0, "")).0
+    }
+
+    fn arrive(app: &mut Palabre, ctx: &mut Ctx<Msg>, message: VersApp) {
+        let msg = ctx.event("direct", Event::Message(serde_json::to_string(&message).unwrap()));
+        app.update(msg, ctx);
+    }
+
+    fn message(id: u64, de: &str, a: &str) -> VersApp {
+        let contenu = Contenu::Texte(format!("n° {id}"));
+        let message = Message { id, de: de.into(), a: a.into(), contenu, date: 0, etat: Etat::Envoye };
+        VersApp::Message { avec: ben(), message }
     }
 
     fn en_ligne() -> (Palabre, Ctx<Msg>) {
         let (mut app, mut ctx) = (Palabre::default(), Ctx::default());
-        app.load(r#"{"nom":"Awa","jeton":"abc"}"#);
+        app.load(&format!(r#"{{"moi":{{"numero":"{AWA}","nom":"Awa"}},"jeton":"abc"}}"#));
         app.start(&mut ctx);
-        assert!(matches!(ctx.answer_device(Response::new(0, "")).0, Device::Connect { .. }));
+        assert!(matches!(vide(&mut ctx), Device::Connect { .. }));
         app.update(ctx.event("direct", Event::Open), &mut ctx);
-        assert!(matches!(ctx.answer_device(Response::new(0, "")).0, Device::Emit { text, .. } if text.contains("abc")));
-        app.update(ctx.event("direct", Event::Message(r#""Bienvenue""#.into())), &mut ctx);
+        assert!(matches!(vide(&mut ctx), Device::Emit { text, .. } if text.contains("abc")));
+        arrive(&mut app, &mut ctx, VersApp::Bienvenue);
         assert!(app.en_ligne);
+        ctx.answer(Response::new(200, "[]"));
         (app, ctx)
     }
 
     #[test]
-    fn range_les_messages_recus() {
+    fn compte_les_messages_non_lus() {
         let (mut app, mut ctx) = en_ligne();
-        app.update(ctx.event("direct", message(1, "Ben", "Awa")), &mut ctx);
-        assert!(matches!(ctx.answer_device(Response::new(200, "null")).0, Device::Notify(n) if n.title == "Ben"));
-        app.update(Msg::Ouvrir("Ben".into()), &mut ctx);
-        app.update(ctx.event("direct", message(2, "Awa", "Ben")), &mut ctx);
-        app.update(ctx.event("direct", message(3, "Zoé", "Awa")), &mut ctx);
-        assert_eq!(app.messages.iter().map(|m| m.id).collect::<Vec<_>>(), [2]);
-        assert_eq!(app.conversations.iter().map(|m| m.id).collect::<Vec<_>>(), [3, 2]);
+        for id in [1, 2] {
+            arrive(&mut app, &mut ctx, message(id, &ben().numero, AWA));
+            assert!(matches!(vide(&mut ctx), Device::Notify(n) if n.title == "Ben"));
+            assert_eq!(vide(&mut ctx), Device::Vibrate);
+        }
+        assert_eq!(app.conversations[0].non_lus, 2);
+        app.update(Msg::Ouvrir(ben()), &mut ctx);
+        assert_eq!(app.conversations[0].non_lus, 0);
+        assert!(matches!(vide(&mut ctx), Device::Emit { text, .. } if text.contains("Lu")));
+        arrive(&mut app, &mut ctx, message(3, AWA, &ben().numero));
+        arrive(&mut app, &mut ctx, VersApp::Etat { avec: ben().numero, etat: Etat::Lu });
+        assert_eq!(app.fil.as_ref().unwrap().messages[0].etat, Etat::Lu);
     }
 
     #[test]
-    fn reprend_apres_une_coupure() {
+    fn envoie_un_message_vocal() {
         let (mut app, mut ctx) = en_ligne();
-        app.update(ctx.event("direct", Event::Closed), &mut ctx);
-        assert!(!app.en_ligne);
-        let (demande, msg) = ctx.answer_device(Response::new(200, ""));
-        assert_eq!(demande, Device::Wait(3000));
+        app.update(Msg::Ouvrir(ben()), &mut ctx);
+        vide(&mut ctx);
+        ctx.answer(Response::new(200, "[]"));
+        ctx.answer(Response::new(200, "[]"));
+        app.update(Msg::Enregistrer, &mut ctx);
+        let (_, msg) = ctx.answer_device(Response::new(200, "null"));
         app.update(msg.unwrap(), &mut ctx);
-        assert!(matches!(ctx.answer_device(Response::new(0, "")).0, Device::Connect { .. }));
+        app.update(Msg::FinirVocal, &mut ctx);
+        assert_eq!(vide(&mut ctx), Device::Wait(1000));
+        let (demande, msg) = ctx.answer_device(Response::new(200, r#"{"id":"a.m4a","mime":"audio/mp4","seconds":4}"#));
+        assert_eq!(demande, Device::StopRecord);
+        app.update(msg.unwrap(), &mut ctx);
+        let (requete, msg) = ctx.answer(Response::new(200, r#"{"media":"x.m4a"}"#));
+        assert!(requete.headers.iter().any(|(_, v)| v == "audio/mp4"));
+        app.update(msg, &mut ctx);
+        assert!(matches!(vide(&mut ctx), Device::Emit { text, .. } if text.contains(r#""secondes":4"#)));
+    }
+
+    #[test]
+    fn ecrit_les_numeros() {
+        assert_eq!(lisible("+243812345678"), "+243 812 345 678");
+        assert_eq!(lisible("+33612345678"), "+33 612 345 678");
     }
 }

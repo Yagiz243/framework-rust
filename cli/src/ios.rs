@@ -5,7 +5,7 @@ use crate::projet::{copier, Projet};
 use crate::web::html;
 use crate::Resultat;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 const FICHIERS: [(&str, &[u8]); 14] = [
@@ -207,7 +207,7 @@ mod tests {
         let png = icone("#0E4B33");
         assert!(png.len() < 600_000);
         if let Ok(chemin) = std::env::var("P_RUST_ICONE") {
-            std::fs::write(Path::new(&chemin), png).unwrap();
+            std::fs::write(chemin, png).unwrap();
         }
     }
 }

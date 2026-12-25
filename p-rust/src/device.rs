@@ -11,6 +11,17 @@ pub struct Photo {
     pub id: String,
 }
 
+/// Un son enregistré ou une vidéo choisie, gardé par l'application.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Media {
+    pub id: String,
+    /// Par exemple `audio/mp4` ou `video/mp4`.
+    pub mime: String,
+    /// Durée d'un son enregistré, en secondes.
+    #[serde(default)]
+    pub seconds: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Position {
     pub latitude: f64,
@@ -46,6 +57,11 @@ impl Notification {
 pub enum Device {
     TakePhoto,
     PickPhoto,
+    PickVideo,
+    /// Commence à enregistrer le micro.
+    Record,
+    StopRecord,
+    CancelRecord,
     DeletePhoto(Photo),
     Notify(Notification),
     CancelNotification(u32),
@@ -66,6 +82,10 @@ impl Device {
         let mut json = match self {
             Device::TakePhoto => json!({ "kind": "take_photo" }),
             Device::PickPhoto => json!({ "kind": "pick_photo" }),
+            Device::PickVideo => json!({ "kind": "pick_video" }),
+            Device::Record => json!({ "kind": "record" }),
+            Device::StopRecord => json!({ "kind": "stop_record" }),
+            Device::CancelRecord => json!({ "kind": "cancel_record" }),
             Device::DeletePhoto(photo) => json!({ "kind": "delete_photo", "photo": photo.id }),
             Device::Notify(n) => json!({
                 "kind": "notify", "notification": n.id, "title": n.title, "body": n.body, "delay": n.delay,

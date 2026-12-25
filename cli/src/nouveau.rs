@@ -104,7 +104,7 @@ id = "com.exemple.{id}"
 # Fond de l'icône.
 couleur = "{couleur}"
 description = ""
-# Ce que l'application demandera à l'utilisateur : "notifications", "position".
+# Ce que l'application demandera à l'utilisateur : "notifications", "position", "micro".
 permissions = [{permissions}]
 
 [profile.release]

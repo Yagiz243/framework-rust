@@ -1,0 +1,18 @@
+# Héberge Palabre sur Render, avec sa base de données. Les deux formules sont gratuites.
+databases:
+  - name: palabre-donnees
+    plan: free
+    region: frankfurt
+services:
+  - type: web
+    name: palabre
+    runtime: docker
+    plan: free
+    region: frankfurt
+    autoDeploy: false
+    healthCheckPath: /sante
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: palabre-donnees
+          property: connectionString

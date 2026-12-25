@@ -23,7 +23,7 @@ svg{display:block}
 .root{display:grid;place-items:center;padding:32px 20px}
 .root>.column{max-width:400px}
 .screen{display:flex;flex-direction:column;min-height:100svh}
-.bar{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 14px) 20px 6px}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 14px) 20px 6px}
 .bar>div{flex:1}
 .bar h1{font-size:28px;font-weight:800;line-height:1.15;letter-spacing:-.02em}
 .bar p{color:var(--soft);font-size:15px}
@@ -109,6 +109,13 @@ dialog::backdrop{background:rgb(0 0 0/.5)}
 dialog p+p{margin:8px 0 20px}
 .icon.primary{background:var(--btn);color:var(--on)}.icon:disabled{opacity:.45}
 .bubble{align-self:flex-start;max-width:82%;padding:9px 13px 7px;background:var(--low);border-radius:18px 18px 18px 5px;overflow-wrap:anywhere;white-space:pre-wrap}
+.bubble .inside{display:grid;gap:6px;width:min(64vw,264px);margin:-3px -7px 4px}.bubble i{font-style:normal;letter-spacing:-3px;padding-right:3px}.bubble .read{color:var(--read)}.bubble small:has(.read){opacity:1}
+.bubble .photo,.bubble video,.bubble .map{border-radius:13px}
+.photo.whole{object-fit:contain;background:none}.photo.press{cursor:pointer}
+video{display:block;width:100%;background:#000;border-radius:calc(var(--r)*.72)}
+.map{position:relative;overflow:hidden;width:100%;border-radius:calc(var(--r)*.72);background:#dfe8e4}.map iframe{width:100%;height:calc(100% + 26px);border:0}.map button{position:absolute;inset:0;width:100%}
+.audio{display:flex;align-items:center;gap:9px;width:100%;padding:3px 4px}.audio button{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:50%;background:color-mix(in srgb,currentColor 16%,transparent)}.audio svg{width:24px;height:24px;fill:currentColor}
+.audio input{flex:1;min-width:40px;height:24px;margin:0;accent-color:currentColor}.audio small,.bubble .audio small{flex:none;min-width:32px;font-size:13px;font-variant-numeric:tabular-nums}
 .bubble.mine{align-self:flex-end;background:var(--btn);color:var(--on);border-radius:18px 18px 5px 18px}
 .bubble small{display:block;text-align:end;font-size:12px;line-height:1.3;opacity:.78}
 .page:has(>.bubble){gap:7px}
@@ -173,6 +180,17 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
       }catch{reply(id,503)}};
     f.click()};
   const timers={},sockets={};
+  let recording=null;
+  const keepMedia=(id,blob,mime,seconds)=>{
+    const name=crypto.randomUUID()+'.'+({'audio/mp4':'m4a','audio/webm':'webm','video/webm':'webm','video/quicktime':'mov'}[mime]||'mp4');
+    photos.put(name,blob).then(()=>reply(id,200,JSON.stringify({id:name,mime,seconds})),()=>reply(id,503))};
+  // Une adresse Internet s'utilise directement ; un nom désigne un fichier gardé ici.
+  const source=async src=>/[:/]/.test(src)?src:URL.createObjectURL(await photos.get(src));
+  const sound=new Audio();let speaker=null;
+  const beat=()=>speaker?.tick();
+  sound.ontimeupdate=sound.onplay=sound.onpause=beat;
+  sound.onended=()=>{sound.currentTime=0;beat()};
+  const length=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
   const clock=at=>{
     const d=new Date(at*1000),today=d.toDateString()===new Date().toDateString();
     return new Intl.DateTimeFormat(undefined,today?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short'}).format(d)};
@@ -181,6 +199,22 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
     const id=q.id;
     if(q.kind==='take_photo')choose(id,true);
     else if(q.kind==='pick_photo')choose(id,false);
+    else if(q.kind==='pick_video'){
+      const f=document.createElement('input');f.type='file';f.accept='video/*';f.oncancel=()=>reply(id,499);
+      f.onchange=()=>keepMedia(id,f.files[0],f.files[0].type||'video/mp4',0);f.click()}
+    else if(q.kind==='record'){
+      if(!navigator.mediaDevices||!window.MediaRecorder){reply(id,503);return}
+      navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
+        const type=['audio/mp4;codecs=mp4a.40.2','audio/webm;codecs=opus','audio/mp4','audio/ogg'].find(t=>MediaRecorder.isTypeSupported(t));
+        const r=new MediaRecorder(stream,type?{mimeType:type}:{}),parts=[];
+        r.ondataavailable=e=>parts.push(e.data);r.start();
+        recording={r,parts,from:Date.now(),end(){r.stop();stream.getTracks().forEach(t=>t.stop());recording=null}};
+        reply(id,200,'null')},()=>reply(id,403))}
+    else if(q.kind==='stop_record'){
+      const c=recording;if(!c){reply(id,503);return}
+      const type=c.r.mimeType.split(';')[0],seconds=Math.max(1,Math.round((Date.now()-c.from)/1000));
+      c.r.onstop=()=>keepMedia(id,new Blob(c.parts,{type}),type,seconds);c.end()}
+    else if(q.kind==='cancel_record')recording?.end();
     else if(q.kind==='delete_photo')photos.del(q.photo).catch(()=>{});
     else if(q.kind==='notify'){
       // Sur le web, une notification prévue ne part que si la page reste ouverte.
@@ -201,7 +235,7 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
     else if(q.kind==='wait')setTimeout(()=>reply(id,200),q.delay);
     else if(q.kind==='connect'){
       sockets[q.name]?.close();
-      let s;try{s=new WebSocket(q.url)}catch{setTimeout(()=>reply(id,3));return}
+      let s;try{s=new WebSocket(new URL(q.url,location.href).href.replace(/^http/,'ws'))}catch{setTimeout(()=>reply(id,3));return}
       sockets[q.name]=s;
       s.onopen=()=>reply(id,1);s.onmessage=e=>{if(typeof e.data==='string')reply(id,2,e.data)};s.onclose=()=>reply(id,3)}
     else if(q.kind==='emit'){const s=sockets[q.name];if(s?.readyState===1)s.send(q.text)}
@@ -229,6 +263,9 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
     const st=document.documentElement.style;
     for(const[v,k]of Object.entries({bg:'background',low:'surface',ink:'text',btn:'accent',on:'on_accent'}))
       st.setProperty('--'+v,`light-dark(${t.light[k]},${t.dark[k]})`);
+    // Coches lues : bleu clair sur une bulle foncée, bleu vif sur une bulle claire.
+    const blue=c=>parseInt(c.slice(1,3),16)+parseInt(c.slice(3,5),16)>255?'#8fdcff':'#0b45d8';
+    st.setProperty('--read',`light-dark(${blue(t.light.on_accent)},${blue(t.dark.on_accent)})`);
     st.setProperty('--r',t.radius+'px');st.setProperty('--font',fonts[t.font]);
     document.querySelector('[name=theme-color]').content=dark.matches?t.dark.background:t.light[cover?'accent':'background']};
 
@@ -260,8 +297,30 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
       make(){const e=el('button');e.append(svg());e.onpointerdown=v=>v.preventDefault();e.onclick=()=>click(e.w.click);return e},
       set(e,w){setIcon(e.firstChild,w.icon);e.className='icon fixed'+(w.primary?' primary':'');e.ariaLabel=w.label;e.disabled=w.click===null}},
     bubble:{
-      make(){const e=el('div');e.append(el('p'),el('small'));return e},
-      set(e,w){e.className='bubble'+(w.mine?' mine':'');e.firstChild.textContent=w.text;e.lastChild.textContent=w.at?clock(w.at):''}},
+      make(){const e=el('div'),s=el('small');s.append(el('span'),el('i'));e.append(el('div','inside'),el('p'),s);return e},
+      set(e,w){e.className='bubble'+(w.mine?' mine':'');const[c,p,s]=e.children;c.hidden=!w.children.length;children(c,w.children);p.hidden=!w.text;p.textContent=w.text;s.firstChild.textContent=w.at?clock(w.at):'';s.lastChild.textContent=w.status?(w.status>1?' ✓✓':' ✓'):'';s.lastChild.className=w.status===3?'read':'';s.lastChild.title=['','Envoyé','Reçu','Lu'][w.status]}},
+    audio:{
+      make(){
+        const e=el('div','audio'),b=el('button'),r=el('input'),t=el('small');b.append(svg());r.type='range';r.min=0;r.max=1000;r.ariaLabel='Position dans le son';e.append(b,r,t);
+        e.tick=()=>{
+          const mine=speaker===e,play=mine&&!sound.paused,long=mine&&isFinite(sound.duration)&&sound.duration?sound.duration:e.w.seconds;
+          setIcon(b.firstChild,play?'M6 19h4V5H6v14zm8-14v14h4V5h-4z':'M8 5v14l11-7z');b.ariaLabel=play?'Pause':'Écouter';
+          r.value=mine&&long?sound.currentTime/long*1000:0;t.textContent=length(mine&&sound.currentTime?sound.currentTime:long||0)};
+        b.onclick=async()=>{
+          if(speaker===e){sound.paused?sound.play():sound.pause();return}
+          sound.pause();const old=speaker;speaker=e;old?.tick();
+          sound.src=await source(e.w.src);sound.play().catch(()=>{t.textContent='illisible'})};
+        r.oninput=()=>{if(speaker===e&&isFinite(sound.duration))sound.currentTime=r.value/1000*sound.duration};
+        return e},
+      set(e,w){e.w=w;e.tick()}},
+    video:{
+      make(){const e=el('video');e.controls=true;e.playsInline=true;e.preload='metadata';return e},
+      set(e,w){e.style.height=w.height+'px';if(e.k!==w.src){e.k=w.src;source(w.src).then(s=>{e.src=s}).catch(()=>{})}}},
+    map:{
+      make(){const e=el('div','map'),f=el('iframe'),b=el('button');f.title='Carte';f.loading='lazy';b.ariaLabel='Ouvrir la carte';b.onclick=()=>click(e.w.click);e.append(f,b);return e},
+      set(e,w){
+        const a=w.latitude,o=w.longitude,u=`https://www.openstreetmap.org/export/embed.html?bbox=${o-.006}%2C${a-.004}%2C${o+.006}%2C${a+.004}&layer=mapnik&marker=${a}%2C${o}`;
+        e.style.height=w.height+'px';if(e.firstChild.k!==u){e.firstChild.k=u;e.firstChild.src=u}e.lastChild.hidden=w.click===null}},
     time:{make:()=>el('small','time fixed'),set(e,w){e.textContent=clock(w.at)}},
     avatar:{make(){const e=el('div','avatar fixed');e.ariaHidden='true';return e},set(e,w){e.textContent=w.label}},
     picture:{
@@ -270,10 +329,11 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
         e.className='picture'+(w.size?' fixed':'')+(w.background?' tinted':'');e.style.background=w.background;
         e.style.height=(w.size||w.height)+'px';e.style.width=w.size?w.size+'px':'';setArt(e.firstChild,w.art)}},
     photo:{
-      make(){const e=el('img');e.alt='Photo';return e},
+      make(){const e=el('img');e.alt='Photo';e.onclick=()=>click(e.w.click);return e},
       set(e,w){
-        e.className='photo'+(w.size?' fixed':'');e.style.height=(w.size||w.height)+'px';e.style.width=w.size?w.size+'px':'';
+        e.className='photo'+(w.size?' fixed':'')+(w.whole?' whole':'')+(w.click===null?'':' press');e.style.height=(w.size||w.height)+'px';e.style.width=w.size?w.size+'px':'';
         if(e.k===w.photo)return;e.k=w.photo;
+        if(/[:/]/.test(w.photo)){e.src=w.photo;return}
         photos.get(w.photo).then(b=>{if(b&&e.k===w.photo){URL.revokeObjectURL(e.src);e.src=URL.createObjectURL(b)}}).catch(()=>{})}},
     button:{
       make(){const e=el('button');e.onclick=()=>click(e.w.click);return e},

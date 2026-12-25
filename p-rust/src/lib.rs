@@ -9,7 +9,7 @@ pub mod device;
 pub mod http;
 pub mod live;
 
-use device::{Device, Notification, Photo, Position};
+use device::{Device, Media, Notification, Photo, Position};
 use http::{Request, Response};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -128,6 +128,26 @@ impl<M> Ctx<M> {
     /// Laisse choisir une photo déjà prise.
     pub fn pick_photo(&mut self, reply: impl FnOnce(Result<Photo, device::Error>) -> M + 'static) {
         self.ask(Device::PickPhoto, |r| reply(device::result(r)));
+    }
+
+    /// Laisse choisir une vidéo.
+    pub fn pick_video(&mut self, reply: impl FnOnce(Result<Media, device::Error>) -> M + 'static) {
+        self.ask(Device::PickVideo, |r| reply(device::result(r)));
+    }
+
+    /// Commence à enregistrer le micro. Il faut `permissions = ["micro"]` dans Cargo.toml.
+    pub fn record(&mut self, reply: impl FnOnce(Result<(), device::Error>) -> M + 'static) {
+        self.ask(Device::Record, |r| reply(device::result(r)));
+    }
+
+    /// Termine l'enregistrement et donne le son.
+    pub fn stop_recording(&mut self, reply: impl FnOnce(Result<Media, device::Error>) -> M + 'static) {
+        self.ask(Device::StopRecord, |r| reply(device::result(r)));
+    }
+
+    /// Abandonne l'enregistrement.
+    pub fn cancel_recording(&mut self) {
+        self.tell(Device::CancelRecord);
     }
 
     /// Efface une photo gardée par l'application.
@@ -345,7 +365,13 @@ pub enum Widget<M> {
     /// Illustration, sur un fond de couleur ou non. Sans `size`, elle prend la largeur.
     Picture { art: Art, background: Option<Color>, height: u16, size: Option<u16> },
     /// Photo prise ou choisie avec `Ctx`.
-    Photo { id: String, height: u16, size: Option<u16> },
+    Photo { id: String, height: u16, size: Option<u16>, whole: bool, on_click: Option<M> },
+    /// Lecteur de son.
+    Audio { src: String, seconds: u32 },
+    /// Lecteur de vidéo.
+    Video { src: String, height: u16 },
+    /// Carte centrée sur un lieu.
+    Map { latitude: f64, longitude: f64, height: u16, on_click: Option<M> },
     /// Boutons de filtre, sur une ligne qui défile.
     Chips(Vec<Chip<M>>),
     /// Quantité avec moins et plus. Garde sa taille dans une ligne.
@@ -360,7 +386,7 @@ pub enum Widget<M> {
     /// Bouton rond avec une icône.
     IconButton { icon: Icon, label: String, primary: bool, on_click: Option<M> },
     /// Message d'une conversation, à droite s'il est de l'utilisateur.
-    Bubble { text: String, mine: bool, at: Option<i64> },
+    Bubble { text: String, children: Vec<Widget<M>>, mine: bool, at: Option<i64>, status: u8 },
     /// Heure ou date, dans le fuseau du téléphone.
     Time(i64),
     /// Rond avec les initiales d'une personne.
@@ -449,6 +475,12 @@ pub enum Icon {
     Chat,
     Add,
     Delete,
+    Mic,
+    Image,
+    Camera,
+    Video,
+    Place,
+    Close,
 }
 
 impl Icon {
@@ -464,6 +496,12 @@ impl Icon {
             Icon::FavoriteOutline => "M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z",
             Icon::Bell => "M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z",
             Icon::Receipt => "M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z",
+            Icon::Mic => "M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z",
+            Icon::Image => "M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z",
+            Icon::Camera => "M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z",
+            Icon::Video => "M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z",
+            Icon::Place => "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z",
+            Icon::Close => "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
             Icon::Send => "M2.01 21L23 12 2.01 3 2 10l15 2-15 2z",
             Icon::Chat => "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z",
             Icon::Add => "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z",
@@ -548,7 +586,27 @@ pub fn picture<M>(art: Art) -> Widget<M> {
 }
 
 pub fn photo<M>(photo: &Photo) -> Widget<M> {
-    Widget::Photo { id: photo.id.clone(), height: 220, size: None }
+    photo_at(&photo.id)
+}
+
+/// Une photo prise sur Internet (`https://…`).
+pub fn photo_at<M>(url: impl Into<String>) -> Widget<M> {
+    Widget::Photo { id: url.into(), height: 220, size: None, whole: false, on_click: None }
+}
+
+/// Un son : une adresse Internet, ou l'`id` d'un `Media`. `seconds` peut valoir zéro si on ne sait pas.
+pub fn audio<M>(src: impl Into<String>, seconds: u32) -> Widget<M> {
+    Widget::Audio { src: src.into(), seconds }
+}
+
+/// Une vidéo : une adresse Internet, ou l'`id` d'un `Media`.
+pub fn video<M>(src: impl Into<String>) -> Widget<M> {
+    Widget::Video { src: src.into(), height: 220 }
+}
+
+/// Une carte avec un repère. Il faut Internet pour l'afficher.
+pub fn map<M>(latitude: f64, longitude: f64) -> Widget<M> {
+    Widget::Map { latitude, longitude, height: 200, on_click: None }
 }
 
 pub fn chips<M>(items: impl Into<Vec<Chip<M>>>) -> Widget<M> {
@@ -581,7 +639,7 @@ pub fn icon_button<M>(icon: Icon, label: impl ToString) -> Widget<M> {
 }
 
 pub fn bubble<M>(text: impl ToString, mine: bool) -> Widget<M> {
-    Widget::Bubble { text: text.to_string(), mine, at: None }
+    Widget::Bubble { text: text.to_string(), children: Vec::new(), mine, at: None, status: 0 }
 }
 
 /// `at` compte les secondes depuis 1970 (heure Unix).
@@ -653,7 +711,11 @@ impl<M> Widget<M> {
 
     /// Hauteur d'une illustration qui prend toute la largeur.
     pub fn height(mut self, new: u16) -> Self {
-        if let Widget::Picture { height, .. } | Widget::Photo { height, .. } = &mut self {
+        if let Widget::Picture { height, .. }
+        | Widget::Photo { height, .. }
+        | Widget::Video { height, .. }
+        | Widget::Map { height, .. } = &mut self
+        {
             *height = new;
         }
         self
@@ -729,6 +791,30 @@ impl<M> Widget<M> {
         self
     }
 
+    /// Ajoute une photo, un son ou autre chose dans un message.
+    pub fn with(mut self, new: impl Into<Vec<Widget<M>>>) -> Self {
+        if let Widget::Bubble { children, .. } = &mut self {
+            *children = new.into();
+        }
+        self
+    }
+
+    /// Coches d'un message : 1 envoyé, 2 reçu, 3 lu.
+    pub fn status(mut self, new: u8) -> Self {
+        if let Widget::Bubble { status, .. } = &mut self {
+            *status = new;
+        }
+        self
+    }
+
+    /// Montre la photo entière, sans la couper.
+    pub fn whole(mut self) -> Self {
+        if let Widget::Photo { whole, .. } = &mut self {
+            *whole = true;
+        }
+        self
+    }
+
     /// L'écran s'ouvre en bas et suit les nouveaux éléments, comme une conversation.
     pub fn stick_to_bottom(mut self) -> Self {
         if let Widget::Screen { stick, .. } = &mut self {
@@ -769,6 +855,8 @@ impl<M> Widget<M> {
         if let Widget::Button { on_click, .. } | Widget::Item { on_click, .. }
         | Widget::Card { on_click, .. }
         | Widget::MenuItem { on_click, .. }
+        | Widget::Photo { on_click, .. }
+        | Widget::Map { on_click, .. }
         | Widget::IconButton { on_click, .. } = &mut self {
             *on_click = Some(msg);
         }
@@ -1088,8 +1176,31 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_key("size", out);
             out.push_str(&size.unwrap_or(0).to_string());
         }
-        Widget::Photo { id, height, size } => {
+        Widget::Audio { src, seconds } => {
+            write_type("audio", out);
+            write_text("src", &src, out);
+            write_key("seconds", out);
+            out.push_str(&seconds.to_string());
+        }
+        Widget::Video { src, height } => {
+            write_type("video", out);
+            write_text("src", &src, out);
+            write_key("height", out);
+            out.push_str(&height.to_string());
+        }
+        Widget::Map { latitude, longitude, height, on_click } => {
+            write_type("map", out);
+            for (key, value) in [("latitude", latitude), ("longitude", longitude), ("height", height as f64)] {
+                write_key(key, out);
+                // JSON ne connaît pas NaN.
+                out.push_str(&if value.is_finite() { value } else { 0.0 }.to_string());
+            }
+            write_handler("click", on_click.map(Handler::Send), out, handlers);
+        }
+        Widget::Photo { id, height, size, whole, on_click } => {
             write_type("photo", out);
+            write_bool("whole", whole, out);
+            write_handler("click", on_click.map(Handler::Send), out, handlers);
             write_text("photo", &id, out);
             write_key("height", out);
             out.push_str(&height.to_string());
@@ -1135,8 +1246,11 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_bool("primary", primary, out);
             write_handler("click", on_click.map(Handler::Send), out, handlers);
         }
-        Widget::Bubble { text, mine, at } => {
+        Widget::Bubble { text, children, mine, at, status } => {
             write_type("bubble", out);
+            write_children(children, out, handlers);
+            write_key("status", out);
+            out.push_str(&status.to_string());
             write_text("text", &text, out);
             write_bool("mine", mine, out);
             write_key("at", out);

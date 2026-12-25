@@ -1,5 +1,5 @@
 //! Requêtes Internet. L'afficheur fait l'envoi : `fetch` sur le web, la machine Java sur Android.
-use crate::device::Photo;
+use crate::device::{Media, Photo};
 use serde::{de::DeserializeOwned, Serialize};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,6 +53,12 @@ impl Request {
     pub fn photo(mut self, photo: &Photo) -> Self {
         self.photo = Some(photo.clone());
         self.header("Content-Type", "image/jpeg")
+    }
+
+    /// Envoie un son ou une vidéo comme corps de la requête.
+    pub fn media(mut self, media: &Media) -> Self {
+        self.photo = Some(Photo { id: media.id.clone() });
+        self.header("Content-Type", &media.mime)
     }
 
     pub(crate) fn to_json(&self, id: u32) -> String {
