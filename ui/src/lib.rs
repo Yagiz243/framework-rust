@@ -4,6 +4,52 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jni;
 
+use std::borrow::Cow;
+
+/// Une illustration faite de formes pleines. Elle reste nette à toutes les tailles.
+#[derive(Clone, Debug)]
+pub struct Art {
+    pub width: f32,
+    pub height: f32,
+    pub shapes: Vec<Shape>,
+}
+
+/// Une forme : un tracé au format SVG et une couleur.
+#[derive(Clone, Debug)]
+pub struct Shape {
+    path: Cow<'static, str>,
+    color: Color,
+    x: f32,
+    y: f32,
+    scale: f32,
+}
+
+impl Shape {
+    pub fn path(path: impl Into<Cow<'static, str>>, color: u32) -> Self {
+        Shape { path: path.into(), color: Color(color), x: 0.0, y: 0.0, scale: 1.0 }
+    }
+
+    pub fn ellipse(cx: f32, cy: f32, rx: f32, ry: f32, color: u32) -> Self {
+        let (left, d) = (cx - rx, rx * 2.0);
+        Self::path(
+            format!("M{left} {cy} a{rx} {ry} 0 1 0 {d} 0 a{rx} {ry} 0 1 0 -{d} 0 Z"),
+            color,
+        )
+    }
+}
+
+impl Art {
+    /// Les formes, déplacées et agrandies, pour composer une scène.
+    pub fn placed(self, x: f32, y: f32, scale: f32) -> impl Iterator<Item = Shape> {
+        self.shapes.into_iter().map(move |s| Shape {
+            x: x + s.x * scale,
+            y: y + s.y * scale,
+            scale: s.scale * scale,
+            ..s
+        })
+    }
+}
+
 /// Une application : un état, des messages, et une vue.
 pub trait App: Default {
     type Msg: Clone;
@@ -88,6 +134,8 @@ pub enum Widget<M> {
     TextField {
         label: String,
         value: String,
+        placeholder: String,
+        icon: Option<Icon>,
         multiline: bool,
         password: bool,
         on_input: Option<fn(String) -> M>,
@@ -98,15 +146,55 @@ pub enum Widget<M> {
     /// Ligne de liste : une case à cocher et un titre qu'on peut toucher.
     Item { title: String, checked: bool, on_toggle: Option<M>, on_click: Option<M> },
     /// Écran avec une barre de titre et, si besoin, un bouton de retour.
-    Screen { title: String, on_back: Option<M>, body: Vec<Widget<M>>, tabs: Vec<Tab<M>> },
+    Screen {
+        title: String,
+        subtitle: String,
+        cover: Option<Art>,
+        on_back: Option<M>,
+        action: Option<Action<M>>,
+        body: Vec<Widget<M>>,
+        footer: Vec<Widget<M>>,
+        tabs: Vec<Tab<M>>,
+    },
     /// Bloc sur fond coloré, qu'on peut rendre cliquable.
     Card { children: Vec<Widget<M>>, primary: bool, on_click: Option<M> },
     /// Grille à deux colonnes.
     Grid(Vec<Widget<M>>),
-    /// Grande image faite d'un emoji sur un fond de couleur.
-    Tile { emoji: String, color: Color },
+    /// Illustration, sur un fond de couleur ou non. Sans `size`, elle prend la largeur.
+    Picture { art: Art, background: Option<Color>, height: u16, size: Option<u16> },
+    /// Boutons de filtre, sur une ligne qui défile.
+    Chips(Vec<Chip<M>>),
+    /// Quantité avec moins et plus. Garde sa taille dans une ligne.
+    Stepper { value: u32, on_less: Option<M>, on_more: Option<M> },
+    /// Un libellé à gauche et une valeur à droite.
+    Pair { label: String, value: String, strong: bool },
+    Divider,
+    /// Petite étiquette d'état.
+    Tag(String),
+    /// Rond avec les initiales d'une personne.
+    Avatar(String),
+    /// Ligne de menu avec une icône.
+    MenuItem { icon: Icon, label: String, detail: String, on_click: Option<M> },
     /// Réglage avec un interrupteur.
     Switch { label: String, checked: bool, on_toggle: Option<M> },
+}
+
+/// Un filtre de `chips`.
+pub struct Chip<M> {
+    label: String,
+    selected: bool,
+    on_click: M,
+}
+
+pub fn chip<M>(label: impl ToString, selected: bool, on_click: M) -> Chip<M> {
+    Chip { label: label.to_string(), selected, on_click }
+}
+
+/// Le bouton à droite du titre d'un écran.
+pub struct Action<M> {
+    icon: Icon,
+    label: String,
+    on_click: M,
 }
 
 /// Un onglet de la barre de navigation, en bas d'un écran.
@@ -138,6 +226,28 @@ pub enum Icon {
     Person,
     Settings,
     Favorite,
+    FavoriteOutline,
+    Bell,
+    Receipt,
+    Logout,
+}
+
+impl Icon {
+    /// Tracés de Material Icons (Google, licence Apache 2.0), sur 24 × 24.
+    fn path(self) -> &'static str {
+        match self {
+            Icon::Home => "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
+            Icon::Search => "M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z",
+            Icon::Cart => "M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM1 2v2h2l3.6 7.59-1.35 2.45C4.52 15.37 5.48 17 7 17h12v-2H7.42l1.1-2h7.45c.75 0 1.41-.41 1.75-1.03L21.7 4H5.21l-.94-2zm16 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+            Icon::Person => "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z",
+            Icon::Settings => "M19.14 12.94a7 7 0 0 0 0-1.88l2.03-1.58-1.92-3.32-2.39.96a7 7 0 0 0-1.62-.94L14.88 3.6h-3.84l-.36 2.58a7 7 0 0 0-1.62.94l-2.39-.96-1.92 3.32 2.03 1.58a7 7 0 0 0 0 1.88l-2.03 1.58 1.92 3.32 2.39-.96c.5.39 1.04.71 1.62.94l.36 2.58h3.84l.36-2.58a7 7 0 0 0 1.62-.94l2.39.96 1.92-3.32zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z",
+            Icon::Favorite => "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z",
+            Icon::FavoriteOutline => "M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z",
+            Icon::Bell => "M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z",
+            Icon::Receipt => "M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z",
+            Icon::Logout => "M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z",
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -170,6 +280,8 @@ pub fn text_field<M>(label: impl ToString, value: impl ToString) -> Widget<M> {
     Widget::TextField {
         label: label.to_string(),
         value: value.to_string(),
+        placeholder: String::new(),
+        icon: None,
         multiline: false,
         password: false,
         on_input: None,
@@ -186,7 +298,16 @@ pub fn item<M>(title: impl ToString, checked: bool) -> Widget<M> {
 }
 
 pub fn screen<M>(title: impl ToString, body: impl Into<Vec<Widget<M>>>) -> Widget<M> {
-    Widget::Screen { title: title.to_string(), on_back: None, body: body.into(), tabs: Vec::new() }
+    Widget::Screen {
+        title: title.to_string(),
+        subtitle: String::new(),
+        cover: None,
+        on_back: None,
+        action: None,
+        body: body.into(),
+        footer: Vec::new(),
+        tabs: Vec::new(),
+    }
 }
 
 pub fn card<M>(children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
@@ -197,8 +318,37 @@ pub fn grid<M>(children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
     Widget::Grid(children.into())
 }
 
-pub fn tile<M>(emoji: impl ToString, color: Color) -> Widget<M> {
-    Widget::Tile { emoji: emoji.to_string(), color }
+pub fn picture<M>(art: Art) -> Widget<M> {
+    Widget::Picture { art, background: None, height: 120, size: None }
+}
+
+pub fn chips<M>(items: impl Into<Vec<Chip<M>>>) -> Widget<M> {
+    Widget::Chips(items.into())
+}
+
+pub fn stepper<M>(value: u32) -> Widget<M> {
+    Widget::Stepper { value, on_less: None, on_more: None }
+}
+
+pub fn pair<M>(label: impl ToString, value: impl ToString) -> Widget<M> {
+    Widget::Pair { label: label.to_string(), value: value.to_string(), strong: false }
+}
+
+pub fn divider<M>() -> Widget<M> {
+    Widget::Divider
+}
+
+pub fn tag<M>(label: impl ToString) -> Widget<M> {
+    Widget::Tag(label.to_string())
+}
+
+pub fn avatar<M>(name: &str) -> Widget<M> {
+    let initials = name.split_whitespace().filter_map(|w| w.chars().next()).take(2);
+    Widget::Avatar(initials.flat_map(char::to_uppercase).collect())
+}
+
+pub fn menu_item<M>(icon: Icon, label: impl ToString, detail: impl ToString) -> Widget<M> {
+    Widget::MenuItem { icon, label: label.to_string(), detail: detail.to_string(), on_click: None }
 }
 
 pub fn switch<M>(label: impl ToString, checked: bool) -> Widget<M> {
@@ -230,6 +380,100 @@ impl<M> Widget<M> {
         self
     }
 
+    /// Exemple affiché dans un champ vide.
+    pub fn placeholder(mut self, text: impl ToString) -> Self {
+        if let Widget::TextField { placeholder, .. } = &mut self {
+            *placeholder = text.to_string();
+        }
+        self
+    }
+
+    /// Icône au début d'un champ de saisie.
+    pub fn icon(mut self, new: Icon) -> Self {
+        if let Widget::TextField { icon, .. } = &mut self {
+            *icon = Some(new);
+        }
+        self
+    }
+
+    /// Fond d'une illustration.
+    pub fn background(mut self, color: Color) -> Self {
+        if let Widget::Picture { background, .. } = &mut self {
+            *background = Some(color);
+        }
+        self
+    }
+
+    /// Hauteur d'une illustration qui prend toute la largeur.
+    pub fn height(mut self, new: u16) -> Self {
+        if let Widget::Picture { height, .. } = &mut self {
+            *height = new;
+        }
+        self
+    }
+
+    /// Illustration carrée de taille fixe, par exemple dans une ligne.
+    pub fn size(mut self, new: u16) -> Self {
+        if let Widget::Picture { size, .. } = &mut self {
+            *size = Some(new);
+        }
+        self
+    }
+
+    pub fn on_less(mut self, msg: M) -> Self {
+        if let Widget::Stepper { on_less, .. } = &mut self {
+            *on_less = Some(msg);
+        }
+        self
+    }
+
+    pub fn on_more(mut self, msg: M) -> Self {
+        if let Widget::Stepper { on_more, .. } = &mut self {
+            *on_more = Some(msg);
+        }
+        self
+    }
+
+    /// Met en gras une ligne `pair`.
+    pub fn strong(mut self) -> Self {
+        if let Widget::Pair { strong, .. } = &mut self {
+            *strong = true;
+        }
+        self
+    }
+
+    /// Phrase sous le titre d'un écran.
+    pub fn subtitle(mut self, text: impl ToString) -> Self {
+        if let Widget::Screen { subtitle, .. } = &mut self {
+            *subtitle = text.to_string();
+        }
+        self
+    }
+
+    /// Grande couverture illustrée à la place de la barre de titre.
+    pub fn cover(mut self, art: Art) -> Self {
+        if let Widget::Screen { cover, .. } = &mut self {
+            *cover = Some(art);
+        }
+        self
+    }
+
+    /// Bouton à droite du titre d'un écran. `label` sert aux lecteurs d'écran.
+    pub fn action(mut self, icon: Icon, label: impl ToString, msg: M) -> Self {
+        if let Widget::Screen { action, .. } = &mut self {
+            *action = Some(Action { icon, label: label.to_string(), on_click: msg });
+        }
+        self
+    }
+
+    /// Zone qui reste visible en bas d'un écran.
+    pub fn footer(mut self, new: impl Into<Vec<Widget<M>>>) -> Self {
+        if let Widget::Screen { footer, .. } = &mut self {
+            *footer = new.into();
+        }
+        self
+    }
+
     /// Barre de navigation en bas d'un écran.
     pub fn tabs(mut self, new: impl Into<Vec<Tab<M>>>) -> Self {
         if let Widget::Screen { tabs, .. } = &mut self {
@@ -250,7 +494,8 @@ impl<M> Widget<M> {
     /// Un bouton sans message est désactivé.
     pub fn on_click(mut self, msg: M) -> Self {
         if let Widget::Button { on_click, .. } | Widget::Item { on_click, .. }
-        | Widget::Card { on_click, .. } = &mut self {
+        | Widget::Card { on_click, .. }
+        | Widget::MenuItem { on_click, .. } = &mut self {
             *on_click = Some(msg);
         }
         self
@@ -409,10 +654,12 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_bool("primary", primary, out);
             write_handler("click", on_click.map(Handler::Send), out, handlers);
         }
-        Widget::TextField { label, value, multiline, password, on_input, on_submit } => {
+        Widget::TextField { label, value, placeholder, icon, multiline, password, on_input, on_submit } => {
             write_type("text_field", out);
             write_text("label", &label, out);
             write_text("value", &value, out);
+            write_text("placeholder", &placeholder, out);
+            write_text("icon", icon.map_or("", Icon::path), out);
             write_bool("multiline", multiline, out);
             write_bool("password", password, out);
             write_handler("input", on_input.map(Handler::Input), out, handlers);
@@ -425,26 +672,33 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_handler("toggle", on_toggle.map(Handler::Send), out, handlers);
             write_handler("click", on_click.map(Handler::Send), out, handlers);
         }
-        Widget::Screen { title, on_back, body, tabs } => {
+        Widget::Screen { title, subtitle, cover, on_back, action, body, footer, tabs } => {
             write_type("screen", out);
             write_text("title", &title, out);
+            write_text("subtitle", &subtitle, out);
+            if let Some(art) = &cover {
+                write_key("cover", out);
+                write_art(art, out);
+            }
             write_handler("back", on_back.map(Handler::Send), out, handlers);
+            if let Some(action) = action {
+                write_key("action", out);
+                out.push('{');
+                write_type("action", out);
+                write_text("icon", action.icon.path(), out);
+                write_text("label", &action.label, out);
+                write_handler("click", Some(Handler::Send(action.on_click)), out, handlers);
+                out.push('}');
+            }
             write_children(body, out, handlers);
+            write_nodes("footer", footer, out, handlers);
             write_key("tabs", out);
             out.push('[');
             for (i, tab) in tabs.into_iter().enumerate() {
                 out.push_str(if i > 0 { ",{" } else { "{" });
                 write_type("tab", out);
                 write_text("label", &tab.label, out);
-                let icon = match tab.icon {
-                    Icon::Home => "home",
-                    Icon::Search => "search",
-                    Icon::Cart => "cart",
-                    Icon::Person => "person",
-                    Icon::Settings => "settings",
-                    Icon::Favorite => "favorite",
-                };
-                write_text("icon", icon, out);
+                write_text("icon", tab.icon.path(), out);
                 write_bool("selected", tab.selected, out);
                 write_key("badge", out);
                 out.push_str(&tab.badge.to_string());
@@ -463,10 +717,57 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_type("grid", out);
             write_children(children, out, handlers);
         }
-        Widget::Tile { emoji, color } => {
-            write_type("tile", out);
-            write_text("emoji", &emoji, out);
-            write_text("color", &format!("#{:06x}", color.0), out);
+        Widget::Picture { art, background, height, size } => {
+            write_type("picture", out);
+            write_key("art", out);
+            write_art(&art, out);
+            write_text("background", &background.map_or(String::new(), |c| format!("#{:06x}", c.0)), out);
+            write_key("height", out);
+            out.push_str(&height.to_string());
+            write_key("size", out);
+            out.push_str(&size.unwrap_or(0).to_string());
+        }
+        Widget::Chips(chips) => {
+            write_type("chips", out);
+            write_key("children", out);
+            out.push('[');
+            for (i, chip) in chips.into_iter().enumerate() {
+                out.push_str(if i > 0 { ",{" } else { "{" });
+                write_type("chip", out);
+                write_text("label", &chip.label, out);
+                write_bool("selected", chip.selected, out);
+                write_handler("click", Some(Handler::Send(chip.on_click)), out, handlers);
+                out.push('}');
+            }
+            out.push(']');
+        }
+        Widget::Stepper { value, on_less, on_more } => {
+            write_type("stepper", out);
+            write_text("value", &value.to_string(), out);
+            write_handler("less", on_less.map(Handler::Send), out, handlers);
+            write_handler("more", on_more.map(Handler::Send), out, handlers);
+        }
+        Widget::Pair { label, value, strong } => {
+            write_type("pair", out);
+            write_text("label", &label, out);
+            write_text("value", &value, out);
+            write_bool("strong", strong, out);
+        }
+        Widget::Divider => write_type("divider", out),
+        Widget::Tag(label) => {
+            write_type("tag", out);
+            write_text("label", &label, out);
+        }
+        Widget::Avatar(initials) => {
+            write_type("avatar", out);
+            write_text("label", &initials, out);
+        }
+        Widget::MenuItem { icon, label, detail, on_click } => {
+            write_type("menu_item", out);
+            write_text("icon", icon.path(), out);
+            write_text("label", &label, out);
+            write_text("detail", &detail, out);
+            write_handler("click", on_click.map(Handler::Send), out, handlers);
         }
         Widget::Switch { label, checked, on_toggle } => {
             write_type("switch", out);
@@ -533,7 +834,29 @@ fn write_handler<M>(
 }
 
 fn write_children<M>(children: Vec<Widget<M>>, out: &mut String, handlers: &mut Vec<Handler<M>>) {
-    write_key("children", out);
+    write_nodes("children", children, out, handlers);
+}
+
+fn write_art(art: &Art, out: &mut String) {
+    out.push_str(&format!("{{\"width\":{},\"height\":{},\"shapes\":[", art.width, art.height));
+    for (i, s) in art.shapes.iter().enumerate() {
+        out.push_str(if i > 0 { ",{\"path\":" } else { "{\"path\":" });
+        write_string(&s.path, out);
+        out.push_str(&format!(
+            ",\"color\":\"#{:06x}\",\"x\":{},\"y\":{},\"scale\":{}}}",
+            s.color.0, s.x, s.y, s.scale
+        ));
+    }
+    out.push_str("]}");
+}
+
+fn write_nodes<M>(
+    key: &str,
+    children: Vec<Widget<M>>,
+    out: &mut String,
+    handlers: &mut Vec<Handler<M>>,
+) {
+    write_key(key, out);
     out.push('[');
     for (i, child) in children.into_iter().enumerate() {
         if i > 0 {

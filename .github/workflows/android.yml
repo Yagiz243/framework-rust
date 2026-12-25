@@ -68,3 +68,33 @@ jobs:
           git add -- *.png
           git commit -qm "Captures de ${{ github.sha }}"
           git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" captures
+  # Met à jour les APK d'essai, en téléchargement public.
+  publier:
+    needs: apk
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: apk }
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp apk/boutique/release/*.apk wenze.apk
+          cp apk/taches/release/*.apk taches.apk
+          cp apk/compteur/release/*.apk compteur.apk
+          cat > notes.md <<'FIN'
+          Applications de démonstration pour Android 8 ou plus, faites avec notre framework Rust.
+
+          - `wenze.apk` : un marché avec connexion simulée, catalogue, favoris et panier
+          - `taches.apk` : une liste de tâches
+          - `compteur.apk` : un compteur
+
+          Versions d'essai : les produits et les prix sont inventés, rien n'est payé ni livré. N'utilise pas de vrai mot de passe.
+          FIN
+          gh release view essai >/dev/null 2>&1 || gh release create essai --prerelease --target "$GITHUB_SHA" --title "Applications d'essai" --notes-file notes.md
+          gh release edit essai --notes-file notes.md
+          gh release upload essai wenze.apk taches.apk compteur.apk --clobber
