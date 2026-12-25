@@ -69,21 +69,35 @@ object Bridge {
     private val network = Executors.newFixedThreadPool(4)
     private val main = Handler(Looper.getMainLooper())
 
+    /** L'activité à l'écran : elle seule peut ouvrir l'appareil photo ou demander une autorisation. */
+    var device: Device? = null
+
+    fun background(work: () -> Unit) = network.execute(work)
+
+    fun onMain(work: () -> Unit) = main.post(work)
+
+    fun reply(id: Int, status: Int, body: ByteArray = ByteArray(0)) {
+        Native.response(id, status, body)
+        refresh()
+    }
+
     /** Envoie les requêtes préparées par Rust, hors du fil principal. */
     private fun send() {
         val requests = JSONArray(String(Native.requests()))
         for (i in 0 until requests.length()) {
             val request = requests.getJSONObject(i)
+            val id = request.getInt("id")
+            if (request.getString("kind") != "http") {
+                device?.handle(id, request) ?: reply(id, 503)
+                continue
+            }
             network.execute {
                 val (status, body) = try {
                     fetch(request)
                 } catch (e: Exception) {
                     Pair(0, ByteArray(0))
                 }
-                main.post {
-                    Native.response(request.getInt("id"), status, body)
-                    refresh()
-                }
+                main.post { reply(id, status, body) }
             }
         }
     }
@@ -99,7 +113,12 @@ object Bridge {
                 val header = headers.getJSONArray(i)
                 connection.setRequestProperty(header.getString(0), header.getString(1))
             }
-            if (!request.isNull("body")) {
+            if (!request.isNull("photo")) {
+                val photo = photoFile(context!!, request.getString("photo"))
+                connection.doOutput = true
+                connection.setFixedLengthStreamingMode(photo.length())
+                connection.outputStream.use { out -> photo.inputStream().use { it.copyTo(out) } }
+            } else if (!request.isNull("body")) {
                 connection.doOutput = true
                 connection.outputStream.use { it.write(request.getString("body").toByteArray()) }
             }

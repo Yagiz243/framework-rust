@@ -1,0 +1,301 @@
+package prust
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.location.Location
+import android.location.LocationManager
+import android.media.ExifInterface
+import android.net.Uri
+import android.os.Build
+import android.os.CancellationSignal
+import android.view.HapticFeedbackConstants
+import androidx.activity.ComponentActivity
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.location.LocationManagerCompat
+import java.io.File
+import java.util.UUID
+import org.json.JSONObject
+
+// Les statuts que p-rust/src/device.rs comprend.
+private const val OK = 200
+private const val DENIED = 403
+private const val CANCELLED = 499
+private const val NOT_DECLARED = 501
+private const val UNAVAILABLE = 503
+
+/** Le fichier d'une photo. Le nom vient de Rust : on refuse tout ce qui n'est pas un identifiant. */
+fun photoFile(context: Context, id: String): File {
+    require(id.matches(Regex("[0-9a-f-]{36}"))) { "identifiant de photo invalide" }
+    return File(File(context.filesDir, "photos").apply { mkdirs() }, "$id.jpg")
+}
+
+/** Ce qui attend une réponse. Reste en mémoire si l'écran tourne pendant la prise de vue. */
+private object Pending {
+    var photo: Int? = null
+    var permission: ((Boolean) -> Unit)? = null
+}
+
+/** Les fonctions du téléphone. À créer dans `onCreate`. */
+class Device(private val activity: ComponentActivity) {
+    private val camera = activity.registerForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        keep(if (taken) Uri.fromFile(cameraFile()) else null)
+    }
+    private val gallery = activity.registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { keep(it) }
+    private val permission =
+        activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+            val next = Pending.permission
+            Pending.permission = null
+            next?.invoke(answers.values.any { it })
+        }
+
+    fun handle(id: Int, request: JSONObject) {
+        try {
+            when (request.getString("kind")) {
+                "take_photo" -> photo(id) {
+                    camera.launch(FileProvider.getUriForFile(activity, "${activity.packageName}.photos", cameraFile()))
+                }
+                "pick_photo" -> photo(id) {
+                    gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+                "delete_photo" -> photoFile(activity, request.getString("photo")).delete()
+                "notify" -> notify(id, request)
+                "cancel_notification" -> {
+                    val number = request.getInt("notification")
+                    activity.getSystemService(AlarmManager::class.java).cancel(reminder(activity, number, "", ""))
+                    NotificationManagerCompat.from(activity).cancel(number)
+                }
+                "locate" -> locate(id)
+                "share" -> activity.startActivity(
+                    Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, request.getString("text")),
+                        null,
+                    ),
+                )
+                "open" -> open(Uri.parse(request.getString("url")))
+                "copy" -> activity.getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("texte", request.getString("text")))
+                "vibrate" -> activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            }
+        } catch (e: ActivityNotFoundException) {
+            // Aucune application installée ne sait le faire.
+            Pending.photo = null
+            Bridge.reply(id, UNAVAILABLE)
+        }
+    }
+
+    private fun open(uri: Uri) {
+        val action = when (uri.scheme?.lowercase()) {
+            "http", "https", "geo" -> Intent.ACTION_VIEW
+            "tel" -> Intent.ACTION_DIAL
+            "sms", "mailto" -> Intent.ACTION_SENDTO
+            else -> return
+        }
+        activity.startActivity(Intent(action, uri))
+    }
+
+    // Photos
+
+    private fun cameraFile() = File(File(activity.cacheDir, "camera").apply { mkdirs() }, "photo.jpg")
+
+    private fun photo(id: Int, launch: () -> Unit) {
+        if (Pending.photo != null) {
+            Bridge.reply(id, CANCELLED)
+            return
+        }
+        Pending.photo = id
+        launch()
+    }
+
+    /** Copie la photo dans l'application : à l'endroit, réduite, et sans ses informations cachées. */
+    private fun keep(uri: Uri?) {
+        val id = Pending.photo ?: return
+        Pending.photo = null
+        if (uri == null) {
+            Bridge.reply(id, CANCELLED)
+            return
+        }
+        val app = activity.applicationContext
+        Bridge.background {
+            val name = UUID.randomUUID().toString()
+            val saved = try {
+                resize(app, uri, photoFile(app, name))
+            } catch (e: Exception) {
+                false
+            } catch (e: OutOfMemoryError) {
+                false
+            }
+            File(app.cacheDir, "camera/photo.jpg").delete()
+            Bridge.onMain {
+                if (saved) Bridge.reply(id, OK, JSONObject().put("id", name).toString().toByteArray())
+                else Bridge.reply(id, UNAVAILABLE)
+            }
+        }
+    }
+
+    private fun resize(app: Context, uri: Uri, target: File): Boolean {
+        fun <T> read(use: (java.io.InputStream) -> T): T = app.contentResolver.openInputStream(uri)!!.use(use)
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        read { BitmapFactory.decodeStream(it, null, size) }
+        val largest = maxOf(size.outWidth, size.outHeight)
+        if (largest <= 0) return false
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = 1
+            while (largest / (inSampleSize * 2) >= 1280) inSampleSize *= 2
+        }
+        val bitmap = read { BitmapFactory.decodeStream(it, null, options) } ?: return false
+        val orientation = try {
+            read { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }
+        } catch (e: java.io.IOException) {
+            1
+        }
+        val scale = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height))
+        val matrix = Matrix().apply {
+            postScale(scale, scale)
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
+            }
+        }
+        val result = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        return target.outputStream().use { result.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+    }
+
+    // Autorisations
+
+    private fun declared(name: String): Boolean {
+        val info = activity.packageManager.getPackageInfo(activity.packageName, PackageManager.GET_PERMISSIONS)
+        return info.requestedPermissions?.contains(name) == true
+    }
+
+    private fun granted(name: String) =
+        ContextCompat.checkSelfPermission(activity, name) == PackageManager.PERMISSION_GRANTED
+
+    /** Vérifie que l'une des autorisations est accordée, et la demande sinon. */
+    private fun allow(id: Int, vararg names: String, then: () -> Unit) {
+        when {
+            names.none { declared(it) } -> Bridge.reply(id, NOT_DECLARED)
+            names.any { granted(it) } -> then()
+            Pending.permission != null -> Bridge.reply(id, CANCELLED)
+            else -> {
+                Pending.permission = { yes -> if (yes) then() else Bridge.reply(id, DENIED) }
+                permission.launch(arrayOf(*names))
+            }
+        }
+    }
+
+    // Notifications
+
+    private fun notify(id: Int, request: JSONObject) = allowNotifications(id) {
+        val number = request.getInt("notification")
+        val title = request.getString("title")
+        val body = request.getString("body")
+        val delay = request.getLong("delay")
+        if (!NotificationManagerCompat.from(activity).areNotificationsEnabled()) {
+            Bridge.reply(id, DENIED)
+        } else {
+            if (delay == 0L) {
+                showNotification(activity, number, title, body)
+            } else {
+                activity.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    System.currentTimeMillis() + delay * 1000,
+                    reminder(activity, number, title, body),
+                )
+            }
+            Bridge.reply(id, OK, "null".toByteArray())
+        }
+    }
+
+    private fun allowNotifications(id: Int, then: () -> Unit) {
+        // Avant Android 13, les notifications ne demandent pas d'autorisation.
+        if (Build.VERSION.SDK_INT >= 33) allow(id, Manifest.permission.POST_NOTIFICATIONS, then = then) else then()
+    }
+
+    // Position
+
+    @SuppressLint("MissingPermission")
+    private fun locate(id: Int) = allow(
+        id, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
+    ) {
+        val manager = activity.getSystemService(LocationManager::class.java)
+        val fine = granted(Manifest.permission.ACCESS_FINE_LOCATION)
+        val provider = listOfNotNull(
+            if (Build.VERSION.SDK_INT >= 31) LocationManager.FUSED_PROVIDER else null,
+            if (fine) LocationManager.GPS_PROVIDER else null,
+            LocationManager.NETWORK_PROVIDER,
+        ).firstOrNull { it in manager.allProviders && manager.isProviderEnabled(it) }
+        fun answer(place: Location?) {
+            if (place == null) {
+                Bridge.reply(id, UNAVAILABLE)
+            } else {
+                val json = JSONObject().put("latitude", place.latitude).put("longitude", place.longitude)
+                    .put("accuracy", place.accuracy.toDouble())
+                Bridge.reply(id, OK, json.toString().toByteArray())
+            }
+        }
+        if (provider == null) {
+            answer(null)
+        } else {
+            LocationManagerCompat.getCurrentLocation(
+                manager, provider, null as CancellationSignal?, ContextCompat.getMainExecutor(activity),
+            ) { answer(it ?: manager.getLastKnownLocation(provider)) }
+        }
+    }
+}
+
+private fun reminder(context: Context, id: Int, title: String, body: String): PendingIntent =
+    PendingIntent.getBroadcast(
+        context, id,
+        Intent(context, Reminder::class.java).putExtra("id", id).putExtra("title", title).putExtra("body", body),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+/** Android l'appelle à l'heure d'une notification prévue. */
+class Reminder : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = showNotification(
+        context, intent.getIntExtra("id", 0),
+        intent.getStringExtra("title").orEmpty(), intent.getStringExtra("body").orEmpty(),
+    )
+}
+
+@SuppressLint("MissingPermission")
+private fun showNotification(context: Context, id: Int, title: String, body: String) {
+    val manager = NotificationManagerCompat.from(context)
+    if (!manager.areNotificationsEnabled()) return
+    manager.createNotificationChannel(
+        NotificationChannel("general", "Notifications", NotificationManager.IMPORTANCE_HIGH),
+    )
+    val open = PendingIntent.getActivity(
+        context, 0,
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE,
+    )
+    manager.notify(
+        id,
+        NotificationCompat.Builder(context, "general").setSmallIcon(R.drawable.icon_notification)
+            .setContentTitle(title).setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(open).setAutoCancel(true).build(),
+    )
+}

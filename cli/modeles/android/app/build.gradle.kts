@@ -6,15 +6,28 @@ plugins {
 
 android {
     namespace = "prust"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "@ID@"
         resValue("string", "app_name", "@NOM@")
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = @CODE@
         versionName = "@VERSION@"
+    }
+
+    // Clé du Play Store, donnée par `p-rust build play`. Sinon, signature d'essai.
+    val playKey: String? = System.getenv("P_RUST_CLE")
+    signingConfigs {
+        if (playKey != null) {
+            create("play") {
+                storeFile = file(playKey)
+                storePassword = System.getenv("P_RUST_CLE_MOT_DE_PASSE")
+                keyAlias = System.getenv("P_RUST_CLE_ALIAS")
+                keyPassword = System.getenv("P_RUST_CLE_MOT_DE_PASSE")
+            }
+        }
     }
 
     buildTypes {
@@ -22,8 +35,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Signature d'essai : à remplacer avant une publication sur le Play Store.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (playKey != null) "play" else "debug")
         }
     }
 

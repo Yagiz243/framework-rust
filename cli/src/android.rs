@@ -6,18 +6,21 @@ use crate::Resultat;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const FICHIERS: [(&str, &[u8]); 19] = [
+const FICHIERS: [(&str, &[u8]); 22] = [
     ("app/build.gradle.kts", include_bytes!("../modeles/android/app/build.gradle.kts")),
     ("app/src/main/AndroidManifest.xml", include_bytes!("../modeles/android/app/src/main/AndroidManifest.xml")),
+    ("app/src/main/java/prust/Device.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Device.kt")),
     ("app/src/main/java/prust/MainActivity.kt", include_bytes!("../modeles/android/app/src/main/java/prust/MainActivity.kt")),
     ("app/src/main/java/prust/Native.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Native.kt")),
     ("app/src/main/res/drawable/icon_background.xml", include_bytes!("../modeles/android/app/src/main/res/drawable/icon_background.xml")),
     ("app/src/main/res/drawable/icon_foreground.xml", include_bytes!("../modeles/android/app/src/main/res/drawable/icon_foreground.xml")),
+    ("app/src/main/res/drawable/icon_notification.xml", include_bytes!("../modeles/android/app/src/main/res/drawable/icon_notification.xml")),
     ("app/src/main/res/font/figtree_400.ttf", include_bytes!("../modeles/android/app/src/main/res/font/figtree_400.ttf")),
     ("app/src/main/res/font/figtree_600.ttf", include_bytes!("../modeles/android/app/src/main/res/font/figtree_600.ttf")),
     ("app/src/main/res/font/figtree_700.ttf", include_bytes!("../modeles/android/app/src/main/res/font/figtree_700.ttf")),
     ("app/src/main/res/font/figtree_800.ttf", include_bytes!("../modeles/android/app/src/main/res/font/figtree_800.ttf")),
     ("app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", include_bytes!("../modeles/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml")),
+    ("app/src/main/res/xml/camera.xml", include_bytes!("../modeles/android/app/src/main/res/xml/camera.xml")),
     ("app/src/main/res/xml/network.xml", include_bytes!("../modeles/android/app/src/main/res/xml/network.xml")),
     ("build.gradle.kts", include_bytes!("../modeles/android/build.gradle.kts")),
     ("gradle.properties", include_bytes!("../modeles/android/gradle.properties")),
@@ -37,10 +40,35 @@ const ARCHITECTURES: [(&str, &str, &str); 3] = [
 
 /// Fabrique l'APK. Avec `seulement`, pour une seule architecture : c'est plus rapide.
 pub fn construire(seulement: Option<&str>) -> Resultat<PathBuf> {
+    assembler(&Projet::lire()?, seulement, None)
+}
+
+const AIDE_CLE: &str = "pour le Play Store, il faut ta clé de signature. Indique-la avec :
+  P_RUST_CLE               le fichier de la clé
+  P_RUST_CLE_ALIAS         son alias
+  P_RUST_CLE_MOT_DE_PASSE  son mot de passe
+Pour créer une clé, voir « Publier sur le Play Store » dans le guide.";
+
+/// Fabrique le fichier AAB demandé par le Play Store, signé avec la clé du développeur.
+pub fn construire_play() -> Resultat<PathBuf> {
     let projet = Projet::lire()?;
+    if projet.id.starts_with("com.exemple.") {
+        return Err(format!("change l'identifiant « {} » dans Cargo.toml : il est définitif après la publication.", projet.id));
+    }
+    let lire = |nom: &str| std::env::var(nom).ok().filter(|v| !v.is_empty()).ok_or(AIDE_CLE);
+    lire("P_RUST_CLE_ALIAS")?;
+    lire("P_RUST_CLE_MOT_DE_PASSE")?;
+    let cle = std::path::absolute(lire("P_RUST_CLE")?).map_err(|e| e.to_string())?;
+    if !cle.is_file() {
+        return Err(format!("clé introuvable : {}", cle.display()));
+    }
+    assembler(&projet, None, Some(&cle))
+}
+
+fn assembler(projet: &Projet, seulement: Option<&str>, cle: Option<&Path>) -> Resultat<PathBuf> {
     let (sdk, ndk) = (sdk()?, ndk()?);
     let dossier = projet.sortie().join("android").join(&projet.paquet);
-    preparer(&projet, &dossier)?;
+    preparer(projet, &dossier)?;
     ecrire(
         &dossier.join("local.properties"),
         format!("sdk.dir={}\n", sdk.display().to_string().replace('\\', "/")).as_bytes(),
@@ -61,7 +89,7 @@ pub fn construire(seulement: Option<&str>) -> Resultat<PathBuf> {
         ecrire(&bibliotheques.join(abi).join("libapp.so"), &contenu)?;
     }
 
-    println!("Fabrication de l'APK (la première fois est longue)…");
+    println!("Fabrication pour Android (la première fois est longue)…");
     let mut gradle = if cfg!(windows) {
         Command::new(dossier.join("gradlew.bat"))
     } else {
@@ -69,14 +97,22 @@ pub fn construire(seulement: Option<&str>) -> Resultat<PathBuf> {
         sh.arg("gradlew");
         sh
     };
-    gradle.args(["--console=plain", "--quiet", "assembleRelease"]).current_dir(&dossier).env("ANDROID_HOME", &sdk);
+    gradle.args(["--console=plain", "--quiet", if cle.is_some() { "bundleRelease" } else { "assembleRelease" }]).current_dir(&dossier).env("ANDROID_HOME", &sdk);
     if let Some(java) = java() {
         gradle.env("JAVA_HOME", java);
     }
+    match cle {
+        Some(cle) => gradle.env("P_RUST_CLE", cle),
+        None => gradle.env_remove("P_RUST_CLE"),
+    };
     executer(&mut gradle)?;
-    let apk = projet.sortie().join(format!("{}.apk", projet.paquet));
-    std::fs::copy(dossier.join("app/build/outputs/apk/release/app-release.apk"), &apk).map_err(|e| e.to_string())?;
-    Ok(apk)
+    let (fabrique, extension) = match cle {
+        Some(_) => ("app/build/outputs/bundle/release/app-release.aab", "aab"),
+        None => ("app/build/outputs/apk/release/app-release.apk", "apk"),
+    };
+    let sortie = projet.sortie().join(format!("{}.{extension}", projet.paquet));
+    std::fs::copy(dossier.join(fabrique), &sortie).map_err(|e| e.to_string())?;
+    Ok(sortie)
 }
 
 /// Écrit le projet Gradle, puis les fichiers du dossier `android/` de l'application par-dessus.
@@ -87,6 +123,7 @@ fn preparer(projet: &Projet, dossier: &Path) -> Resultat {
             Ok(texte) if texte.contains('@') && !chemin.starts_with("gradlew") => texte
                 .replace("@NOM@", &chaine(&projet.nom))
                 .replace("@ID@", &projet.id)
+                .replace("<!--@PERMISSIONS@-->", &projet.permissions)
                 .replace("@COULEUR@", &projet.couleur)
                 .replace("@TRAIT@", trait_visible(&projet.couleur))
                 .replace("@VERSION@", &chaine(&projet.version))

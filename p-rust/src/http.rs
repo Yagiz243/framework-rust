@@ -1,4 +1,5 @@
 //! Requêtes Internet. L'afficheur fait l'envoi : `fetch` sur le web, la machine Java sur Android.
+use crate::device::Photo;
 use serde::{de::DeserializeOwned, Serialize};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -7,11 +8,13 @@ pub struct Request {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub body: Option<String>,
+    /// Photo envoyée à la place du corps.
+    pub photo: Option<Photo>,
 }
 
 impl Request {
     fn new(method: &'static str, url: impl Into<String>) -> Self {
-        Request { method, url: url.into(), headers: Vec::new(), body: None }
+        Request { method, url: url.into(), headers: Vec::new(), body: None, photo: None }
     }
 
     pub fn get(url: impl Into<String>) -> Self {
@@ -46,13 +49,21 @@ impl Request {
         self.header("Content-Type", "application/json")
     }
 
+    /// Envoie une photo, au format JPEG, comme corps de la requête.
+    pub fn photo(mut self, photo: &Photo) -> Self {
+        self.photo = Some(photo.clone());
+        self.header("Content-Type", "image/jpeg")
+    }
+
     pub(crate) fn to_json(&self, id: u32) -> String {
         serde_json::json!({
             "id": id,
+            "kind": "http",
             "method": self.method,
             "url": self.url,
             "headers": self.headers,
             "body": self.body,
+            "photo": self.photo.as_ref().map(|p| &p.id),
         })
         .to_string()
     }

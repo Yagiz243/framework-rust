@@ -103,6 +103,10 @@ button:disabled{cursor:default}
 .picture{display:grid;place-items:center;width:100%;border-radius:calc(var(--r)*.72);padding:14px}
 .picture.fixed{width:auto;padding:0}.picture.fixed.tinted{padding:9px}
 .picture svg{width:100%;height:100%}
+.photo{display:block;width:100%;object-fit:cover;border-radius:calc(var(--r)*.72);background:var(--low)}
+dialog{width:min(88vw,360px);padding:22px;border:0;border-radius:var(--r);background:var(--low);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.5)}
+dialog p+p{margin:8px 0 20px}
 .avatar{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--btn);color:var(--on);font-size:23px;font-weight:800}
 .menu,.switch,.item{display:flex;align-items:center;gap:14px;width:100%;min-height:60px;padding:0 16px;background:var(--low);border-radius:calc(var(--r)*.8);text-align:start;font-size:16px;font-weight:600}
 .menu svg{width:23px;height:23px;fill:currentColor;flex:none}.menu span{flex:1}.menu em{font-style:normal;font-weight:400;opacity:.74}.menu svg:last-child{opacity:.5}
@@ -143,14 +147,64 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
     const p=x.ui_saved_ptr(),n=x.ui_saved_len();if(!n)return;
     const s=text(p,n);if(s!==last)try{localStorage.setItem(key,s);last=s}catch{}};
 
+  // Photos : réduites, puis gardées dans la base du navigateur.
+  const store=(mode,run)=>new Promise((ok,no)=>{
+    const o=indexedDB.open(key,1);
+    o.onupgradeneeded=()=>o.result.createObjectStore('photos');o.onerror=()=>no(o.error);
+    o.onsuccess=()=>{
+      const t=o.result.transaction('photos',mode),r=run(t.objectStore('photos'));
+      t.oncomplete=()=>{o.result.close();ok(r.result)};t.onerror=t.onabort=()=>no(t.error)}});
+  const photos={get:id=>store('readonly',s=>s.get(id)),put:(id,b)=>store('readwrite',s=>s.put(b,id)),del:id=>store('readwrite',s=>s.delete(id))};
+  const choose=(id,camera)=>{
+    const f=document.createElement('input');f.type='file';f.accept='image/*';if(camera)f.capture='environment';
+    f.oncancel=()=>reply(id,499);
+    f.onchange=async()=>{
+      try{
+        const m=await createImageBitmap(f.files[0]),k=Math.min(1,1280/Math.max(m.width,m.height)),c=document.createElement('canvas');
+        c.width=Math.round(m.width*k);c.height=Math.round(m.height*k);c.getContext('2d').drawImage(m,0,0,c.width,c.height);
+        const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.85)),name=crypto.randomUUID();
+        await photos.put(name,b);reply(id,200,JSON.stringify({id:name}))
+      }catch{reply(id,503)}};
+    f.click()};
+  const timers={};
+  const show=q=>{try{new Notification(q.title,{body:q.body,tag:'p-rust-'+q.notification});return true}catch{return false}};
+  const device=q=>{
+    const id=q.id;
+    if(q.kind==='take_photo')choose(id,true);
+    else if(q.kind==='pick_photo')choose(id,false);
+    else if(q.kind==='delete_photo')photos.del(q.photo).catch(()=>{});
+    else if(q.kind==='notify'){
+      // Sur le web, une notification prévue ne part que si la page reste ouverte.
+      if(!('Notification' in window)){reply(id,503);return}
+      Notification.requestPermission().then(a=>{
+        if(a!=='granted')reply(id,403);
+        else if(q.delay){clearTimeout(timers[q.notification]);timers[q.notification]=setTimeout(show,q.delay*1000,q);reply(id,200,'null')}
+        else reply(id,show(q)?200:503,'null')})}
+    else if(q.kind==='cancel_notification')clearTimeout(timers[q.notification]);
+    else if(q.kind==='locate'){
+      if(!navigator.geolocation){reply(id,503);return}
+      navigator.geolocation.getCurrentPosition(
+        p=>reply(id,200,JSON.stringify({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy})),
+        e=>reply(id,e.code===1?403:503),{timeout:20000,enableHighAccuracy:true})}
+    else if(q.kind==='share')(navigator.share?navigator.share({text:q.text}):navigator.clipboard.writeText(q.text)).catch(()=>{});
+    else if(q.kind==='copy')navigator.clipboard?.writeText(q.text).catch(()=>{});
+    else if(q.kind==='vibrate')navigator.vibrate?.(30);
+    else if(q.kind==='open'){
+      if(/^https?:/i.test(q.url))window.open(q.url,'_blank','noopener');
+      else if(/^geo:/i.test(q.url))window.open('https://www.openstreetmap.org/search?query='+encodeURIComponent(q.url.slice(4).split('?')[0]),'_blank','noopener');
+      else if(/^(tel|sms|mailto):/i.test(q.url))location.href=q.url}};
+
   // Internet : chaque requête préparée par Rust part une seule fois.
   const send=()=>{
     x.ui_take_requests();
     const p=x.ui_requests_ptr(),n=x.ui_requests_len();
-    for(const q of JSON.parse(text(p,n)))
-      fetch(q.url,{method:q.method,headers:q.headers,body:q.body??undefined,signal:AbortSignal.timeout(15000)})
+    for(const q of JSON.parse(text(p,n))){
+      if(q.kind!=='http'){device(q);continue}
+      (async()=>q.photo?await photos.get(q.photo):q.body??undefined)()
+        .then(body=>fetch(q.url,{method:q.method,headers:q.headers,body,signal:AbortSignal.timeout(q.photo?60000:15000)}))
         .then(async a=>[a.status,await a.text()],()=>[0,'']).catch(()=>[0,''])
-        .then(([status,body])=>{write(body);x.ui_response(q.id,status);draw()})};
+        .then(([status,body])=>reply(q.id,status,body))}};
+  const reply=(id,status,body='')=>{write(body);x.ui_response(id,status);draw()};
 
   const fonts={sans:'Figtree,system-ui,sans-serif',serif:'ui-serif,Georgia,serif',mono:'ui-monospace,Menlo,monospace'};
   const dark=matchMedia('(prefers-color-scheme:dark)');
@@ -191,6 +245,12 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
       set(e,w){
         e.className='picture'+(w.size?' fixed':'')+(w.background?' tinted':'');e.style.background=w.background;
         e.style.height=(w.size||w.height)+'px';e.style.width=w.size?w.size+'px':'';setArt(e.firstChild,w.art)}},
+    photo:{
+      make(){const e=el('img');e.alt='Photo';return e},
+      set(e,w){
+        e.className='photo'+(w.size?' fixed':'');e.style.height=(w.size||w.height)+'px';e.style.width=w.size?w.size+'px':'';
+        if(e.k===w.photo)return;e.k=w.photo;
+        photos.get(w.photo).then(b=>{if(b&&e.k===w.photo){URL.revokeObjectURL(e.src);e.src=URL.createObjectURL(b)}}).catch(()=>{})}},
     button:{
       make(){const e=el('button');e.onclick=()=>click(e.w.click);return e},
       set(e,w){e.textContent=w.label;e.className='btn'+(w.primary?' primary':'');e.disabled=w.click===null}},
@@ -262,8 +322,18 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
           if(w.action){setIcon(a.firstChild,w.action.icon);a.ariaLabel=w.action.label}}
         children(body,w.children);
         const[f,n]=dock.children;f.hidden=!w.footer.length;n.hidden=!w.tabs.length;
-        children(f,w.footer);children(n,w.tabs)}}
+        children(f,w.footer);children(n,w.tabs);ask(e,w.dialog)}}
   };
+  const ask=(e,w)=>{
+    let d=e.querySelector(':scope>dialog');
+    if(!w){d?.remove();return}
+    if(!d){
+      d=el('dialog');const row=el('div','row'),no=el('button','btn'),yes=el('button','btn primary');
+      row.append(no,yes);d.append(el('p','heading'),el('p'),row);
+      no.onclick=()=>click(d.w.no);yes.onclick=()=>click(d.w.yes);d.oncancel=v=>{v.preventDefault();click(d.w.no)};
+      e.append(d);d.showModal()}
+    d.w=w;const[t,p,r]=d.children;t.textContent=w.title;p.textContent=w.text;
+    r.firstChild.textContent=w.cancel;r.lastChild.textContent=w.confirm};
   // On garde l'élément quand c'est le même composant : le clavier reste ouvert pendant la saisie.
   const same=(a,b)=>a&&a.type===b.type&&a.multiline===b.multiline&&a.password===b.password&&a.icon===b.icon|| a&&a.type===b.type&&['tab','menu_item'].includes(a.type);
   const keep=(a,b)=>same(a,b)&&(a.type!=='screen'||a.title===b.title&&!a.cover===!b.cover);

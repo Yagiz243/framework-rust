@@ -5,9 +5,11 @@
 3. [Comprendre le code](#comprendre-le-code)
 4. [Garder des données](#garder-des-données)
 5. [Parler à un serveur](#parler-à-un-serveur)
-6. [Faire le backend](#faire-le-backend)
-7. [Fabriquer l'APK](#fabriquer-lapk)
-8. [Tu ne connais pas Rust ?](#tu-ne-connais-pas-rust-)
+6. [Utiliser le téléphone](#utiliser-le-téléphone)
+7. [Faire le backend](#faire-le-backend)
+8. [Fabriquer l'APK](#fabriquer-lapk)
+9. [Publier sur le Play Store](#publier-sur-le-play-store)
+10. [Tu ne connais pas Rust ?](#tu-ne-connais-pas-rust-)
 
 ## Installer
 
@@ -31,7 +33,7 @@ p-rust run web        # dans le navigateur
 p-rust run android    # sur un téléphone branché ou un émulateur
 ```
 
-Pour partir d'une application déjà faite, ajoute `--modele` : `compteur`, `taches` ou `boutique`.
+Pour partir d'une application déjà faite, ajoute `--modele` : `compteur`, `taches`, `boutique` ou `telephone`.
 
 ```
 p-rust new ma-boutique --modele boutique
@@ -116,6 +118,49 @@ Msg::Notes(Err(_)) => self.erreur = Some("Le serveur a eu un problème.".into())
 aussi `post`, `put` et `delete`, avec `.json(&valeur)` pour envoyer des données et `.bearer(&jeton)` pour prouver
 qui est connecté.
 
+## Utiliser le téléphone
+
+Dans `update`, `ctx` donne accès au téléphone :
+
+```rust
+Msg::Prendre => ctx.take_photo(Msg::Photo),
+Msg::Photo(Ok(photo)) => self.photo = Some(photo),
+Msg::Photo(Err(e)) => self.erreur = Some(format!("{e:?}")),
+Msg::Rappeler => ctx.notify(
+    Notification::new(1, "Rappel", "C'est l'heure !").after_seconds(3600),
+    Msg::RappelPrevu,
+),
+```
+
+| Besoin | Code |
+|---|---|
+| Prendre ou choisir une photo | `ctx.take_photo(Msg::Photo)`, `ctx.pick_photo(Msg::Photo)` |
+| Afficher une photo | `photo(&p).height(200)` dans `view` |
+| Envoyer une photo au serveur | `Request::post(url).photo(&p)` |
+| Notification, maintenant ou plus tard | `ctx.notify(notification, Msg::Fait)` |
+| Position | `ctx.locate(Msg::Position)` |
+| Appel, SMS, e-mail | `ctx.call(numero)`, `ctx.sms(numero, texte)`, `ctx.email(adresse, sujet, texte)` |
+| Partager, copier, ouvrir un site | `ctx.share(texte)`, `ctx.copy(texte)`, `ctx.open(url)` |
+| Vibrer | `ctx.vibrate()` |
+
+Les notifications et la position demandent l'accord de l'utilisateur. Déclare-les dans `Cargo.toml` :
+
+```toml
+[package.metadata.p-rust]
+permissions = ["notifications", "position"]
+```
+
+L'utilisateur peut refuser : traite toujours le cas `Err`. Les photos n'ont pas besoin d'autorisation.
+
+À savoir :
+
+- L'appel et le SMS sont préparés : c'est l'utilisateur qui appuie pour appeler ou envoyer.
+- Une notification prévue est perdue si le téléphone redémarre.
+- Les notifications envoyées par un serveur, comme celles d'une messagerie, ne sont pas encore disponibles.
+- Dans le navigateur, certaines fonctions sont limitées. Sur iPhone, Safari ne donne pas les notifications à une page ordinaire.
+
+`p-rust new essai --modele telephone` crée une application qui montre toutes ces fonctions.
+
 ## Faire le backend
 
 Le backend est un programme à part, sur un serveur. Il peut être écrit en Rust, en Node.js, en PHP ou autre : il doit
@@ -165,14 +210,39 @@ p-rust build android
 
 L'APK se trouve dans `target/p-rust/`. Il fonctionne à partir d'Android 8.
 
-**Sans Android Studio** : envoie ton projet sur GitHub. Chaque nouveau projet contient un fichier qui demande à GitHub
-de fabriquer l'APK. Il se télécharge dans l'onglet **Actions**.
+**Sans Android Studio** : crée un dépôt sur **ton** compte GitHub, qui peut rester privé, et envoies-y ton projet. Chaque
+nouveau projet contient un fichier qui demande à GitHub de fabriquer l'APK. Il se télécharge dans l'onglet **Actions**.
+Le dépôt de P-Rust sert seulement à télécharger le framework : ton code n'y va jamais.
 
-Cet APK a une signature d'essai. Il s'installe à la main, mais le Play Store demande ta propre signature et un fichier
-AAB : P-Rust ne s'en occupe pas encore.
+Cet APK a une signature d'essai. Il s'installe à la main et se partage, mais il ne convient pas au Play Store.
 
 Pour ajouter tes fichiers Android (une icône, par exemple), crée un dossier `android/` dans ton projet. Son contenu
 remplace celui de P-Rust. L'exemple `boutique` le fait pour son icône.
+
+## Publier sur le Play Store
+
+1. Dans `Cargo.toml`, choisis ton vrai identifiant, par exemple `com.tonnom.tonapp`. Il est définitif.
+2. Crée ta clé de signature, une seule fois. `keytool` est livré avec Java et Android Studio :
+
+   ```
+   keytool -genkeypair -v -keystore ma-cle.jks -alias ma-cle -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+   Garde ce fichier et son mot de passe en lieu sûr, avec une copie. Ne les mets jamais sur GitHub.
+3. Donne la clé à P-Rust, puis fabrique le fichier :
+
+   ```
+   export P_RUST_CLE=ma-cle.jks
+   export P_RUST_CLE_ALIAS=ma-cle
+   export P_RUST_CLE_MOT_DE_PASSE='ton mot de passe'
+   p-rust build play
+   ```
+
+   Sous Windows, dans PowerShell, écris `$env:P_RUST_CLE = "ma-cle.jks"`, et de même pour les autres.
+4. Crée un compte développeur sur [Google Play Console](https://play.google.com/console), qui est payant, et envoie le
+   fichier `.aab` de `target/p-rust/`.
+
+À chaque mise à jour, augmente `version` dans `Cargo.toml`.
 
 ## Tu ne connais pas Rust ?
 

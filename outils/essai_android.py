@@ -60,7 +60,7 @@ def lancer(app):
     adb("shell", "am", "start", "-W", "-n", f"framework.rust.{app}/prust.MainActivity")
 
 
-for app in ("compteur", "taches", "boutique", "carnet"):
+for app in ("compteur", "taches", "boutique", "carnet", "telephone"):
     adb("install", "-r", f"target/p-rust/{app}.apk")
 
 lancer("compteur")
@@ -168,9 +168,93 @@ attendre("Appeler Ben")
 time.sleep(1)
 capture("13-carnet")
 
+# Les fonctions du téléphone.
+def toucher_loin(texte):
+    for _ in range(6):
+        for t, _, bornes in textes():
+            if t == texte:
+                return toucher_bornes(bornes)
+        adb("shell", "input", "swipe", "540", "1500", "540", "900", "300")
+        time.sleep(1)
+    capture("echec")
+    raise SystemExit(f"« {texte} » introuvable en faisant défiler")
+
+
+def notification(texte, attente):
+    for _ in range(attente):
+        if texte in adb("shell", "dumpsys", "notification", "--noredact").decode(errors="replace"):
+            return
+        time.sleep(1)
+    capture("echec")
+    raise SystemExit(f"notification « {texte} » absente")
+
+
+adb("push", "photo.jpg", "/sdcard/Pictures/photo.jpg")
+adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary")
+time.sleep(3)
+lancer("telephone")
+toucher("Choisir")
+time.sleep(3)
+capture("14-choix-photo")
+toucher_bornes(attendre_debut("Photo taken"))
+attendre("Photo")
+time.sleep(1)
+capture("15-photo")
+toucher("Supprimer")
+attendre("Supprimer la photo ?")
+capture("16-question")
+toucher("Garder")
+toucher_loin("Maintenant")
+toucher("Allow")
+notification("Elle vient de partir.", 15)
+capture("17-notification")
+toucher_loin("Dans 10 s")
+toucher_loin("Où suis-je ?")
+toucher("While using the app")
+for _ in range(20):
+    adb("emu", "geo", "fix", "15.322", "-4.325")
+    time.sleep(1)
+    if any(t and t.startswith("-4.32") for t, _, _ in textes()):
+        break
+attendre_debut("-4.32")
+capture("18-position")
+adb("shell", "input", "keyevent", "KEYCODE_HOME")
+notification("Elle était prévue.", 120)
+print("Photo, notifications et position : réussi.")
+
+subprocess.run(["p-rust", "run", "android"], cwd="envoi-photo", check=True, timeout=900)
+toucher("Envoyer une photo")
+time.sleep(3)
+toucher_bornes(attendre_debut("Photo taken"))
+attendre("Reçu : image/jpeg 640x1280")
+print("Envoi de photo : réussi.")
+
+# L'appareil photo dépend de l'application installée dans l'émulateur : on regarde, sans bloquer.
+try:
+    lancer("telephone")
+    adb("shell", "input", "swipe", "540", "700", "540", "1900", "200")
+    adb("shell", "input", "swipe", "540", "700", "540", "1900", "200")
+    avant = sum(t == "Photo" for t, _, _ in textes())
+    toucher("Prendre")
+    time.sleep(6)
+    for t, _, bornes in textes():
+        if t in ("NEXT", "Next", "While using the app", "Allow"):
+            toucher_bornes(bornes)
+            time.sleep(2)
+    toucher("Shutter")
+    time.sleep(4)
+    capture("19-appareil-photo")
+    toucher("Done")
+    time.sleep(4)
+    apres = sum(t == "Photo" for t, _, _ in textes())
+    print("Appareil photo :", "réussi" if apres > avant else f"pas de nouvelle photo ({avant}, {apres})")
+except (SystemExit, subprocess.SubprocessError) as e:
+    print("Appareil photo : non vérifié,", e)
+adb("shell", "input", "keyevent", "KEYCODE_HOME")
+
 # Une application toute neuve, créée puis installée avec l'outil.
 subprocess.run(["p-rust", "run", "android"], cwd="premiere-app", check=True, timeout=900)
 attendre("Bonjour !")
 time.sleep(1)
-capture("14-nouvelle-app")
+capture("20-nouvelle-app")
 print("Essai réussi : la tâche est toujours là après un redémarrage.")
