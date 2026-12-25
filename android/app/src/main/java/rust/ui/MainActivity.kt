@@ -205,7 +205,11 @@ private fun Tabs(tabs: List<JSONObject>) {
                     val badge = t.getInt("badge")
                     BadgedBox({
                         if (badge > 0) {
-                            Badge(containerColor = colors.primary, contentColor = colors.onPrimary) { Text("$badge") }
+                            val selected = t.getBoolean("selected")
+                            Badge(
+                                containerColor = if (selected) colors.onPrimary else colors.primary,
+                                contentColor = if (selected) colors.primary else colors.onPrimary,
+                            ) { Text("$badge") }
                         }
                     }) {
                         Icon(
@@ -258,7 +262,7 @@ private fun Node(w: JSONObject, radius: Int, modifier: Modifier = Modifier) {
 
         "text" -> Text(
             w.getString("value"),
-            modifier,
+            if (w.getBoolean("center")) modifier.fillMaxWidth() else modifier,
             color = if (w.getString("style") == "error") colors.error else LocalContentColor.current,
             textAlign = if (w.getBoolean("center")) TextAlign.Center else null,
             style = when (w.getString("style")) {
