@@ -42,6 +42,9 @@ jobs:
           cd outils/ios
           xcodebuild test -project Essai.xcodeproj -scheme Essai -destination "id=$UDID" -derivedDataPath /tmp/essai CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|Test Case|Executed|failed|TEST" 
           exit ${PIPESTATUS[0]}
+      - name: Journaux de la discussion
+        if: always()
+        run: cat /tmp/ami.log /tmp/serveur.log
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: captures-ios, path: /tmp/captures-ios, if-no-files-found: ignore }

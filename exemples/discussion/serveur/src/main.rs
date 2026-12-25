@@ -144,6 +144,8 @@ async fn suivre(etat: Etat, mut prise: WebSocket) {
     if prise.send(trame(&VersApp::Bienvenue)).await.is_ok() {
         // On garde le lien vivant, et on remarque vite une application partie sans prévenir.
         let mut pouls = tokio::time::interval(Duration::from_secs(25));
+        // Après un gel du serveur, on ne rattrape pas les battements manqués : ils couperaient tout le monde.
+        pouls.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut silence = 0;
         loop {
             tokio::select! {
