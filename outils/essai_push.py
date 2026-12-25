@@ -28,7 +28,7 @@ with sync_playwright() as p:
     page.screenshot(path="/tmp/push.png")
     page.goto("about:blank")  # Palabre est fermée
     time.sleep(1)
-    amie = chrome.browser.new_page() if chrome.browser else chrome.new_page()
+    amie = chrome.new_page()
     amie.goto(ICI + "sante")
     amie.evaluate(
         """async jeton => { const s = new WebSocket('/direct'.replace(/^/, location.origin.replace('http', 'ws')));
