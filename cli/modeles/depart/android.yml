@@ -1,0 +1,19 @@
+# Fabrique l'APK à chaque envoi. Il se télécharge dans l'onglet Actions.
+name: Android
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/cache@v4
+        with: { path: ~/.android/debug.keystore, key: signature-essai-v1 }
+      - run: cargo install --git https://github.com/Yagiz243/framework-rust p-rust-cli
+      - run: cargo test
+      - run: p-rust build android
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: target/p-rust/*.apk }

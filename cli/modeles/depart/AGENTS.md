@@ -1,0 +1,80 @@
+# Écrire une application P-Rust
+
+Ce résumé s'adresse aux assistants IA et aux développeurs. L'application tient dans `src/lib.rs`.
+N'écris ni Kotlin, ni HTML, ni CSS : tout passe par les composants ci-dessous. N'invente pas de
+composant : si un besoin n'est pas couvert, dis-le.
+
+## Principe
+
+1. `struct` : l'état de l'application.
+2. `enum Msg` (`#[derive(Clone)]`) : tout ce qui peut arriver.
+3. `update(&mut self, msg, ctx)` : change l'état. Jamais d'attente ni de `thread::sleep`.
+4. `view(&self) -> Widget<Msg>` : décrit l'écran à partir de l'état.
+5. `export_app!(MonApp);` une seule fois, à la fin.
+
+L'état doit implémenter `Default`. Navigation : garde l'écran actif dans un `enum`, et choisis avec `match`.
+
+## Composants
+
+Mise en page : `screen(titre, [..])`, `column([..])`, `row([..])`, `list([..])`, `grid([..])` (2 colonnes),
+`card([..])`, `divider()`.
+Affichage : `text(x)`, `pair(libellé, valeur)`, `tag(x)`, `avatar(nom)`, `picture(art)`, `loading()`.
+Actions : `button(x)`, `text_field(libellé, valeur)`, `switch(libellé, actif)`, `item(titre, coché)`,
+`menu_item(icône, libellé, détail)`, `stepper(n)`, `chips([chip(libellé, choisi, msg)])`.
+
+Les enfants d'un même tableau `[..]` ou `vec![..]` sont tous des `Widget<Msg>`.
+
+Méthodes :
+
+| Composant | Méthodes |
+|---|---|
+| `screen` | `.subtitle(x)` `.on_back(msg)` `.action(Icon, libellé, msg)` `.cover(art)` `.footer([..])` `.tabs([tab(libellé, Icon, choisi, msg).badge(n)])` |
+| `text` | `.style(Style::Title / Heading / Body / Caption / Error / Display)` `.center()` |
+| `button` | `.primary()` `.on_click(msg)` ; sans `on_click`, il est désactivé |
+| `card` | `.primary()` `.on_click(msg)` |
+| `text_field` | `.on_input(Msg::Variante)` `.on_submit(msg)` `.password()` `.multiline()` `.placeholder(x)` `.icon(Icon)` |
+| `switch` | `.on_toggle(msg)` |
+| `item` | `.on_toggle(msg)` `.on_click(msg)` |
+| `menu_item` | `.on_click(msg)` |
+| `stepper` | `.on_less(msg)` `.on_more(msg)` |
+| `pair` | `.strong()` |
+| `picture` | `.background(Color(0xrrggbb))` `.height(n)` `.size(n)` |
+
+`on_input` prend une variante qui contient un `String` : `Msg::Nom(String)` donne `.on_input(Msg::Nom)`.
+
+Icônes : `Home`, `Search`, `Cart`, `Person`, `Settings`, `Favorite`, `FavoriteOutline`, `Bell`, `Receipt`, `Logout`.
+
+Illustrations : `Art { width, height, shapes: vec![Shape::path("M… Z", 0xrrggbb), Shape::ellipse(cx, cy, rx, ry, 0xrrggbb)] }`.
+
+## Enregistrer
+
+`fn save(&self) -> Option<String>` est appelé après chaque message, `fn load(&mut self, saved: &str)` au démarrage.
+Utilise `serde_json`. N'enregistre jamais un mot de passe. Dans `load`, ignore les données illisibles.
+
+## Internet
+
+```rust
+use p_rust::http::{Error, Request};
+
+// Dans update :
+ctx.send(Request::get("https://exemple.com/notes").bearer(&jeton), |r| Msg::Notes(r.json()));
+ctx.send(Request::post(url).json(&donnees), |r| Msg::Envoye(r.json()));
+
+// La réponse revient comme un message : Msg::Notes(Result<Vec<Note>, Error>)
+```
+
+`Error` vaut `Unreachable`, `Status(code, texte)` ou `Invalid(texte)`. Traite toujours l'erreur, et montre
+`loading()` pendant l'attente. Première requête au démarrage : `fn start(&mut self, ctx: &mut Ctx<Msg>)`.
+Seul HTTPS est accepté sur Android, sauf `10.0.2.2` et `localhost` pour le développement.
+Ne mets aucune clé secrète dans l'application : tout le monde peut l'extraire d'un APK.
+
+## Tester
+
+```rust
+let (mut app, mut ctx) = (MonApp::default(), Ctx::default());
+app.update(Msg::Charger, &mut ctx);
+let (requete, msg) = ctx.answer(Response::new(200, "[]"));
+app.update(msg, &mut ctx);
+```
+
+Vérifie avec `cargo test`, puis `p-rust run web`.

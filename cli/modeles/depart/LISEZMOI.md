@@ -1,0 +1,16 @@
+# @NOM@
+
+Application mobile écrite avec [P-Rust](https://github.com/Yagiz243/framework-rust).
+
+```
+p-rust run web        # essayer dans le navigateur
+p-rust run android    # installer sur un téléphone branché ou un émulateur
+p-rust build android  # fabriquer l'APK
+cargo test            # lancer les tests
+```
+
+- `src/lib.rs` : toute l'application
+- `Cargo.toml` : le nom, l'identifiant et la couleur de l'icône, sous `[package.metadata.p-rust]`
+- `AGENTS.md` : le résumé de P-Rust à donner à un assistant IA
+
+Sans Android Studio : envoie ce dossier sur GitHub. L'onglet **Actions** fabrique l'APK à chaque envoi.
