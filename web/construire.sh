@@ -1,13 +1,16 @@
 #!/bin/sh
-# Compile le compteur en WebAssembly et fabrique docs/index.html
+# Compile les applications en WebAssembly et fabrique les pages de docs/
 set -e
 cd "$(dirname "$0")/.."
-cargo build --release --target wasm32-unknown-unknown -p compteur
+cargo build --release --target wasm32-unknown-unknown -p compteur -p taches
 mkdir -p docs
 python3 - <<'P'
 import base64, html
-code = open('compteur/src/lib.rs').read().split('#[cfg(test)]')[0].strip()
-wasm = base64.b64encode(open('target/wasm32-unknown-unknown/release/compteur.wasm','rb').read()).decode()
-page = open('web/modele.html').read().replace('@@CODE@@', html.escape(code)).replace('@@WASM@@', wasm)
-open('docs/index.html','w').write(page)
+modele = open('web/modele.html').read()
+for app, titre, page in [('compteur', 'Compteur en Rust', 'index'), ('taches', 'Mes tâches en Rust', 'taches')]:
+    code = open(f'{app}/src/lib.rs').read().split('#[cfg(test)]')[0].strip()
+    wasm = open(f'target/wasm32-unknown-unknown/release/{app}.wasm', 'rb').read()
+    sortie = modele.replace('@@TITRE@@', titre).replace('@@CODE@@', html.escape(code))
+    sortie = sortie.replace('@@WASM@@', base64.b64encode(wasm).decode())
+    open(f'docs/{page}.html', 'w').write(sortie)
 P
