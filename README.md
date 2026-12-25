@@ -28,6 +28,16 @@ Ce sont des démonstrations : les produits et les prix sont inventés, et rien n
 Deux autres exemples ont un vrai serveur en Rust et se lancent sur ton ordinateur : `exemples/carnet` garde des notes, et
 `exemples/discussion` est une messagerie en temps réel.
 
+## Héberger Palabre
+
+Palabre est une messagerie par numéro de téléphone, avec vocaux, photos, vidéos et positions.
+Un compte [Render](https://render.com) gratuit suffit pour la mettre en ligne avec sa base de données :
+
+[![Mettre en ligne](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Yagiz243/framework-rust)
+
+Pour l'essayer sur ton ordinateur : `cargo run -p discussion-serveur`, puis ouvre http://localhost:3002.
+Les numéros ne sont pas vérifiés par SMS : c'est une démonstration, pas encore un service public.
+
 ## Le dépôt
 
 - `p-rust/` : le framework
