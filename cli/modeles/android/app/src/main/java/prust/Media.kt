@@ -1,13 +1,10 @@
 package prust
 
-import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import android.util.LruCache
 import android.view.Gravity
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.MediaController
 import android.widget.VideoView
@@ -20,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -30,6 +28,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.net.URL
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.tan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -50,6 +52,7 @@ fun Photo(src: String, whole: Boolean, modifier: Modifier) {
             try {
                 if (remote(src)) {
                     val connection = URL(src).openConnection()
+                    connection.setRequestProperty("User-Agent", "P-Rust/0.1 (${context.packageName}; +https://github.com/Yagiz243/framework-rust)")
                     connection.connectTimeout = 15_000
                     connection.readTimeout = 30_000
                     connection.getInputStream().use { BitmapFactory.decodeStream(it) }
@@ -192,26 +195,42 @@ fun VideoBox(w: JSONObject, modifier: Modifier) {
 }
 
 /** Une carte d'OpenStreetMap. Un appui ouvre l'application de cartes. */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun MapBox(w: JSONObject, modifier: Modifier) {
-    val a = w.getDouble("latitude")
-    val o = w.getDouble("longitude")
-    val url = "https://www.openstreetmap.org/export/embed.html?bbox=${o - 0.006}%2C${a - 0.004}%2C${o + 0.006}%2C${a + 0.004}" +
-        "&layer=mapnik&marker=$a%2C$o"
-    Box(modifier.fillMaxWidth().height(w.getInt("height").dp).background(Color(0xFFDFE8E4))) {
-        key(url) {
-            AndroidView(
-                factory = { context ->
-                    val web = WebView(context)
-                    web.settings.javaScriptEnabled = true
-                    web.webViewClient = WebViewClient()
-                    web.loadUrl(url)
-                    web
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
+    // Les images d'OpenStreetMap, posées autour du point.
+    val zoom = 16
+    val n = (1 shl zoom).toDouble()
+    val latitude = Math.toRadians(w.getDouble("latitude").coerceIn(-85.0, 85.0))
+    val x = (w.getDouble("longitude") + 180.0) / 360.0 * n
+    val y = (1 - ln(tan(latitude) + 1 / cos(latitude)) / Math.PI) / 2 * n
+    val side = 180f
+    BoxWithConstraints(
+        modifier.fillMaxWidth().height(w.getInt("height").dp).clipToBounds().background(Color(0xFFDFE8E4)),
+    ) {
+        val halfW = maxWidth.value / 2
+        val halfH = maxHeight.value / 2
+        for (tx in floor(x - halfW / side).toInt()..floor(x + halfW / side).toInt()) {
+            for (ty in floor(y - halfH / side).toInt()..floor(y + halfH / side).toInt()) {
+                if (ty < 0 || ty >= n.toInt()) continue
+                val column = Math.floorMod(tx, n.toInt())
+                key(column, ty) {
+                    Photo(
+                        "https://tile.openstreetmap.org/$zoom/$column/$ty.png", true,
+                        Modifier.offset((halfW + (tx - x) * side).dp, (halfH + (ty - y) * side).dp)
+                            .wrapContentSize(Alignment.TopStart, unbounded = true).size(side.dp),
+                    )
+                }
+            }
         }
+        Box(
+            Modifier.align(Alignment.Center).size(24.dp)
+                .background(Color.White, CircleShape).padding(4.dp)
+                .background(MaterialTheme.colorScheme.primary, CircleShape),
+        )
+        Text(
+            "© OpenStreetMap", fontSize = 10.sp, lineHeight = 12.sp, color = Color(0xFF333333),
+            modifier = Modifier.align(Alignment.BottomEnd).background(Color(0xCCFFFFFF)).padding(horizontal = 4.dp, vertical = 1.dp),
+        )
         if (!w.isNull("click")) {
             Box(
                 Modifier.fillMaxSize().clickable { Bridge.click(w.getInt("click")) }
