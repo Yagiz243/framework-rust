@@ -1,5 +1,6 @@
 package prust
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaPlayer
@@ -33,8 +34,8 @@ import kotlin.math.ln
 import kotlin.math.tan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.Request
 import org.json.JSONObject
 
 private fun remote(src: String) = "://" in src
@@ -51,9 +52,9 @@ fun Photo(src: String, whole: Boolean, modifier: Modifier) {
         value = images.get(src) ?: withContext(Dispatchers.IO) {
             try {
                 if (remote(src)) {
-                    val request = Request.Builder().url(src)
-                        .header("User-Agent", "P-Rust/0.1 (${context.packageName}; +https://github.com/Yagiz243/framework-rust)")
-                    Network.call(request.build()).use { BitmapFactory.decodeStream(it.body!!.byteStream()) }
+                    val agent = "P-Rust/0.1 (${context.packageName}; +https://github.com/Yagiz243/framework-rust)"
+                    val body = Network.call(Demand("GET", src, listOf("User-Agent" to agent))).body
+                    BitmapFactory.decodeByteArray(body, 0, body.size)
                 } else {
                     BitmapFactory.decodeFile(photoFile(context, src).path)
                 }
@@ -71,6 +72,13 @@ fun Photo(src: String, whole: Boolean, modifier: Modifier) {
         }
     }
 }
+
+private suspend fun playable(context: Context, src: String): String =
+    if (!remote(src)) {
+        photoFile(context, src).path
+    } else {
+        withContext(Dispatchers.IO) { runCatching { Network.media(context, src) }.getOrDefault(src) }
+    }
 
 /** Un seul son à la fois, comme dans toutes les messageries. */
 private object Sound {
@@ -135,6 +143,7 @@ private object Sound {
 @Composable
 fun AudioView(w: JSONObject, modifier: Modifier) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val src = w.getString("src")
     val mine = Sound.src == src
     val playing = mine && Sound.playing
@@ -150,7 +159,7 @@ fun AudioView(w: JSONObject, modifier: Modifier) {
     Row(modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(42.dp).background(ink.copy(alpha = 0.16f), CircleShape)
-                .clickable { Sound.toggle(src, if (remote(src)) src else photoFile(context, src).path) }
+                .clickable { scope.launch { Sound.toggle(src, playable(context, src)) } }
                 .semantics { contentDescription = if (playing) "Pause" else "Écouter" },
             contentAlignment = Alignment.Center,
         ) { Icon(icon(if (playing) "M6 19h4V5H6v14zm8-14v14h4V5h-4z" else "M8 5v14l11-7z"), null) }
@@ -169,6 +178,7 @@ fun AudioView(w: JSONObject, modifier: Modifier) {
 fun VideoBox(w: JSONObject, modifier: Modifier) {
     val src = w.getString("src")
     key(src) {
+        val scope = rememberCoroutineScope()
         AndroidView(
             factory = { context ->
                 // La vidéo garde ses proportions au milieu d'un cadre noir.
@@ -184,7 +194,7 @@ fun VideoBox(w: JSONObject, modifier: Modifier) {
                 video.setMediaController(controls)
                 video.setOnPreparedListener { video.seekTo(1) }
                 video.setOnErrorListener { _, _, _ -> true }
-                video.setVideoPath(if (remote(src)) src else photoFile(context, src).path)
+                scope.launch { video.setVideoPath(playable(context, src)) }
                 frame
             },
             modifier = modifier.fillMaxWidth().height(w.getInt("height").dp).semantics { contentDescription = "Vidéo" },

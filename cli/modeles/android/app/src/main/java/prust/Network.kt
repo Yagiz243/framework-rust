@@ -1,56 +1,109 @@
 package prust
 
+import android.content.Context
+import android.net.Uri
+import java.io.File
 import java.io.IOException
-import java.net.ConnectException
-import java.net.UnknownHostException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLException
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.dnsoverhttps.DnsOverHttps
 
+/** Une demande, écrite de la même façon pour tous les chemins. */
+class Demand(val method: String, val url: String, val headers: List<Pair<String, String>> = emptyList(), val body: ByteArray? = null)
+
+class Answer(val status: Int, val body: ByteArray)
+
 /**
- * Deux chemins vers Internet. Certains réseaux donnent une mauvaise adresse pour un site : on la demande
- * alors à un annuaire public (1.1.1.1), comme le font les navigateurs.
+ * Trois chemins vers un site, car certains réseaux en coupent :
+ * 0, la connexion habituelle ; 1, la même avec l'adresse demandée à un annuaire public (1.1.1.1) ;
+ * 2, le moteur du navigateur d'Android. Celui qui marche est retenu pour chaque site.
  */
 object Network {
+    private const val FIRST = 0
+    const val BROWSER = 2
+
+    /** Note si la demande a commencé à partir. */
+    private class Sent : EventListener() {
+        @Volatile var yes = false
+        override fun requestHeadersStart(call: Call) { yes = true }
+    }
+
     private val usual = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS)
         .build()
-    private val backup by lazy {
-        val directory = DnsOverHttps.Builder().client(usual).url("https://1.1.1.1/dns-query".toHttpUrl()).build()
-        usual.newBuilder().dns(directory).build()
+    private val directory by lazy {
+        usual.newBuilder().dns(DnsOverHttps.Builder().client(usual).url("https://1.1.1.1/dns-query".toHttpUrl()).build()).build()
     }
 
-    @Volatile private var useBackup = false
+    private val prefs by lazy { Bridge.app!!.getSharedPreferences("reseau", Context.MODE_PRIVATE) }
 
-    val client: OkHttpClient get() = if (useBackup) backup else usual
+    private fun host(url: String) = Uri.parse(url).host.orEmpty()
 
-    /** Change de chemin après un échec, pour la prochaine tentative. */
-    fun swap(from: OkHttpClient) {
-        useBackup = from === usual
+    /** Les autres chemins servent seulement aux sites sécurisés, pas au serveur de développement. */
+    private fun choice(url: String) = url.startsWith("https:") || url.startsWith("wss:")
+
+    fun path(url: String): Int = if (choice(url)) prefs.getInt(host(url), FIRST) else FIRST
+
+    fun keep(url: String, path: Int) {
+        if (choice(url) && path != path(url)) prefs.edit().putInt(host(url), path).apply()
     }
 
-    fun call(request: Request): Response {
-        val first = client
-        try {
-            return first.newCall(request).execute()
-        } catch (e: IOException) {
-            // Lire deux fois ne change rien. Le reste, seulement si rien n'est parti : une demande ne doit pas arriver deux fois.
-            val unsent = request.method == "GET" || e is SSLException || e is ConnectException || e is UnknownHostException ||
-                e.message.orEmpty().startsWith("failed to connect")
-            if (!unsent || !request.isHttps) throw e
-            swap(first)
+    /** Après un échec, la prochaine connexion prendra le chemin suivant. */
+    fun next(url: String, failed: Int) = keep(url, (failed + 1) % 3)
+
+    fun client(path: Int): OkHttpClient = if (path == 1) directory else usual
+
+    /** À appeler hors du fil principal. */
+    fun call(demand: Demand): Answer {
+        val first = path(demand.url)
+        val paths = if (choice(demand.url)) List(3) { (first + it) % 3 } else listOf(first)
+        val reasons = ArrayList<String>()
+        for (path in paths) {
+            val sent = Sent()
             try {
-                return client.newCall(request).execute()
-            } catch (second: IOException) {
-                swap(client)
-                throw IOException("${describe(e)} ; secours : ${describe(second)}")
+                val answer = if (path == BROWSER) Browser.call(demand) else direct(demand, client(path), sent)
+                keep(demand.url, path)
+                return answer
+            } catch (e: IOException) {
+                reasons += "${path + 1}) ${describe(e)}"
+                // Lire deux fois ne change rien. Mais une autre demande déjà partie ne doit pas arriver deux fois.
+                if (demand.method != "GET" && (sent.yes || path == BROWSER)) break
             }
         }
+        throw IOException(reasons.joinToString(" "))
     }
 
-    fun describe(e: Exception) = "${e.javaClass.simpleName} ${e.message.orEmpty()}".trim().take(160)
+    private fun direct(demand: Demand, client: OkHttpClient, sent: Sent): Answer {
+        val builder = Request.Builder().url(demand.url)
+        for ((name, value) in demand.headers) builder.header(name, value)
+        val type = demand.headers.firstOrNull { it.first.equals("Content-Type", true) }?.second?.toMediaTypeOrNull()
+        val body = demand.body?.toRequestBody(type)
+            ?: if (demand.method == "POST" || demand.method == "PUT") ByteArray(0).toRequestBody(null) else null
+        val call = client.newBuilder().eventListener(sent).build().newCall(builder.method(demand.method, body).build())
+        return call.execute().use { Answer(it.code, it.body?.bytes() ?: ByteArray(0)) }
+    }
+
+    /** Un son ou une vidéo : lu directement, ou rapporté d'abord si le site demande un autre chemin. */
+    fun media(context: Context, src: String): String {
+        if (path(src) == 0) return src
+        val name = MessageDigest.getInstance("SHA-256").digest(src.toByteArray()).joinToString("") { "%02x".format(it) }
+        val file = File(File(context.cacheDir, "media").apply { mkdirs() }, name)
+        if (!file.exists()) {
+            val answer = call(Demand("GET", src))
+            if (answer.status != 200) return src
+            val part = File(file.path + ".part")
+            part.writeBytes(answer.body)
+            part.renameTo(file)
+        }
+        return file.path
+    }
+
+    fun describe(e: Exception) = "${e.javaClass.simpleName.removeSuffix("Exception")} ${e.message.orEmpty()}".trim().take(300)
 }
