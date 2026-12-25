@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Compteur en Rust</title>
+<meta name="claude:search" content="Un compteur mobile dont la logique et l'interface sont écrites en Rust et compilées en WebAssembly. On appuie sur Ajouter, Retirer ou Remettre à zéro. En dessous, la page montre le code Rust et la description de l'écran en direct. Fond jaune vif, gros chiffre. Première étape d'un framework mobile Rust.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffc91f,#122a33);--ink:light-dark(#14212b,#f4f7f5);--btn:light-dark(#14212b,#ffc91f);--on:light-dark(#fff,#14212b);--low:light-dark(#fff,#0a1a20)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Outfit,system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#app{min-height:88svh;display:grid;place-items:center;padding:32px 20px}
+.column{display:flex;flex-direction:column;align-items:center;gap:20px;width:100%;max-width:400px}
+.row{display:flex;gap:12px;width:100%}.row>*{flex:1}
+#app p{margin:0;text-align:center;overflow-wrap:anywhere}
+.title{font-size:34px;font-weight:600;line-height:1.05}
+.display{font-size:clamp(120px,44vw,210px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+button{font:600 18px Outfit,system-ui,sans-serif;min-height:60px;padding:0 22px;border-radius:30px;border:2px solid var(--ink);background:none;color:var(--ink);touch-action:manipulation;cursor:pointer}
+button.primary{background:var(--btn);border-color:var(--btn);color:var(--on)}
+button:active{transform:scale(.97)}button:disabled{opacity:.6;border-style:dashed;cursor:default}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+</style>
+<main id="app" aria-live="polite"><p>Chargement…</p></main>
+<style>
+#dessous{background:var(--low);padding:40px 20px 56px}#dessous>div{max-width:760px;margin:auto}
+h2{font-size:26px;line-height:1.15;margin:36px 0 8px}h2:first-child{margin-top:0}
+#dessous p{margin:0 0 14px;max-width:62ch}
+pre{overflow-x:auto;margin:0;padding:16px;border-radius:14px;background:light-dark(#14212b,#122a33);color:#f4f7f5;font:13.5px/1.55 ui-monospace,Menlo,monospace}
+</style>
+<section id="dessous"><div>
+<h2>Le code Rust de cet écran</h2>
+<p>L'état, les clics et l'interface sont tous dans ce fichier.</p>
+<pre tabindex="0">@@CODE@@</pre>
+<h2>Ce que Rust envoie à l'afficheur</h2>
+<p>Appuie sur un bouton : ce texte change. Ici, la page web le dessine. Sur Android, Jetpack Compose lira la même description.</p>
+<pre id="json" tabindex="0"></pre>
+</div></section>
+<script>
+{
+const app=document.getElementById('app'),out=document.getElementById('json');
+const bytes=Uint8Array.from(atob('@@WASM@@'),c=>c.charCodeAt(0));
+WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
+  // Lire ptr et len avant memory.buffer : le premier appel peut agrandir la mémoire.
+  const read=()=>{const p=x.ui_ptr(),n=x.ui_len();return JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer,p,n)))};
+  const make=w=>{
+    if(w.type==='text'){const e=document.createElement('p');e.className=w.style;e.textContent=w.value;return e}
+    if(w.type==='button'){
+      const e=document.createElement('button');e.textContent=w.label;
+      if(w.primary)e.className='primary';
+      if(w.click===null)e.disabled=true;else e.onclick=()=>{x.ui_click(w.click);draw()};
+      return e}
+    const e=document.createElement('div');e.className=w.type;e.append(...w.children.map(make));return e};
+  const draw=()=>{
+    const i=[...app.querySelectorAll('button')].indexOf(document.activeElement),tree=read();
+    app.replaceChildren(make(tree));
+    if(i>=0)app.querySelectorAll('button')[i]?.focus({preventScroll:true});
+    out.textContent=JSON.stringify(tree,null,2)};
+  draw();
+}).catch(e=>{app.textContent='Le module Rust ne s\'est pas chargé : '+e.message});
+}
+</script></body></html>
