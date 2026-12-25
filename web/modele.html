@@ -28,6 +28,28 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 var(--font);o
 .item input{appearance:none;flex:none;width:28px;height:28px;margin:12px;border:2px solid var(--ink);border-radius:50%;cursor:pointer}
 .item input:checked{background:radial-gradient(var(--ink) 45%,transparent 50%)}
 .item button{flex:1;border:0;border-radius:calc(var(--r)*.6);text-align:start;font-weight:400;padding:14px 16px 14px 4px;overflow-wrap:anywhere}
+.field,.column>button.primary{width:100%}
+.screen.tabbed{min-height:calc(100svh - 32px);grid-template-rows:auto 1fr auto}
+#app:has(.tabbed){padding-bottom:0}
+.screen .column{justify-content:flex-start}
+.card{background:var(--low);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:8px;width:100%}
+.card.primary{background:var(--btn);color:var(--on);padding:20px}
+.card[role=button]{cursor:pointer}.card[role=button]:active{transform:scale(.98)}
+.card .row{align-items:center}.card button{min-height:46px;padding:0 10px}
+.card:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%}
+.tile{width:100%;display:grid;place-items:center;height:110px;font-size:58px;line-height:1;border-radius:calc(var(--r)*.7)}
+.heading{font-size:19px;font-weight:600;line-height:1.25}.caption{font-size:15px;opacity:.8}.error{color:light-dark(#b3261e,#ffb4ab);font-weight:600}
+.screen p.center{text-align:center!important}
+.switch{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--low);border-radius:calc(var(--r)*.6);padding:14px 16px;cursor:pointer}
+.switch input{appearance:none;flex:none;width:52px;height:32px;margin:0;border-radius:16px;border:2px solid var(--ink);background:radial-gradient(circle at 14px 50%,var(--ink) 9px,transparent 10px);cursor:pointer}
+.switch input:checked{background:radial-gradient(circle at 34px 50%,var(--on) 10px,transparent 11px),var(--btn);border-color:var(--btn)}
+nav{position:sticky;bottom:0;margin:0 -20px;padding:8px 8px 10px;display:flex;background:var(--low);border-radius:var(--r) var(--r) 0 0}
+nav[hidden]{display:none}
+nav button{flex:1;min-height:58px;padding:0;border:0;border-radius:16px;font-size:13px;display:grid;justify-items:center;align-content:center;gap:3px;position:relative}
+nav svg{width:26px;height:26px;fill:currentColor}
+nav button[aria-current]{color:var(--btn)}
+nav b{position:absolute;top:2px;left:calc(50% + 7px);min-width:20px;padding:0 5px;border-radius:10px;background:var(--btn);color:var(--on);font-size:13px;line-height:20px}
 input:focus-visible,textarea:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .display{font-size:clamp(120px,44vw,210px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 button{font:600 18px var(--font);min-height:60px;padding:0 22px;border-radius:var(--r);border:2px solid var(--ink);background:none;color:var(--ink);touch-action:manipulation;cursor:pointer}
@@ -81,15 +103,43 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
 
   // Chaque composant : make crée l'élément, set le met à jour. e.w est sa dernière description.
   const group={make:w=>el('div',w.type),set:(e,w)=>children(e,w.children)};
+  const icons={
+    home:'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',
+    search:'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z',
+    cart:'M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM1 2v2h2l3.6 7.59-1.35 2.45C4.52 15.37 5.48 17 7 17h12v-2H7.42l1.1-2h7.45c.75 0 1.41-.41 1.75-1.03L21.7 4H5.21l-.94-2zm16 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+    person:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
+    settings:'M19.14 12.94a7 7 0 0 0 0-1.88l2.03-1.58-1.92-3.32-2.39.96a7 7 0 0 0-1.62-.94L14.88 3.6h-3.84l-.36 2.58a7 7 0 0 0-1.62.94l-2.39-.96-1.92 3.32 2.03 1.58a7 7 0 0 0 0 1.88l-2.03 1.58 1.92 3.32 2.39-.96c.5.39 1.04.71 1.62.94l.36 2.58h3.84l.36-2.58a7 7 0 0 0 1.62-.94l2.39.96 1.92-3.32zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z',
+    favorite:'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z'};
   const widgets={
+    grid:group,
+    tile:{make:()=>{const e=el('div','tile');e.ariaHidden='true';return e},set:(e,w)=>{e.textContent=w.emoji;e.style.background=w.color}},
+    card:{
+      make(){
+        const e=el('div');
+        e.onclick=v=>{if(v.target.closest('button,input')===null)click(e.w.click)};
+        e.onkeydown=v=>{if(v.target===e&&(v.key==='Enter'||v.key===' ')){v.preventDefault();click(e.w.click)}};
+        return e},
+      set(e,w){
+        e.className='card'+(w.primary?' primary':'');
+        if(w.click===null){e.removeAttribute('role');e.removeAttribute('tabindex')}else{e.role='button';e.tabIndex=0}
+        children(e,w.children)}},
+    switch:{
+      make(){const e=el('label','switch'),c=el('input');c.type='checkbox';c.setAttribute('role','switch');e.append(el('span'),c);c.onchange=()=>click(e.w.toggle);return e},
+      set(e,w){const[t,c]=e.children;t.textContent=w.label;c.checked=w.checked;c.disabled=w.toggle===null}},
+    tab:{
+      make(){const e=el('button');e.onclick=()=>click(e.w.click);e.append(document.createElementNS('http://www.w3.org/2000/svg','svg'),el('span'),el('b'));return e},
+      set(e,w){
+        const[s,t,n]=e.children;s.setAttribute('viewBox','0 0 24 24');s.innerHTML=`<path d="${icons[w.icon]}"/>`;
+        t.textContent=w.label;n.textContent=w.badge;n.hidden=!w.badge;
+        w.selected?e.setAttribute('aria-current','page'):e.removeAttribute('aria-current')}},
     column:group,row:group,list:group,
-    text:{make:()=>el('p'),set:(e,w)=>{e.className=w.style;e.textContent=w.value;if(w.style==='display')e.ariaLive='polite'}},
+    text:{make:()=>el('p'),set:(e,w)=>{e.className=w.style+(w.center?' center':'');e.textContent=w.value;if(w.style==='display')e.ariaLive='polite'}},
     button:{
       make(){const e=el('button');e.onclick=()=>click(e.w.click);return e},
       set(e,w){e.textContent=w.label;e.className=w.primary?'primary':'';e.disabled=w.click===null}},
     text_field:{
       make(w){
-        const e=el('label','field'),t=el('span'),f=el(w.multiline?'textarea':'input');e.append(t,f);
+        const e=el('label','field'),t=el('span'),f=el(w.multiline?'textarea':'input');if(w.password){f.type='password';f.autocomplete='off'}e.append(t,f);
         f.oninput=()=>input(e.w.input,f.value);
         f.onkeydown=v=>{if(v.key==='Enter'&&!v.isComposing&&!e.w.multiline){v.preventDefault();click(e.w.submit)}};
         return e},
@@ -102,11 +152,12 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
     screen:{
       make(){
         const e=el('div','screen'),h=el('div','bar'),b=el('button'),t=el('h1'),c=el('div','column');
-        b.textContent='Retour';b.onclick=()=>click(e.w.back);h.append(b,t);e.append(h,c);return e},
-      set(e,w){const[b,t]=e.firstChild.children;b.hidden=w.back===null;t.textContent=w.title;children(e.lastChild,w.children)}}
+        b.textContent='Retour';b.onclick=()=>click(e.w.back);h.append(b,t);e.append(h,c,el('nav'));return e},
+      set(e,w){const[b,t]=e.firstChild.children;b.hidden=w.back===null;t.textContent=w.title;children(e.children[1],w.children);
+        const n=e.lastChild;n.hidden=!w.tabs.length;e.classList.toggle('tabbed',!n.hidden);children(n,w.tabs)}}
   };
   // On garde l'élément quand c'est le même composant : le clavier reste ouvert pendant la saisie.
-  const same=(a,b)=>a&&a.type===b.type&&a.multiline===b.multiline&&(a.type!=='screen'||a.title===b.title);
+  const same=(a,b)=>a&&a.type===b.type&&a.multiline===b.multiline&&a.password===b.password&&(a.type!=='screen'||a.title===b.title);
   const children=(e,list)=>{
     list.forEach((w,i)=>{
       let c=e.children[i];
@@ -120,7 +171,7 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
     children(app,[tree]);
     if(title!==undefined&&tree.title!==title)scrollTo(0,0);
     title=tree.title;
-    out.textContent=JSON.stringify(all,null,2);
+    out.textContent=JSON.stringify(all,(k,v)=>v?.password?{...v,password:undefined,value:'•'.repeat(v.value.length)}:v,2);
     save()};
   app.replaceChildren();
   load();
