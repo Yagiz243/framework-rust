@@ -159,7 +159,7 @@ fun SelectField(w: JSONObject, modifier: Modifier, shape: Shape) {
         w.getString("label"), w.getString("value"), w.getString("placeholder"), OPEN, select != null, modifier, shape,
         { open = true },
     ) {
-        DropdownMenu(open, { open = false }, containerColor = colors.surface) {
+        DropdownMenu(open, { open = false }, shape = shape, containerColor = colors.surface) {
             for (i in 0 until options.length()) {
                 DropdownMenuItem(
                     text = {
