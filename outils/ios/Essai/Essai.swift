@@ -149,6 +149,34 @@ final class Essai: XCTestCase {
         XCTAssertTrue(app.buttons["Supprimer"].waitForNonExistence(timeout: 5))
     }
 
+    func test7Formulaire() {
+        let app = lancer("framework.rust.formulaire")
+        toucher(app.buttons["Départ"])
+        toucher(app.buttons["Kinshasa"])
+        toucher(app.buttons["Arrivée"])
+        capture("17-liste")
+        toucher(app.buttons["Matadi"])
+        toucher(app.buttons["Jour du départ"])
+        attendre(app.buttons["Valider"])
+        capture("18-date")
+        toucher(app.buttons["Valider"])
+        toucher(app.buttons["Heure du départ"])
+        attendre(app.buttons["Valider"])
+        capture("19-heure")
+        toucher(app.buttons["Valider"])
+        attendre(app.sliders["Bagages"])
+        app.sliders["Bagages"].adjust(toNormalizedSliderPosition: 0.5)
+        toucher(app.switches["Aller-retour"].switches.firstMatch)
+        attendre(app.buttons["Jour du retour"])
+        app.swipeUp()
+        toucher(app.buttons["J'accepte les conditions du voyage"])
+        capture("20-formulaire")
+        toucher(app.switches["Aller-retour"].switches.firstMatch)
+        toucher(app.buttons["Préparer ma demande"])
+        attendre(app.staticTexts["Demande prête"])
+        capture("21-demande")
+    }
+
     func test6ApplicationNeuve() {
         let app = lancer("com.exemple.premiere-app")
         attendre(app.staticTexts["Bonjour !"])

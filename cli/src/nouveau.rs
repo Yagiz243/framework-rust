@@ -11,7 +11,7 @@ struct Modele {
     fichiers: &'static [(&'static str, &'static str)],
 }
 
-const MODELES: [Modele; 5] = [
+const MODELES: [Modele; 6] = [
     Modele {
         nom: "depart",
         couleur: "#2447D6",
@@ -29,6 +29,12 @@ const MODELES: [Modele; 5] = [
         couleur: "#FFC91F",
         permissions: "",
         fichiers: &[("src/lib.rs", include_str!("../../exemples/taches/src/lib.rs"))],
+    },
+    Modele {
+        nom: "formulaire",
+        couleur: "#0B6E8F",
+        permissions: "",
+        fichiers: &[("src/lib.rs", include_str!("../../exemples/formulaire/src/lib.rs"))],
     },
     Modele {
         nom: "telephone",

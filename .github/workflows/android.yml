@@ -124,7 +124,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cp apk/boutique.apk wenze.apk
-          cp apk/taches.apk apk/compteur.apk apk/telephone.apk apk/palabre.apk .
+          cp apk/taches.apk apk/compteur.apk apk/telephone.apk apk/formulaire.apk apk/palabre.apk .
           cat > notes.md <<'FIN'
           Applications de démonstration pour Android 8 ou plus, faites avec P-Rust.
 
@@ -132,10 +132,11 @@ jobs:
           - `palabre.apk` : une messagerie par numéro, avec vocaux, photos, vidéos et positions
           - `taches.apk` : une liste de tâches
           - `compteur.apk` : un compteur
+          - `formulaire.apk` : listes, date, heure, curseur et animations
           - `telephone.apk` : photos, notifications, position et partage
 
           Versions d'essai : les produits et les prix sont inventés, rien n'est payé ni livré. N'utilise pas de vrai mot de passe.
           FIN
           gh release view essai >/dev/null 2>&1 || gh release create essai --prerelease --target "$GITHUB_SHA" --title "Applications d'essai" --notes-file notes.md
           gh release edit essai --notes-file notes.md
-          gh release upload essai wenze.apk taches.apk compteur.apk telephone.apk palabre.apk --clobber
+          gh release upload essai wenze.apk taches.apk compteur.apk telephone.apk formulaire.apk palabre.apk --clobber

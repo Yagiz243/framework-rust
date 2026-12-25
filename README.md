@@ -24,6 +24,7 @@ pas encore sur beaucoup de vrais téléphones.
 | Wenze, un marché | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/wenze.html) | [wenze.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/wenze.apk) |
 | Mes tâches | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/taches.html) | [taches.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/taches.apk) |
 | Compteur | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/index.html) | [compteur.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/compteur.apk) |
+| Voyage, un formulaire | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/formulaire.html) | [formulaire.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/formulaire.apk) |
 | Téléphone, toutes les fonctions | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/telephone.html) | [telephone.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/telephone.apk) |
 
 Ce sont des démonstrations : les produits et les prix sont inventés, et rien n'est payé.
