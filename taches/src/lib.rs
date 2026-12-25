@@ -1,5 +1,7 @@
+use serde::{Deserialize, Serialize};
 use ui::*;
 
+#[derive(Clone, Serialize, Deserialize)]
 struct Tache {
     id: u32,
     titre: String,
@@ -12,12 +14,28 @@ struct Tache {
 enum Ecran {
     Liste,
     Detail(u32),
+    Apparence,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub enum Ambiance {
+    Soleil,
+    Ocean,
+    Corail,
+    Foret,
+}
+
+/// Ce qui reste enregistré sur le téléphone.
+#[derive(Serialize, Deserialize)]
+struct Donnees {
+    taches: Vec<Tache>,
+    prochain_id: u32,
+    ambiance: Ambiance,
 }
 
 pub struct Taches {
-    taches: Vec<Tache>,
+    donnees: Donnees,
     saisie: String,
-    prochain_id: u32,
     ecran: Ecran,
 }
 
@@ -30,45 +48,47 @@ pub enum Msg {
     ChangerTitre(String),
     ChangerNote(String),
     Supprimer(u32),
+    ReglerApparence,
+    ChoisirAmbiance(Ambiance),
     Retour,
 }
 
 impl Default for Taches {
     fn default() -> Self {
         let mut app = Taches {
-            taches: Vec::new(),
+            donnees: Donnees { taches: Vec::new(), prochain_id: 0, ambiance: Ambiance::Soleil },
             saisie: String::new(),
-            prochain_id: 0,
             ecran: Ecran::Liste,
         };
         app.creer("Faire marcher le compteur");
         app.creer("Essayer la liste de tâches");
-        app.taches[0].faite = true;
+        app.donnees.taches[0].faite = true;
         app
     }
 }
 
 impl Taches {
     fn creer(&mut self, titre: &str) {
-        self.taches.push(Tache {
-            id: self.prochain_id,
+        self.donnees.taches.push(Tache {
+            id: self.donnees.prochain_id,
             titre: titre.to_string(),
             note: String::new(),
             faite: false,
         });
-        self.prochain_id += 1;
+        self.donnees.prochain_id += 1;
     }
 
     fn ouverte(&mut self) -> Option<&mut Tache> {
         match self.ecran {
-            Ecran::Detail(id) => self.taches.iter_mut().find(|t| t.id == id),
-            Ecran::Liste => None,
+            Ecran::Detail(id) => self.donnees.taches.iter_mut().find(|t| t.id == id),
+            _ => None,
         }
     }
 
     fn vue_liste(&self) -> Widget<Msg> {
-        let reste = self.taches.iter().filter(|t| !t.faite).count();
-        let resume = match (self.taches.len(), reste) {
+        let taches = &self.donnees.taches;
+        let reste = taches.iter().filter(|t| !t.faite).count();
+        let resume = match (taches.len(), reste) {
             (0, _) => "Aucune tâche. Écris la première.".to_string(),
             (_, 0) => "Tout est fait.".to_string(),
             (_, n) => format!("{n} à faire"),
@@ -77,8 +97,7 @@ impl Taches {
         if !self.saisie.trim().is_empty() {
             ajouter = ajouter.on_click(Msg::Ajouter);
         }
-        let lignes: Vec<_> = self
-            .taches
+        let lignes: Vec<_> = taches
             .iter()
             .map(|t| {
                 let titre = if t.titre.trim().is_empty() { "Sans titre" } else { &t.titre };
@@ -94,7 +113,26 @@ impl Taches {
                 .on_submit(Msg::Ajouter),
             ajouter,
             list(lignes),
+            button("Apparence").on_click(Msg::ReglerApparence),
         ])
+    }
+
+    fn vue_apparence(&self) -> Widget<Msg> {
+        let choix = [
+            ("Soleil", Ambiance::Soleil),
+            ("Océan", Ambiance::Ocean),
+            ("Corail", Ambiance::Corail),
+            ("Forêt", Ambiance::Foret),
+        ];
+        let lignes: Vec<_> = choix
+            .into_iter()
+            .map(|(nom, ambiance)| {
+                item(nom, self.donnees.ambiance == ambiance)
+                    .on_toggle(Msg::ChoisirAmbiance(ambiance))
+                    .on_click(Msg::ChoisirAmbiance(ambiance))
+            })
+            .collect();
+        screen("Apparence", [list(lignes)]).on_back(Msg::Retour)
     }
 
     fn vue_detail(&self, t: &Tache) -> Widget<Msg> {
@@ -123,7 +161,7 @@ impl App for Taches {
                 }
             }
             Msg::Cocher(id) => {
-                if let Some(t) = self.taches.iter_mut().find(|t| t.id == id) {
+                if let Some(t) = self.donnees.taches.iter_mut().find(|t| t.id == id) {
                     t.faite = !t.faite;
                 }
             }
@@ -139,20 +177,66 @@ impl App for Taches {
                 }
             }
             Msg::Supprimer(id) => {
-                self.taches.retain(|t| t.id != id);
+                self.donnees.taches.retain(|t| t.id != id);
                 self.ecran = Ecran::Liste;
             }
+            Msg::ReglerApparence => self.ecran = Ecran::Apparence,
+            Msg::ChoisirAmbiance(ambiance) => self.donnees.ambiance = ambiance,
             Msg::Retour => self.ecran = Ecran::Liste,
         }
     }
 
     fn view(&self) -> Widget<Msg> {
-        if let Ecran::Detail(id) = self.ecran {
-            if let Some(t) = self.taches.iter().find(|t| t.id == id) {
-                return self.vue_detail(t);
-            }
+        match self.ecran {
+            Ecran::Apparence => self.vue_apparence(),
+            Ecran::Detail(id) => match self.donnees.taches.iter().find(|t| t.id == id) {
+                Some(t) => self.vue_detail(t),
+                None => self.vue_liste(),
+            },
+            Ecran::Liste => self.vue_liste(),
         }
-        self.vue_liste()
+    }
+
+    fn save(&self) -> Option<String> {
+        serde_json::to_string(&self.donnees).ok()
+    }
+
+    fn load(&mut self, saved: &str) {
+        if let Ok(donnees) = serde_json::from_str(saved) {
+            self.donnees = donnees;
+        }
+    }
+
+    fn theme(&self) -> Theme {
+        // fond, surface, texte, bouton, texte du bouton
+        let palette = |c: [u32; 5]| Palette {
+            background: Color(c[0]),
+            surface: Color(c[1]),
+            text: Color(c[2]),
+            accent: Color(c[3]),
+            on_accent: Color(c[4]),
+        };
+        match self.donnees.ambiance {
+            Ambiance::Soleil => Theme::default(),
+            Ambiance::Ocean => Theme {
+                light: palette([0x8fd6ee, 0xffffff, 0x06283d, 0x06407a, 0xffffff]),
+                dark: palette([0x06283d, 0x041b2a, 0xeef8fc, 0x8fd6ee, 0x06283d]),
+                radius: 14,
+                font: Font::Sans,
+            },
+            Ambiance::Corail => Theme {
+                light: palette([0xff9a80, 0xfff6f3, 0x2b1015, 0x7a1030, 0xffffff]),
+                dark: palette([0x35121c, 0x220a11, 0xfff1ed, 0xff9a80, 0x2b1015]),
+                radius: 30,
+                font: Font::Serif,
+            },
+            Ambiance::Foret => Theme {
+                light: palette([0x9bd48b, 0xffffff, 0x10291a, 0x14532d, 0xffffff]),
+                dark: palette([0x10291a, 0x0a1c11, 0xf0f8ee, 0x9bd48b, 0x10291a]),
+                radius: 6,
+                font: Font::Sans,
+            },
+        }
     }
 }
 
@@ -167,17 +251,31 @@ mod tests {
         let mut app = Taches::default();
         app.update(Msg::Saisir("  ".into()));
         app.update(Msg::Ajouter);
-        assert_eq!(app.taches.len(), 2);
+        assert_eq!(app.donnees.taches.len(), 2);
         app.update(Msg::Saisir("Acheter du pain".into()));
         app.update(Msg::Ajouter);
-        assert_eq!(app.taches[2].titre, "Acheter du pain");
+        assert_eq!(app.donnees.taches[2].titre, "Acheter du pain");
         assert!(app.saisie.is_empty());
         app.update(Msg::Ouvrir(2));
         app.update(Msg::ChangerNote("Deux baguettes".into()));
-        assert_eq!(app.taches[2].note, "Deux baguettes");
+        assert_eq!(app.donnees.taches[2].note, "Deux baguettes");
         app.update(Msg::Supprimer(2));
-        assert_eq!(app.taches.len(), 2);
+        assert_eq!(app.donnees.taches.len(), 2);
         assert!(matches!(app.ecran, Ecran::Liste));
+    }
+
+    #[test]
+    fn enregistre_et_recharge() {
+        let mut app = Taches::default();
+        app.creer("Été à Kinshasa");
+        app.update(Msg::ChoisirAmbiance(Ambiance::Foret));
+        let garde = app.save().unwrap();
+        let mut neuve = Taches::default();
+        neuve.load(&garde);
+        assert_eq!(neuve.donnees.taches[2].titre, "Été à Kinshasa");
+        assert_eq!(neuve.donnees.ambiance, Ambiance::Foret);
+        neuve.load("données abîmées");
+        assert_eq!(neuve.donnees.taches.len(), 3);
     }
 
     #[test]

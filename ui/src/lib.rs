@@ -6,6 +6,74 @@ pub trait App: Default {
     type Msg: Clone;
     fn update(&mut self, msg: Self::Msg);
     fn view(&self) -> Widget<Self::Msg>;
+
+    /// Couleurs, arrondis et police de l'application.
+    fn theme(&self) -> Theme {
+        Theme::default()
+    }
+
+    /// Données à garder sur le téléphone. Appelé après chaque message.
+    fn save(&self) -> Option<String> {
+        None
+    }
+
+    /// Reçoit au démarrage ce que `save` avait rendu.
+    fn load(&mut self, _saved: &str) {}
+}
+
+/// Une couleur, écrite comme sur le web : `Color(0xffc91f)`.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Color(pub u32);
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Palette {
+    pub background: Color,
+    /// Fond des champs et des lignes de liste.
+    pub surface: Color,
+    pub text: Color,
+    /// Fond des boutons mis en avant.
+    pub accent: Color,
+    pub on_accent: Color,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Font {
+    Sans,
+    Serif,
+    Mono,
+}
+
+/// Le téléphone choisit `light` ou `dark` selon son réglage.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Theme {
+    pub light: Palette,
+    pub dark: Palette,
+    /// Arrondi des boutons, de 0 (carré) à 30 (pilule).
+    pub radius: u8,
+    pub font: Font,
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Theme {
+            light: Palette {
+                background: Color(0xffc91f),
+                surface: Color(0xffffff),
+                text: Color(0x14212b),
+                accent: Color(0x14212b),
+                on_accent: Color(0xffffff),
+            },
+            dark: Palette {
+                background: Color(0x122a33),
+                surface: Color(0x0a1a20),
+                text: Color(0xf4f7f5),
+                accent: Color(0xffc91f),
+                on_accent: Color(0x14212b),
+            },
+            radius: 30,
+            font: Font::Sans,
+        }
+    }
 }
 
 pub enum Widget<M> {
@@ -152,11 +220,12 @@ pub struct Runtime<A: App> {
     handlers: Vec<Handler<A::Msg>>,
     json: String,
     input: Vec<u8>,
+    saved: String,
 }
 
 impl<A: App> Default for Runtime<A> {
     fn default() -> Self {
-        let mut rt = Runtime { app: A::default(), handlers: Vec::new(), json: String::new(), input: Vec::new() };
+        let mut rt = Runtime { app: A::default(), handlers: Vec::new(), json: String::new(), input: Vec::new(), saved: String::new() };
         rt.render();
         rt
     }
@@ -166,6 +235,18 @@ impl<A: App> Runtime<A> {
     /// L'écran actuel, en JSON.
     pub fn json(&self) -> &str {
         &self.json
+    }
+
+    /// Les données à enregistrer. Vide : rien à garder.
+    pub fn saved(&self) -> &str {
+        &self.saved
+    }
+
+    /// L'afficheur rend les données enregistrées, écrites dans `input_buffer`.
+    pub fn load(&mut self) {
+        let saved = String::from_utf8_lossy(&self.input).into_owned();
+        self.app.load(&saved);
+        self.render();
     }
 
     /// L'afficheur signale un clic. Un identifiant inconnu est ignoré.
@@ -196,7 +277,12 @@ impl<A: App> Runtime<A> {
     fn render(&mut self) {
         self.handlers.clear();
         self.json.clear();
+        self.json.push_str("{\"theme\":");
+        write_theme(&self.app.theme(), &mut self.json);
+        self.json.push_str(",\"root\":");
         write_widget(self.app.view(), &mut self.json, &mut self.handlers);
+        self.json.push('}');
+        self.saved = self.app.save().unwrap_or_default();
     }
 }
 
@@ -252,6 +338,22 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_handler("back", on_back.map(Handler::Send), out, handlers);
             write_children(body, out, handlers);
         }
+    }
+    out.push('}');
+}
+
+fn write_theme(theme: &Theme, out: &mut String) {
+    let font = match theme.font {
+        Font::Sans => "sans",
+        Font::Serif => "serif",
+        Font::Mono => "mono",
+    };
+    out.push_str(&format!("{{\"font\":\"{font}\",\"radius\":{}", theme.radius));
+    for (name, p) in [("light", &theme.light), ("dark", &theme.dark)] {
+        out.push_str(&format!(
+            ",\"{name}\":{{\"background\":\"#{:06x}\",\"surface\":\"#{:06x}\",\"text\":\"#{:06x}\",\"accent\":\"#{:06x}\",\"on_accent\":\"#{:06x}\"}}",
+            p.background.0, p.surface.0, p.text.0, p.accent.0, p.on_accent.0
+        ));
     }
     out.push('}');
 }
@@ -319,7 +421,7 @@ fn write_string(s: &str, out: &mut String) {
     out.push('"');
 }
 
-/// Expose l'application aux afficheurs, par cinq fonctions C.
+/// Expose l'application aux afficheurs, par huit fonctions C.
 #[macro_export]
 macro_rules! export_app {
     ($app:ty) => {
@@ -345,6 +447,18 @@ macro_rules! export_app {
         #[unsafe(no_mangle)]
         pub extern "C" fn ui_input(id: usize) {
             RUNTIME.with(|r| r.borrow_mut().input(id))
+        }
+        #[unsafe(no_mangle)]
+        pub extern "C" fn ui_saved_ptr() -> *const u8 {
+            RUNTIME.with(|r| r.borrow().saved().as_ptr())
+        }
+        #[unsafe(no_mangle)]
+        pub extern "C" fn ui_saved_len() -> usize {
+            RUNTIME.with(|r| r.borrow().saved().len())
+        }
+        #[unsafe(no_mangle)]
+        pub extern "C" fn ui_load() {
+            RUNTIME.with(|r| r.borrow_mut().load())
         }
     };
 }
