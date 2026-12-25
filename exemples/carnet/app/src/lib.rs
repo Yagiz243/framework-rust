@@ -1,5 +1,6 @@
 //! Carnet : une vraie connexion et des notes gardées sur un serveur.
-use carnet_types::{Identifiants, Note, NouvelleNote, Session};
+use carnet_types::{Note, NouvelleNote};
+use comptes_types::{Identifiants, Session};
 use p_rust::http::{Error, Request, Response};
 use p_rust::*;
 

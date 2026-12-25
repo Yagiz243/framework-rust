@@ -1,0 +1,343 @@
+import AVFoundation
+import CoreLocation
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+import UserNotifications
+
+/// Montre les notifications même quand l'application est ouverte.
+final class Delegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+}
+
+/// Les fonctions du téléphone et d'Internet.
+@MainActor
+final class Device: NSObject {
+    static let shared = Device()
+
+    // Les statuts que p-rust/src/device.rs et live.rs comprennent.
+    private let ok = 200, denied = 403, cancelled = 499, notDeclared = 501, unavailable = 503
+
+    private var photoRequest: Int?
+    private var placeRequests: [Int] = []
+    private lazy var places: CLLocationManager = {
+        let manager = CLLocationManager()
+        manager.delegate = self
+        return manager
+    }()
+    private var sockets: [String: (id: Int, task: URLSessionWebSocketTask)] = [:]
+    private lazy var live = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
+
+    private func reply(_ id: Int, _ status: Int, _ body: Data = Data()) { Bridge.shared.reply(id, status, body) }
+
+    func handle(_ request: Node) {
+        guard let id = request.id("id") else { return }
+        switch request.text("kind") {
+        case "http": fetch(id, request)
+        case "wait":
+            DispatchQueue.main.asyncAfter(deadline: .now() + request.number("delay") / 1000) { self.reply(id, self.ok) }
+        case "connect": connect(id, request)
+        case "emit":
+            sockets[request.text("name")]?.task.send(.string(request.text("text"))) { _ in }
+        case "disconnect":
+            sockets.removeValue(forKey: request.text("name"))?.task.cancel(with: .normalClosure, reason: nil)
+        case "take_photo": takePhoto(id)
+        case "pick_photo": pickPhoto(id)
+        case "delete_photo":
+            if let file = Device.photo(request.text("photo")) { try? FileManager.default.removeItem(at: file) }
+        case "notify": notify(id, request)
+        case "cancel_notification":
+            let name = String(Int(request.number("notification")))
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [name])
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [name])
+        case "locate": locate(id)
+        case "share":
+            let sheet = UIActivityViewController(activityItems: [request.text("text")], applicationActivities: nil)
+            if let top = Device.top {
+                sheet.popoverPresentationController?.sourceView = top.view
+                sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY, width: 0, height: 0)
+                top.present(sheet, animated: true)
+            }
+        case "open": open(request.text("url"))
+        case "copy": UIPasteboard.general.string = request.text("text")
+        case "vibrate": UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        default: break
+        }
+    }
+
+    private static var top: UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        var controller = scenes.first?.keyWindow?.rootViewController
+        while let next = controller?.presentedViewController { controller = next }
+        return controller
+    }
+
+    private func declared(_ permission: String) -> Bool {
+        (Bundle.main.object(forInfoDictionaryKey: "PRustPermissions") as? [String] ?? []).contains(permission)
+    }
+
+    private func open(_ address: String) {
+        var address = address
+        switch address.prefix(while: { $0 != ":" }).lowercased() {
+        case "http", "https", "tel", "mailto": break
+        case "sms": address = address.replacingOccurrences(of: "?body=", with: "&body=")
+        case "geo":
+            let place = address.dropFirst(4).prefix { $0 != "?" }
+            address = "https://maps.apple.com/?q=\(place)"
+        default: return
+        }
+        if let url = URL(string: address) { UIApplication.shared.open(url) }
+    }
+
+    // Internet
+
+    private func fetch(_ id: Int, _ w: Node) {
+        guard let url = URL(string: w.text("url")), ["http", "https"].contains(url.scheme?.lowercased()) else { return reply(id, 0) }
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.httpMethod = w.text("method")
+        for header in w.fields["headers"] as? [[String]] ?? [] where header.count == 2 {
+            request.setValue(header[1], forHTTPHeaderField: header[0])
+        }
+        if let name = w.fields["photo"] as? String {
+            guard let file = Device.photo(name), let data = try? Data(contentsOf: file) else { return reply(id, 0) }
+            request.httpBody = data
+            request.timeoutInterval = 60
+        } else if let body = w.fields["body"] as? String {
+            request.httpBody = Data(body.utf8)
+        }
+        Task {
+            let answer = try? await URLSession.shared.data(for: request)
+            reply(id, (answer?.1 as? HTTPURLResponse)?.statusCode ?? 0, answer?.0 ?? Data())
+        }
+    }
+
+    private func connect(_ id: Int, _ w: Node) {
+        let name = w.text("name")
+        sockets.removeValue(forKey: name)?.task.cancel(with: .goingAway, reason: nil)
+        guard let url = URL(string: w.text("url")), ["ws", "wss"].contains(url.scheme?.lowercased()) else { return reply(id, 3) }
+        let task = live.webSocketTask(with: url)
+        sockets[name] = (id, task)
+        task.resume()
+        listen(name, task)
+        ping(name, task)
+    }
+
+    private func current(_ name: String, _ task: URLSessionTask) -> Int? {
+        sockets[name].flatMap { $0.task === task ? $0.id : nil }
+    }
+
+    private func listen(_ name: String, _ task: URLSessionWebSocketTask) {
+        Task {
+            while let id = current(name, task) {
+                do {
+                    let message = try await task.receive()
+                    guard current(name, task) != nil else { return }
+                    if case .string(let text) = message { reply(id, 2, Data(text.utf8)) }
+                } catch {
+                    return closed(task)
+                }
+            }
+        }
+    }
+
+    /// Détecte une connexion coupée sans prévenir, par exemple en changeant de réseau.
+    private func ping(_ name: String, _ task: URLSessionWebSocketTask) {
+        Task {
+            while current(name, task) != nil {
+                try? await Task.sleep(for: .seconds(25))
+                guard current(name, task) != nil else { return }
+                task.sendPing { error in
+                    if error != nil { Task { @MainActor in self.closed(task) } }
+                }
+            }
+        }
+    }
+
+    fileprivate func opened(_ task: URLSessionTask) {
+        if let socket = sockets.values.first(where: { $0.task === task }) { reply(socket.id, 1) }
+    }
+
+    fileprivate func closed(_ task: URLSessionTask) {
+        guard let (name, socket) = sockets.first(where: { $0.value.task === task }) else { return }
+        sockets.removeValue(forKey: name)
+        task.cancel()
+        reply(socket.id, 3)
+    }
+
+    // Photos
+
+    /// Le fichier d'une photo. Le nom vient de Rust : on refuse tout ce qui n'est pas un identifiant.
+    nonisolated static func photo(_ name: String) -> URL? {
+        guard UUID(uuidString: name) != nil,
+              let base = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        else { return nil }
+        let folder = base.appendingPathComponent("photos", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent("\(name).jpg")
+    }
+
+    private func takePhoto(_ id: Int) {
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else { return reply(id, unavailable) }
+        guard photoRequest == nil else { return reply(id, cancelled) }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .denied, .restricted: return reply(id, denied)
+        default: break
+        }
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = self
+        present(picker, for: id)
+    }
+
+    private func pickPhoto(_ id: Int) {
+        guard photoRequest == nil else { return reply(id, cancelled) }
+        var settings = PHPickerConfiguration()
+        settings.filter = .images
+        let picker = PHPickerViewController(configuration: settings)
+        picker.delegate = self
+        present(picker, for: id)
+    }
+
+    private func present(_ picker: UIViewController, for id: Int) {
+        guard let top = Device.top else { return reply(id, unavailable) }
+        photoRequest = id
+        picker.presentationController?.delegate = self
+        top.present(picker, animated: true)
+    }
+
+    fileprivate func finish(_ status: Int, _ body: Data = Data()) {
+        guard let id = photoRequest else { return }
+        photoRequest = nil
+        reply(id, status, body)
+    }
+
+    /// Garde une copie à l'endroit, réduite, et sans ses informations cachées.
+    fileprivate func keep(_ image: UIImage?) {
+        guard let image else { return finish(unavailable) }
+        Task {
+            let name = await Task.detached { () -> String? in
+                let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+                let factor = min(1, 1280 / max(pixels.width, pixels.height))
+                let size = CGSize(width: (pixels.width * factor).rounded(), height: (pixels.height * factor).rounded())
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                format.opaque = true
+                let data = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.85) { _ in
+                    image.draw(in: CGRect(origin: .zero, size: size))
+                }
+                let name = UUID().uuidString.lowercased()
+                guard let file = Device.photo(name), (try? data.write(to: file)) != nil else { return nil }
+                return name
+            }.value
+            if let name { finish(ok, Data("{\"id\":\"\(name)\"}".utf8)) } else { finish(unavailable) }
+        }
+    }
+
+    // Notifications
+
+    private func notify(_ id: Int, _ w: Node) {
+        guard declared("notifications") else { return reply(id, notDeclared) }
+        Task {
+            let center = UNUserNotificationCenter.current()
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return reply(id, denied) }
+            let content = UNMutableNotificationContent()
+            content.title = w.text("title")
+            content.body = w.text("body")
+            content.sound = .default
+            let delay = w.number("delay")
+            let trigger = delay > 0 ? UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false) : nil
+            let name = String(Int(w.number("notification")))
+            do {
+                try await center.add(UNNotificationRequest(identifier: name, content: content, trigger: trigger))
+                reply(id, ok, Data("null".utf8))
+            } catch {
+                reply(id, unavailable)
+            }
+        }
+    }
+
+    // Position
+
+    private func locate(_ id: Int) {
+        guard declared("position") else { return reply(id, notDeclared) }
+        placeRequests.append(id)
+        authorize()
+    }
+
+    fileprivate func authorize() {
+        guard !placeRequests.isEmpty else { return }
+        switch places.authorizationStatus {
+        case .notDetermined: places.requestWhenInUseAuthorization()
+        case .denied, .restricted: located(denied)
+        default: places.requestLocation()
+        }
+    }
+
+    fileprivate func located(_ status: Int, _ body: Data = Data()) {
+        let waiting = placeRequests
+        placeRequests = []
+        for id in waiting { reply(id, status, body) }
+    }
+}
+
+extension Device: PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIAdaptivePresentationControllerDelegate {
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let source = results.first?.itemProvider else { return finish(499) }
+        source.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
+            let image = data.flatMap { UIImage(data: $0) }
+            Task { @MainActor in self.keep(image) }
+        }
+    }
+
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        picker.dismiss(animated: true)
+        keep(info[.originalImage] as? UIImage)
+    }
+
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        picker.dismiss(animated: true)
+        finish(499)
+    }
+
+    /// La fenêtre a été tirée vers le bas.
+    func presentationControllerDidDismiss(_ controller: UIPresentationController) { finish(499) }
+}
+
+extension Device: CLLocationManagerDelegate {
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor in self.authorize() }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let place = locations.last else { return }
+        let values = ["latitude": place.coordinate.latitude, "longitude": place.coordinate.longitude, "accuracy": max(0, place.horizontalAccuracy)]
+        let body = (try? JSONSerialization.data(withJSONObject: values)) ?? Data()
+        Task { @MainActor in self.located(200, body) }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor in self.located(503) }
+    }
+}
+
+extension Device: URLSessionWebSocketDelegate {
+    nonisolated func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol name: String?) {
+        Task { @MainActor in self.opened(webSocketTask) }
+    }
+
+    nonisolated func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didCloseWith code: URLSessionWebSocketTask.CloseCode, reason: Data?) {
+        Task { @MainActor in self.closed(webSocketTask) }
+    }
+
+    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        Task { @MainActor in self.closed(task) }
+    }
+}

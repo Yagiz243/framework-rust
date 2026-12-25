@@ -1,0 +1,45 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		B00000000000000000000001 /* Essai.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Essai.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B00000000000000000000002 /* Essai */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Essai; sourceTree = "<group>"; };
+		B00000000000000000000003 = {isa = PBXGroup; children = (B00000000000000000000002, B00000000000000000000004); sourceTree = "<group>"; };
+		B00000000000000000000004 /* Products */ = {isa = PBXGroup; children = (B00000000000000000000001); name = Products; sourceTree = "<group>"; };
+		B00000000000000000000005 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B00000000000000000000006 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B00000000000000000000008 /* Essai */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B0000000000000000000000B;
+			buildPhases = (B00000000000000000000005, B00000000000000000000006);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (B00000000000000000000002);
+			name = Essai;
+			productName = Essai;
+			productReference = B00000000000000000000001;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		B00000000000000000000009 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {LastUpgradeCheck = 1600; };
+			buildConfigurationList = B0000000000000000000000A;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = B00000000000000000000003;
+			productRefGroup = B00000000000000000000004;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (B00000000000000000000008);
+		};
+		B0000000000000000000000C /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; ONLY_ACTIVE_ARCH = YES; }; name = Debug; };
+		B0000000000000000000000D /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = "framework.rust.essai"; PRODUCT_NAME = Essai; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+		B0000000000000000000000A = {isa = XCConfigurationList; buildConfigurations = (B0000000000000000000000C); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		B0000000000000000000000B = {isa = XCConfigurationList; buildConfigurations = (B0000000000000000000000D); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+	};
+	rootObject = B00000000000000000000009 /* Project object */;
+}

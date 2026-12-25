@@ -74,7 +74,9 @@ object Bridge {
 
     fun background(work: () -> Unit) = network.execute(work)
 
-    fun onMain(work: () -> Unit) = main.post(work)
+    fun onMain(work: () -> Unit) {
+        main.post(work)
+    }
 
     fun reply(id: Int, status: Int, body: ByteArray = ByteArray(0)) {
         Native.response(id, status, body)
@@ -87,7 +89,16 @@ object Bridge {
         for (i in 0 until requests.length()) {
             val request = requests.getJSONObject(i)
             val id = request.getInt("id")
-            if (request.getString("kind") != "http") {
+            val kind = request.getString("kind")
+            if (kind == "wait") {
+                main.postDelayed({ reply(id, 200) }, request.getLong("delay"))
+                continue
+            }
+            if (kind == "connect" || kind == "emit" || kind == "disconnect") {
+                Live.handle(id, request)
+                continue
+            }
+            if (kind != "http") {
                 device?.handle(id, request) ?: reply(id, 503)
                 continue
             }

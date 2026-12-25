@@ -1,4 +1,5 @@
 //! Le projet du dossier courant, lu avec `cargo metadata`.
+use crate::nouveau::ecrire;
 use crate::outils::lire;
 use crate::Resultat;
 use serde_json::Value;
@@ -20,6 +21,8 @@ pub struct Projet {
     pub code: u32,
     /// Les lignes à mettre dans le manifeste Android.
     pub permissions: String,
+    /// Les mêmes, telles qu'écrites dans Cargo.toml.
+    pub declarations: Vec<String>,
 }
 
 impl Projet {
@@ -61,6 +64,12 @@ impl Projet {
             cible: PathBuf::from(meta["target_directory"].as_str().unwrap_or("target")),
             code: code_version(&version),
             permissions: permissions(&paquet["metadata"]["p-rust"]["permissions"])?,
+            declarations: paquet["metadata"]["p-rust"]["permissions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|p| p.as_str().map(String::from))
+                .collect(),
             version,
             paquet: nom_paquet,
         };
@@ -88,6 +97,19 @@ impl Projet {
         )?;
         Ok(self.cible.join(cible).join("release"))
     }
+}
+
+/// Copie un dossier entier, par-dessus ce qui existe.
+pub fn copier(source: &Path, destination: &Path) -> Resultat {
+    for entree in std::fs::read_dir(source).map_err(|e| e.to_string())?.flatten() {
+        let cible = destination.join(entree.file_name());
+        if entree.path().is_dir() {
+            copier(&entree.path(), &cible)?;
+        } else {
+            ecrire(&cible, &std::fs::read(entree.path()).map_err(|e| e.to_string())?)?;
+        }
+    }
+    Ok(())
 }
 
 /// Traduit `permissions = ["notifications", "position"]` pour Android.

@@ -54,6 +54,11 @@ pub enum Device {
     Open(String),
     Copy(String),
     Vibrate,
+    /// Attend, en millisecondes.
+    Wait(u32),
+    Connect { name: String, url: String },
+    Emit { name: String, text: String },
+    Disconnect(String),
 }
 
 impl Device {
@@ -71,6 +76,10 @@ impl Device {
             Device::Open(url) => json!({ "kind": "open", "url": url }),
             Device::Copy(text) => json!({ "kind": "copy", "text": text }),
             Device::Vibrate => json!({ "kind": "vibrate" }),
+            Device::Wait(delay) => json!({ "kind": "wait", "delay": delay }),
+            Device::Connect { name, url } => json!({ "kind": "connect", "name": name, "url": url }),
+            Device::Emit { name, text } => json!({ "kind": "emit", "name": name, "text": text }),
+            Device::Disconnect(name) => json!({ "kind": "disconnect", "name": name }),
         };
         json["id"] = Value::from(id);
         json.to_string()

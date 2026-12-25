@@ -3,6 +3,7 @@ package prust
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
+import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -97,7 +99,7 @@ private fun JSONObject.nodes(name: String = "children"): List<JSONObject> {
 
 /** Vrai pour ce qui garde sa taille dans une ligne. */
 private fun JSONObject.fixed() = when (getString("type")) {
-    "stepper", "tag", "avatar" -> true
+    "stepper", "tag", "avatar", "icon_button", "time" -> true
     "picture", "photo" -> getInt("size") > 0
     else -> false
 }
@@ -257,6 +259,14 @@ private fun Screen(w: JSONObject) {
     val footer = w.nodes("footer")
     val tabs = w.nodes("tabs")
     val docked = footer.isNotEmpty() || tabs.isNotEmpty()
+    val scroll = rememberScrollState()
+    if (w.getBoolean("stick")) {
+        // En bas à l'ouverture, puis à chaque nouvel élément et quand le clavier s'ouvre.
+        val count = w.nodes().size
+        val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+        LaunchedEffect(count, scroll.maxValue, keyboard > 0) { scroll.scrollTo(scroll.maxValue) }
+    }
+    val bubbles = w.nodes().any { it.getString("type") == "bubble" }
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(280)) }
     val entering = Modifier.graphicsLayer {
@@ -278,7 +288,7 @@ private fun Screen(w: JSONObject) {
         Column(
             Modifier.padding(bars).consumeWindowInsets(bars).imePadding()
                 .then(if (docked) Modifier else Modifier.navigationBarsPadding()).fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(scroll),
         ) {
             if (cover != null) Cover(w, cover)
             val page = Modifier.fillMaxWidth().then(entering)
@@ -290,7 +300,7 @@ private fun Screen(w: JSONObject) {
                 } else {
                     page.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 28.dp)
                 },
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (bubbles) 7.dp else 16.dp),
             ) {
                 w.nodes().forEach { child ->
                     val section = child.getString("type") == "text" && child.getString("style") == "heading"
@@ -299,6 +309,15 @@ private fun Screen(w: JSONObject) {
             }
         }
     }
+}
+
+/** L'heure si c'est aujourd'hui, la date sinon. */
+@Composable
+private fun clock(at: Long): String {
+    val context = LocalContext.current
+    val millis = at * 1000
+    return if (DateUtils.isToday(millis)) DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_TIME)
+    else DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL)
 }
 
 @Composable
@@ -498,6 +517,45 @@ private fun Node(w: JSONObject, modifier: Modifier = Modifier, section: Boolean 
             w.getString("label"),
             modifier.background(colors.primary.copy(alpha = 0.13f), CircleShape).padding(horizontal = 11.dp, vertical = 4.dp),
             style = style("small").copy(fontSize = 13.sp),
+        )
+
+        "icon_button" -> {
+            val click = w.id("click")
+            val primary = w.getBoolean("primary")
+            FilledIconButton(
+                { Bridge.click(click) }, modifier.size(48.dp), enabled = click != null,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = if (primary) colors.primary else colors.onSurface.copy(alpha = 0.07f),
+                    contentColor = if (primary) colors.onPrimary else colors.onSurface,
+                    disabledContainerColor = if (primary) colors.primary.copy(alpha = 0.4f) else colors.onSurface.copy(alpha = 0.05f),
+                    disabledContentColor = if (primary) colors.onPrimary.copy(alpha = 0.8f) else colors.onSurface.copy(alpha = 0.4f),
+                ),
+            ) { Icon(icon(w.getString("icon")), w.getString("label"), Modifier.size(23.dp)) }
+        }
+
+        "bubble" -> {
+            val mine = w.getBoolean("mine")
+            val at = w.getLong("at")
+            Box(modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+                Surface(
+                    Modifier.fillMaxWidth(0.82f).wrapContentWidth(if (mine) Alignment.End else Alignment.Start),
+                    shape = RoundedCornerShape(18.dp, 18.dp, if (mine) 5.dp else 18.dp, if (mine) 18.dp else 5.dp),
+                    color = if (mine) colors.primary else colors.surface,
+                    contentColor = if (mine) colors.onPrimary else colors.onSurface,
+                ) {
+                    Column(Modifier.padding(start = 13.dp, end = 13.dp, top = 9.dp, bottom = 7.dp), horizontalAlignment = Alignment.End) {
+                        Text(w.getString("text"))
+                        if (at > 0) {
+                            Text(clock(at), style = style("caption").copy(fontSize = 12.sp, lineHeight = 16.sp), color = LocalContentColor.current.copy(alpha = 0.78f))
+                        }
+                    }
+                }
+            }
+        }
+
+        "time" -> Text(
+            clock(w.getLong("at")), modifier,
+            style = style("caption").copy(fontSize = 13.sp), color = LocalContentColor.current.copy(alpha = 0.7f),
         )
 
         "avatar" -> Box(

@@ -60,7 +60,7 @@ def lancer(app):
     adb("shell", "am", "start", "-W", "-n", f"framework.rust.{app}/prust.MainActivity")
 
 
-for app in ("compteur", "taches", "boutique", "carnet", "telephone"):
+for app in ("compteur", "taches", "boutique", "carnet", "telephone", "discussion"):
     adb("install", "-r", f"target/p-rust/{app}.apk")
 
 lancer("compteur")
@@ -167,6 +167,36 @@ lancer("carnet")
 attendre("Appeler Ben")
 time.sleep(1)
 capture("13-carnet")
+
+# La discussion : Ben est un ami automatique (outils/ami.py).
+lancer("discussion")
+attendre("Créer un compte")
+champs = [b for _, c, b in textes() if c == "android.widget.EditText"]
+toucher_bornes(champs[0])
+adb("shell", "input", "text", "Awa")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+time.sleep(1)
+champs = [b for _, c, b in textes() if c == "android.widget.EditText"]
+toucher_bornes(champs[1])
+adb("shell", "input", "text", "motdepasse")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+toucher("Créer un compte")
+attendre("Awa, en ligne")
+toucher_bornes(next(b for _, c, b in textes() if c == "android.widget.EditText"))
+adb("shell", "input", "text", "Ben")
+adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+attendre("Dis bonjour à Ben !")
+toucher_bornes(next(b for _, c, b in textes() if c == "android.widget.EditText"))
+adb("shell", "input", "text", "Salut%sBen")
+toucher("Envoyer")
+attendre("Bien reçu : Salut Ben")
+time.sleep(1)
+capture("21-discussion")
+toucher("Retour")
+time.sleep(1)
+capture("22-conversations")
+print("Discussion : réussi.")
+
 
 # Les fonctions du téléphone.
 def toucher_loin(texte):

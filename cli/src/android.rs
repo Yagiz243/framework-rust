@@ -1,15 +1,16 @@
 //! `p-rust build android` et `p-rust run android`
 use crate::nouveau::ecrire;
 use crate::outils::{adb, executer, java, lire, ndk, sdk};
-use crate::projet::Projet;
+use crate::projet::{copier, Projet};
 use crate::Resultat;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const FICHIERS: [(&str, &[u8]); 22] = [
+const FICHIERS: [(&str, &[u8]); 23] = [
     ("app/build.gradle.kts", include_bytes!("../modeles/android/app/build.gradle.kts")),
     ("app/src/main/AndroidManifest.xml", include_bytes!("../modeles/android/app/src/main/AndroidManifest.xml")),
     ("app/src/main/java/prust/Device.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Device.kt")),
+    ("app/src/main/java/prust/Live.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Live.kt")),
     ("app/src/main/java/prust/MainActivity.kt", include_bytes!("../modeles/android/app/src/main/java/prust/MainActivity.kt")),
     ("app/src/main/java/prust/Native.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Native.kt")),
     ("app/src/main/res/drawable/icon_background.xml", include_bytes!("../modeles/android/app/src/main/res/drawable/icon_background.xml")),
@@ -140,25 +141,13 @@ fn preparer(projet: &Projet, dossier: &Path) -> Resultat {
     Ok(())
 }
 
-fn copier(source: &Path, destination: &Path) -> Resultat {
-    for entree in std::fs::read_dir(source).map_err(|e| e.to_string())?.flatten() {
-        let cible = destination.join(entree.file_name());
-        if entree.path().is_dir() {
-            copier(&entree.path(), &cible)?;
-        } else {
-            ecrire(&cible, &std::fs::read(entree.path()).map_err(|e| e.to_string())?)?;
-        }
-    }
-    Ok(())
-}
-
 /// Protège un texte pour une chaîne Kotlin, puis pour une ressource Android.
 fn chaine(texte: &str) -> String {
     texte.replace('\\', "").replace('\'', "\\\\'").replace('"', "\\\\\\\"").replace('$', "\\$").replace('\n', " ")
 }
 
 /// Un dessin clair sur un fond sombre, et l'inverse.
-fn trait_visible(couleur: &str) -> &'static str {
+pub fn trait_visible(couleur: &str) -> &'static str {
     let c = u32::from_str_radix(&couleur[1..], 16).unwrap_or(0);
     let clarte = (c >> 16 & 255) * 299 + (c >> 8 & 255) * 587 + (c & 255) * 114;
     if clarte > 140_000 {
