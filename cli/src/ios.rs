@@ -8,7 +8,7 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::process::Command;
 
-const FICHIERS: [(&str, &[u8]); 15] = [
+const FICHIERS: [(&str, &[u8]); 16] = [
     ("App.xcodeproj/project.pbxproj", include_bytes!("../modeles/ios/App.xcodeproj/project.pbxproj")),
     ("Info.plist", include_bytes!("../modeles/ios/Info.plist")),
     ("App/Rust.h", include_bytes!("../modeles/ios/App/Rust.h")),
@@ -17,6 +17,7 @@ const FICHIERS: [(&str, &[u8]); 15] = [
     ("App/Screens.swift", include_bytes!("../modeles/ios/App/Screens.swift")),
     ("App/Widgets.swift", include_bytes!("../modeles/ios/App/Widgets.swift")),
     ("App/Media.swift", include_bytes!("../modeles/ios/App/Media.swift")),
+    ("App/Form.swift", include_bytes!("../modeles/ios/App/Form.swift")),
     ("App/Device.swift", include_bytes!("../modeles/ios/App/Device.swift")),
     ("App/Assets.xcassets/Contents.json", include_bytes!("../modeles/ios/App/Assets.xcassets/Contents.json")),
     ("App/Assets.xcassets/AppIcon.appiconset/Contents.json", include_bytes!("../modeles/ios/App/Assets.xcassets/AppIcon.appiconset/Contents.json")),

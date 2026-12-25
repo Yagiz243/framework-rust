@@ -410,6 +410,37 @@ pub enum Widget<M> {
     MenuItem { icon: Icon, label: String, detail: String, on_click: Option<M> },
     /// Réglage avec un interrupteur.
     Switch { label: String, checked: bool, on_toggle: Option<M> },
+    /// Case à cocher avec son texte.
+    Checkbox { label: String, checked: bool, on_toggle: Option<M> },
+    /// Curseur entre deux nombres.
+    Slider { label: String, value: f64, min: f64, max: f64, step: f64, unit: String, on_change: Option<fn(f64) -> M> },
+    /// Un choix dans une liste qui s'ouvre.
+    Select {
+        label: String,
+        options: Vec<String>,
+        selected: Option<usize>,
+        placeholder: String,
+        on_select: Option<fn(usize) -> M>,
+    },
+    /// Date (`2026-12-25`) ou heure (`14:30`), choisie avec le calendrier ou l'horloge du téléphone.
+    DateField { label: String, value: String, placeholder: String, clock: bool, on_input: Option<fn(String) -> M> },
+    /// Barre d'avancement, de 0 à 1.
+    Progress(f64),
+    /// Contenu qui s'ouvre et se referme en douceur.
+    Reveal { visible: bool, children: Vec<Widget<M>> },
+    /// Composant qui arrive avec une animation.
+    Animated { animation: Animation, child: Box<Widget<M>> },
+}
+
+/// L'arrivée d'un composant à l'écran, avec `animate`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Animation {
+    /// Apparaît doucement.
+    Fade,
+    /// Monte en apparaissant.
+    Rise,
+    /// Grandit en apparaissant.
+    Zoom,
 }
 
 /// Une question posée par-dessus l'écran.
@@ -675,7 +706,92 @@ pub fn switch<M>(label: impl ToString, checked: bool) -> Widget<M> {
     Widget::Switch { label: label.to_string(), checked, on_toggle: None }
 }
 
+/// Toute la ligne se touche. Pour une tâche qu'on peut aussi ouvrir, prends `item`.
+pub fn checkbox<M>(label: impl ToString, checked: bool) -> Widget<M> {
+    Widget::Checkbox { label: label.to_string(), checked, on_toggle: None }
+}
+
+/// Avance de 1 en 1, sauf si `step` dit autre chose.
+pub fn slider<M>(label: impl ToString, value: f64, range: std::ops::RangeInclusive<f64>) -> Widget<M> {
+    let (min, max) = range.into_inner();
+    Widget::Slider { label: label.to_string(), value, min, max, step: 1.0, unit: String::new(), on_change: None }
+}
+
+/// `selected` est le numéro du choix, à partir de 0.
+pub fn select<M, T: ToString>(
+    label: impl ToString,
+    options: impl IntoIterator<Item = T>,
+    selected: Option<usize>,
+) -> Widget<M> {
+    Widget::Select {
+        label: label.to_string(),
+        options: options.into_iter().map(|o| o.to_string()).collect(),
+        selected,
+        placeholder: "Choisir".into(),
+        on_select: None,
+    }
+}
+
+/// `value` s'écrit `2026-12-25`. Vide : rien n'est encore choisi.
+pub fn date_field<M>(label: impl ToString, value: impl ToString) -> Widget<M> {
+    let placeholder = "Choisir une date".into();
+    Widget::DateField { label: label.to_string(), value: value.to_string(), placeholder, clock: false, on_input: None }
+}
+
+/// `value` s'écrit `14:30`. Vide : rien n'est encore choisi.
+pub fn time_field<M>(label: impl ToString, value: impl ToString) -> Widget<M> {
+    let placeholder = "Choisir une heure".into();
+    Widget::DateField { label: label.to_string(), value: value.to_string(), placeholder, clock: true, on_input: None }
+}
+
+/// `done` va de 0.0 à 1.0.
+pub fn progress<M>(done: f64) -> Widget<M> {
+    Widget::Progress(done)
+}
+
+/// Garde `reveal` dans la vue même fermé : c'est ce qui permet de l'animer.
+pub fn reveal<M>(visible: bool, children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
+    Widget::Reveal { visible, children: children.into() }
+}
+
 impl<M> Widget<M> {
+    /// Fait arriver ce composant avec une animation. À mettre en dernier.
+    pub fn animate(self, animation: Animation) -> Self {
+        Widget::Animated { animation, child: Box::new(self) }
+    }
+
+    /// Écart entre deux valeurs d'un curseur.
+    pub fn step(mut self, new: f64) -> Self {
+        if let Widget::Slider { step, .. } = &mut self {
+            *step = new;
+        }
+        self
+    }
+
+    /// Unité affichée après la valeur d'un curseur.
+    pub fn unit(mut self, new: impl ToString) -> Self {
+        if let Widget::Slider { unit, .. } = &mut self {
+            *unit = new.to_string();
+        }
+        self
+    }
+
+    /// Reçoit la nouvelle valeur d'un curseur.
+    pub fn on_change(mut self, make: fn(f64) -> M) -> Self {
+        if let Widget::Slider { on_change, .. } = &mut self {
+            *on_change = Some(make);
+        }
+        self
+    }
+
+    /// Reçoit le numéro du choix dans un `select`.
+    pub fn on_select(mut self, make: fn(usize) -> M) -> Self {
+        if let Widget::Select { on_select, .. } = &mut self {
+            *on_select = Some(make);
+        }
+        self
+    }
+
     /// Change le style d'un texte (sans effet sur les autres composants).
     pub fn style(mut self, new: Style) -> Self {
         if let Widget::Text { style, .. } = &mut self {
@@ -700,9 +816,12 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Exemple affiché dans un champ vide.
+    /// Texte affiché dans un champ vide.
     pub fn placeholder(mut self, text: impl ToString) -> Self {
-        if let Widget::TextField { placeholder, .. } = &mut self {
+        if let Widget::TextField { placeholder, .. }
+        | Widget::Select { placeholder, .. }
+        | Widget::DateField { placeholder, .. } = &mut self
+        {
             *placeholder = text.to_string();
         }
         self
@@ -880,15 +999,18 @@ impl<M> Widget<M> {
 
     /// Message envoyé quand on touche une case à cocher ou un interrupteur.
     pub fn on_toggle(mut self, msg: M) -> Self {
-        if let Widget::Item { on_toggle, .. } | Widget::Switch { on_toggle, .. } = &mut self {
+        if let Widget::Item { on_toggle, .. }
+        | Widget::Switch { on_toggle, .. }
+        | Widget::Checkbox { on_toggle, .. } = &mut self
+        {
             *on_toggle = Some(msg);
         }
         self
     }
 
-    /// Fabrique un message avec le texte saisi, par exemple `Msg::Saisir`.
+    /// Fabrique un message avec le texte saisi, ou la date choisie, par exemple `Msg::Saisir`.
     pub fn on_input(mut self, make: fn(String) -> M) -> Self {
-        if let Widget::TextField { on_input, .. } = &mut self {
+        if let Widget::TextField { on_input, .. } | Widget::DateField { on_input, .. } = &mut self {
             *on_input = Some(make);
         }
         self
@@ -922,6 +1044,8 @@ impl<M> Widget<M> {
 enum Handler<M> {
     Send(M),
     Input(fn(String) -> M),
+    Number(fn(f64) -> M),
+    Index(fn(usize) -> M),
 }
 
 /// Fait tourner une application et parle à l'afficheur en JSON.
@@ -989,8 +1113,14 @@ impl<A: App> Runtime<A> {
 
     /// L'afficheur signale que le texte saisi est prêt.
     pub fn input(&mut self, id: usize) {
-        if let Some(Handler::Input(make)) = self.handlers.get(id) {
-            let msg = make(String::from_utf8_lossy(&self.input).into_owned());
+        let text = String::from_utf8_lossy(&self.input).into_owned();
+        let msg = match self.handlers.get(id) {
+            Some(Handler::Input(make)) => Some(make(text)),
+            Some(Handler::Number(make)) => text.parse().ok().map(make),
+            Some(Handler::Index(make)) => text.parse().ok().map(make),
+            _ => None,
+        };
+        if let Some(msg) = msg {
             self.update(msg);
         }
     }
@@ -1076,7 +1206,32 @@ impl<A: App> Runtime<A> {
     }
 }
 
+/// La valeur d'un curseur, avec autant de décimales que son pas.
+fn slider_text(value: f64, step: f64, unit: &str) -> String {
+    let decimals = (0..4).find(|d| (step * 10f64.powi(*d)).fract().abs() < 1e-6).unwrap_or(4) as usize;
+    let space = if unit.is_empty() { "" } else { " " };
+    format!("{value:.decimals$}{space}{unit}")
+}
+
+fn write_number(key: &str, value: f64, out: &mut String) {
+    write_key(key, out);
+    // Le JSON ne connaît ni l'infini ni NaN.
+    out.push_str(&if value.is_finite() { value } else { 0.0 }.to_string());
+}
+
 fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handler<M>>) {
+    if let Widget::Animated { animation, child } = widget {
+        write_widget(*child, out, handlers);
+        out.pop();
+        let name = match animation {
+            Animation::Fade => "fade",
+            Animation::Rise => "rise",
+            Animation::Zoom => "zoom",
+        };
+        write_text("enter", name, out);
+        out.push('}');
+        return;
+    }
     out.push('{');
     match widget {
         Widget::Column(children) => {
@@ -1299,6 +1454,62 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_bool("checked", checked, out);
             write_handler("toggle", on_toggle.map(Handler::Send), out, handlers);
         }
+        Widget::Checkbox { label, checked, on_toggle } => {
+            write_type("checkbox", out);
+            write_text("label", &label, out);
+            write_bool("checked", checked, out);
+            write_handler("toggle", on_toggle.map(Handler::Send), out, handlers);
+        }
+        Widget::Slider { label, value, min, max, step, unit, on_change } => {
+            let max = if max > min { max } else { min + 1.0 };
+            let step = if step > 0.0 { step } else { 1.0 };
+            let value = value.max(min).min(max);
+            write_type("slider", out);
+            write_text("label", &label, out);
+            write_text("detail", &slider_text(value, step, &unit), out);
+            for (key, number) in [("value", value), ("min", min), ("max", max), ("step", step)] {
+                write_number(key, number, out);
+            }
+            write_handler("change", on_change.map(Handler::Number), out, handlers);
+        }
+        Widget::Select { label, options, selected, placeholder, on_select } => {
+            write_type("select", out);
+            write_text("label", &label, out);
+            write_text("placeholder", &placeholder, out);
+            write_text("value", selected.and_then(|i| options.get(i)).map_or("", String::as_str), out);
+            write_key("options", out);
+            out.push('[');
+            for (i, option) in options.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_string(option, out);
+            }
+            out.push(']');
+            write_key("selected", out);
+            let known = selected.filter(|i| *i < options.len());
+            out.push_str(&known.map_or("null".into(), |i| i.to_string()));
+            write_handler("select", on_select.map(Handler::Index), out, handlers);
+        }
+        Widget::DateField { label, value, placeholder, clock, on_input } => {
+            write_type("date_field", out);
+            write_text("label", &label, out);
+            write_text("value", &value, out);
+            write_text("placeholder", &placeholder, out);
+            write_bool("clock", clock, out);
+            write_handler("input", on_input.map(Handler::Input), out, handlers);
+        }
+        Widget::Progress(done) => {
+            write_type("progress", out);
+            write_number("value", done.max(0.0).min(1.0), out);
+        }
+        Widget::Reveal { visible, children } => {
+            write_type("reveal", out);
+            write_bool("visible", visible, out);
+            write_children(children, out, handlers);
+        }
+        // Écrit au début de cette fonction.
+        Widget::Animated { .. } => {}
     }
     out.push('}');
 }
@@ -1470,4 +1681,65 @@ macro_rules! export_app {
         #[cfg(not(target_arch = "wasm32"))]
         $crate::export_jni!();
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Form {
+        distance: f64,
+        city: Option<usize>,
+        day: String,
+    }
+
+    #[derive(Clone)]
+    enum Msg {
+        Distance(f64),
+        City(usize),
+        Day(String),
+    }
+
+    impl App for Form {
+        type Msg = Msg;
+
+        fn update(&mut self, msg: Msg, _ctx: &mut Ctx<Msg>) {
+            match msg {
+                Msg::Distance(d) => self.distance = d,
+                Msg::City(i) => self.city = Some(i),
+                Msg::Day(d) => self.day = d,
+            }
+        }
+
+        fn view(&self) -> Widget<Msg> {
+            column([
+                slider("Distance", self.distance, 0.0..=10.0).step(0.5).unit("km").on_change(Msg::Distance),
+                select("Ville", ["Goma", "Matadi"], self.city).on_select(Msg::City),
+                date_field("Jour", &self.day).on_input(Msg::Day).animate(Animation::Rise),
+                progress(f64::NAN),
+                reveal(self.city.is_some(), [text("Ouvert")]),
+            ])
+        }
+    }
+
+    fn send(rt: &mut Runtime<Form>, id: usize, text: &str) -> serde_json::Value {
+        rt.input_buffer(text.len()).copy_from_slice(text.as_bytes());
+        rt.input(id);
+        serde_json::from_str::<serde_json::Value>(rt.json()).unwrap()["root"]["children"].clone()
+    }
+
+    #[test]
+    fn form_values_reach_the_app() {
+        let mut rt = Runtime::<Form>::default();
+        let w = send(&mut rt, 0, "2.5");
+        assert_eq!((w[0]["value"].as_f64(), w[0]["detail"].as_str()), (Some(2.5), Some("2.5 km")));
+        assert_eq!((w[1]["selected"].is_null(), w[4]["visible"].as_bool()), (true, Some(false)));
+        let w = send(&mut rt, 1, "1");
+        assert_eq!((w[1]["value"].as_str(), w[4]["visible"].as_bool()), (Some("Matadi"), Some(true)));
+        let w = send(&mut rt, 2, "2026-12-25");
+        assert_eq!((w[2]["value"].as_str(), w[2]["enter"].as_str()), (Some("2026-12-25"), Some("rise")));
+        // Une valeur illisible ne change rien.
+        assert_eq!(send(&mut rt, 0, "abc")[0]["value"].as_f64(), Some(2.5));
+    }
 }
