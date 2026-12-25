@@ -63,6 +63,74 @@ def lancer(app):
 for app in ("compteur", "taches", "boutique", "carnet", "telephone", "discussion"):
     adb("install", "-r", f"target/p-rust/{app}.apk")
 
+def toucher_loin(texte):
+    for _ in range(6):
+        for t, _, bornes in textes():
+            if t and t.casefold() == texte.casefold():
+                return toucher_bornes(bornes)
+        adb("shell", "input", "swipe", "540", "1500", "540", "900", "300")
+        time.sleep(1)
+    capture("echec")
+    raise SystemExit(f"« {texte} » introuvable en faisant défiler")
+
+
+# Palabre : Ben est un ami automatique (outils/ami.py).
+def ecrire(rang, texte):
+    champs = [b for _, c, b in textes() if c == "android.widget.EditText"]
+    toucher_bornes(champs[rang])
+    adb("shell", "input", "text", texte)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+
+
+lancer("discussion")
+attendre("Créer mon compte")
+time.sleep(1)
+capture("23-inscription")
+ecrire(0, "0812345678")
+ecrire(1, "Awa")
+adb("shell", "input", "swipe", "540", "1500", "540", "600", "300")
+time.sleep(1)
+ecrire(-1, "motdepasse")
+toucher_loin("M'inscrire")
+attendre("Awa, en ligne")
+toucher("Ajouter un numéro")
+time.sleep(1)
+ecrire(0, "0998765432")
+toucher("Chercher")
+toucher("Écrire à Ben")
+attendre("Dis bonjour à Ben !")
+toucher_bornes(next(b for _, c, b in textes() if c == "android.widget.EditText"))
+adb("shell", "input", "text", "Salut%sBen")
+toucher("Envoyer")
+attendre("Bien reçu : Salut Ben")
+attendre("Message")  # le champ reste visible au-dessus du clavier
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+time.sleep(1)
+toucher("Enregistrer un message vocal")
+toucher("While using the app")
+time.sleep(3)
+toucher("Envoyer le message vocal")
+toucher("Écouter")
+attendre("Bien reçu : un fichier")
+capture("24-vocal")
+toucher("Joindre un fichier")
+toucher("Position")
+toucher("While using the app")
+for _ in range(20):
+    adb("emu", "geo", "fix", "15.322", "-4.325")
+    time.sleep(1)
+    if any(t == "Ouvrir la carte" for t, _, _ in textes()):
+        break
+attendre("Ouvrir la carte")
+time.sleep(10)
+capture("25-carte")
+toucher("Retour")
+time.sleep(1)
+capture("26-discussions")
+print("Palabre : réussi.")
+
+
 lancer("compteur")
 toucher("Ajouter")
 toucher("Ajouter")
@@ -168,72 +236,7 @@ attendre("Appeler Ben")
 time.sleep(1)
 capture("13-carnet")
 
-# Palabre : Ben est un ami automatique (outils/ami.py).
-def ecrire(rang, texte):
-    champs = [b for _, c, b in textes() if c == "android.widget.EditText"]
-    toucher_bornes(champs[rang])
-    adb("shell", "input", "text", texte)
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    time.sleep(1)
-
-
-lancer("discussion")
-attendre("M'inscrire")
-capture("23-inscription")
-ecrire(0, "0812345678")
-ecrire(1, "Awa")
-ecrire(2, "motdepasse")
-toucher("M'inscrire")
-attendre("Awa, en ligne")
-toucher("Ajouter un numéro")
-time.sleep(1)
-ecrire(0, "0998765432")
-toucher("Chercher")
-toucher("Écrire à Ben")
-attendre("Dis bonjour à Ben !")
-toucher_bornes(next(b for _, c, b in textes() if c == "android.widget.EditText"))
-adb("shell", "input", "text", "Salut%sBen")
-toucher("Envoyer")
-attendre("Bien reçu : Salut Ben")
-attendre("Message")  # le champ reste visible au-dessus du clavier
-adb("shell", "input", "keyevent", "KEYCODE_BACK")
-time.sleep(1)
-toucher("Enregistrer un message vocal")
-toucher("While using the app")
-time.sleep(3)
-toucher("Envoyer le message vocal")
-toucher("Écouter")
-attendre("Bien reçu : un fichier")
-capture("24-vocal")
-toucher("Joindre un fichier")
-toucher("Position")
-toucher("While using the app")
-for _ in range(20):
-    adb("emu", "geo", "fix", "15.322", "-4.325")
-    time.sleep(1)
-    if any(t == "Ouvrir la carte" for t, _, _ in textes()):
-        break
-attendre("Ouvrir la carte")
-time.sleep(10)
-capture("25-carte")
-toucher("Retour")
-time.sleep(1)
-capture("26-discussions")
-print("Palabre : réussi.")
-
-
 # Les fonctions du téléphone.
-def toucher_loin(texte):
-    for _ in range(6):
-        for t, _, bornes in textes():
-            if t and t.casefold() == texte.casefold():
-                return toucher_bornes(bornes)
-        adb("shell", "input", "swipe", "540", "1500", "540", "900", "300")
-        time.sleep(1)
-    capture("echec")
-    raise SystemExit(f"« {texte} » introuvable en faisant défiler")
-
-
 def notification(texte, attente):
     for _ in range(attente):
         if texte in adb("shell", "dumpsys", "notification", "--noredact").decode(errors="replace"):
