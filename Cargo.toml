@@ -7,3 +7,10 @@ opt-level = "z"
 lto = true
 panic = "abort"
 strip = true
+
+# Pour les serveurs : une erreur dans une requête ne doit pas arrêter le programme.
+[profile.serveur]
+inherits = "release"
+opt-level = 2
+lto = false
+panic = "unwind"

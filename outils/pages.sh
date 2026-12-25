@@ -10,3 +10,6 @@ for paire in compteur:index taches:taches boutique:wenze telephone:telephone; do
     cp "target/p-rust/web/$app/index.html" "docs/${paire##*:}.html"
     cp target/p-rust/web/"$app"/fonts/* docs/fonts/
 done
+# Palabre : son serveur donne lui-même cette page.
+(cd exemples/discussion/app && "$racine/target/debug/p-rust" build web)
+mkdir -p docs/palabre && cp -R target/p-rust/web/discussion/. docs/palabre/

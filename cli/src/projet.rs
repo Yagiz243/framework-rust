@@ -118,8 +118,9 @@ fn permissions(liste: &Value) -> Resultat<String> {
     for nom in liste.as_array().into_iter().flatten() {
         let android: &[&str] = match nom.as_str() {
             Some("notifications") => &["POST_NOTIFICATIONS"],
+            Some("micro") => &["RECORD_AUDIO"],
             Some("position") => &["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
-            _ => return Err(format!("permission {nom} inconnue. Choisis parmi : notifications, position.")),
+            _ => return Err(format!("permission {nom} inconnue. Choisis parmi : notifications, position, micro.")),
         };
         lignes.extend(android.iter().map(|p| format!("<uses-permission android:name=\"android.permission.{p}\" />")));
     }
