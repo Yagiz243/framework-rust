@@ -1,5 +1,7 @@
 # P-Rust
 
+![P-Rust : des applications mobiles écrites en Rust](docs/logo/p-rust-banniere.png)
+
 Des applications mobiles écrites en Rust, du bouton jusqu'aux données. P-Rust les affiche avec
 Jetpack Compose sur Android, SwiftUI sur iPhone, et dans une page web pour les essayer partout.
 
