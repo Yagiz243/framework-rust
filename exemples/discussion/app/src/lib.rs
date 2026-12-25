@@ -1,7 +1,7 @@
 //! Palabre : une messagerie par numéro de téléphone.
 use discussion_types::*;
 use p_rust::device::{self, Media, Notification, Photo, Position};
-use p_rust::http::{Error, Request};
+use p_rust::http::{Error, Request, Response};
 use p_rust::live::Event;
 use p_rust::*;
 use serde::{Deserialize, Serialize};
@@ -40,6 +40,8 @@ pub struct Palabre {
     mot_de_passe: String,
     attente: bool,
     erreur: Option<String>,
+    /// Ce que dit le téléphone quand le serveur est injoignable.
+    cause: String,
     en_ligne: bool,
     /// Palabre n'est pas à l'écran.
     cachee: bool,
@@ -97,6 +99,7 @@ pub enum Msg {
     Sonder,
     Soumettre,
     Sante(Result<String, Error>),
+    Cause(String, Box<Msg>),
     Lent,
     Connecte(Result<Session, Error>),
     Quitter,
@@ -186,6 +189,12 @@ fn logo() -> Art {
     }
 }
 
+/// Sans réponse du serveur, le corps contient la raison donnée par le téléphone.
+fn avec_cause(r: Response, suite: fn(Response) -> Msg) -> Msg {
+    let cause = if r.status == 0 { r.body.clone() } else { String::new() };
+    Msg::Cause(cause, Box::new(suite(r)))
+}
+
 impl Palabre {
     fn moi(&self) -> &str {
         self.session.as_ref().map_or("", |s| &s.moi.numero)
@@ -205,7 +214,7 @@ impl Palabre {
     /// Un hébergement gratuit s'endort : cette petite demande le réveille.
     fn sonder(&mut self, ctx: &mut Ctx<Msg>) {
         self.sonde = true;
-        ctx.send(Request::get(format!("{SERVEUR}/sante")), |r| Msg::Sante(r.text()));
+        ctx.send(Request::get(format!("{SERVEUR}/sante")), |r| avec_cause(r, |r| Msg::Sante(r.text())));
     }
 
     fn soumettre(&self, ctx: &mut Ctx<Msg>) {
@@ -216,7 +225,7 @@ impl Palabre {
         } else {
             Request::post(format!("{SERVEUR}/connexion")).json(&Connexion { numero, mot_de_passe })
         };
-        ctx.send(requete, |r| Msg::Connecte(r.json()));
+        ctx.send(requete, |r| avec_cause(r, |r| Msg::Connecte(r.json())));
     }
 
     fn requete(&self, r: Request) -> Request {
@@ -382,6 +391,9 @@ impl Palabre {
                 .on_submit(Msg::Valider),
         );
         self.montrer_erreur(&mut corps);
+        if self.erreur.is_some() && !self.cause.is_empty() {
+            corps.push(text(format!("Détail : {}", self.cause)).style(Style::Caption));
+        }
         if self.attente {
             corps.push(loading());
             if self.lent {
@@ -607,6 +619,10 @@ impl App for Palabre {
                 if !self.sonde {
                     self.sonder(ctx);
                 }
+            }
+            Msg::Cause(cause, suite) => {
+                self.cause = cause;
+                self.update(*suite, ctx);
             }
             Msg::Sonder => self.sonder(ctx),
             Msg::Soumettre => self.soumettre(ctx),
@@ -935,7 +951,6 @@ export_app!(Palabre);
 mod tests {
     use super::*;
     use p_rust::device::Device;
-    use p_rust::http::Response;
 
     const AWA: &str = "+243810000001";
 

@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import java.net.URL
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
@@ -35,6 +34,7 @@ import kotlin.math.tan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 import org.json.JSONObject
 
 private fun remote(src: String) = "://" in src
@@ -51,11 +51,9 @@ fun Photo(src: String, whole: Boolean, modifier: Modifier) {
         value = images.get(src) ?: withContext(Dispatchers.IO) {
             try {
                 if (remote(src)) {
-                    val connection = URL(src).openConnection()
-                    connection.setRequestProperty("User-Agent", "P-Rust/0.1 (${context.packageName}; +https://github.com/Yagiz243/framework-rust)")
-                    connection.connectTimeout = 15_000
-                    connection.readTimeout = 30_000
-                    connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+                    val request = Request.Builder().url(src)
+                        .header("User-Agent", "P-Rust/0.1 (${context.packageName}; +https://github.com/Yagiz243/framework-rust)")
+                    Network.call(request.build()).use { BitmapFactory.decodeStream(it.body!!.byteStream()) }
                 } else {
                     BitmapFactory.decodeFile(photoFile(context, src).path)
                 }
