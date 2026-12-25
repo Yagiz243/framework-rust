@@ -1,4 +1,4 @@
-# Framework mobile en Rust (étape 3)
+# Framework mobile en Rust (étape 4)
 
 - `ui/` : le framework (composants, messages, description de l'écran en JSON)
 - `compteur/` et `taches/` : les applications d’exemple
@@ -9,5 +9,8 @@ Tests : `cargo test`
 
 Page web : `rustup target add wasm32-unknown-unknown`, puis `sh web/construire.sh`
 
-Suite : un afficheur Android avec Jetpack Compose, qui utilisera les mêmes
-fonctions `ui_ptr`, `ui_len`, `ui_click`, `ui_input_buffer`, `ui_input`, `ui_saved_ptr`, `ui_saved_len` et `ui_load` à travers JNI.
+Android : `android/` affiche les mêmes applications avec Jetpack Compose.
+GitHub Actions compile les APK et les essaie dans un émulateur à chaque envoi ;
+les captures vont dans la branche `captures`.
+
+Suite : le backend en Rust, avec les types partagés, puis iOS avec SwiftUI.
