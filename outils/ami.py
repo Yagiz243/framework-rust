@@ -2,7 +2,8 @@
 import asyncio, json, time, urllib.error, urllib.request
 import websockets
 
-COMPTE = json.dumps({"nom": "Ben", "mot_de_passe": "motdepasse"}).encode()
+NUMERO = "+243998765432"
+COMPTE = json.dumps({"numero": NUMERO, "nom": "Ben", "mot_de_passe": "motdepasse"}).encode()
 
 
 def appel(chemin):
@@ -16,10 +17,12 @@ async def ecouter(session):
         print(time.strftime("%X"), "Ben est en ligne", flush=True)
         async for texte in lien:
             message = json.loads(texte)
-            if isinstance(message, dict) and message.get("Message", {}).get("a") == "Ben":
-                recu = message["Message"]
+            if isinstance(message, dict) and message.get("Message", {}).get("message", {}).get("a") == NUMERO:
+                recu = message["Message"]["message"]
+                await lien.send(json.dumps({"Lu": {"de": recu["de"]}}))
+                texte = recu["contenu"].get("Texte", "un fichier")
                 await asyncio.sleep(1)
-                await lien.send(json.dumps({"Envoyer": {"a": recu["de"], "texte": "Bien reçu : " + recu["texte"]}}))
+                await lien.send(json.dumps({"Envoyer": {"a": recu["de"], "contenu": {"Texte": "Bien reçu : " + texte}}}))
 
 
 async def main():

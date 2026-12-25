@@ -26,6 +26,8 @@ final class Device: NSObject {
     private let ok = 200, denied = 403, cancelled = 499, notDeclared = 501, unavailable = 503
 
     private var photoRequest: Int?
+    private var wantsVideo = false
+    private var recorder: AVAudioRecorder?
     private var placeRequests: [Int] = []
     private lazy var places: CLLocationManager = {
         let manager = CLLocationManager()
@@ -50,6 +52,18 @@ final class Device: NSObject {
             sockets.removeValue(forKey: request.text("name"))?.task.cancel(with: .normalClosure, reason: nil)
         case "take_photo": takePhoto(id)
         case "pick_photo": pickPhoto(id)
+        case "pick_video": pickPhoto(id, video: true)
+        case "record": record(id)
+        case "stop_record":
+            guard let recorder else { return reply(id, unavailable) }
+            let seconds = max(1, Int(recorder.currentTime.rounded())), name = recorder.url.lastPathComponent
+            endRecord()
+            reply(id, ok, Device.media(name, "audio/mp4", seconds))
+        case "cancel_record":
+            let file = recorder?.url
+            endRecord()
+            if let file { try? FileManager.default.removeItem(at: file) }
+        case "subscribe_push": reply(id, unavailable)
         case "delete_photo":
             if let file = Device.photo(request.text("photo")) { try? FileManager.default.removeItem(at: file) }
         case "notify": notify(id, request)
@@ -175,13 +189,18 @@ final class Device: NSObject {
 
     /// Le fichier d'une photo. Le nom vient de Rust : on refuse tout ce qui n'est pas un identifiant.
     nonisolated static func photo(_ name: String) -> URL? {
-        guard UUID(uuidString: name) != nil,
+        let parts = name.split(separator: ".", omittingEmptySubsequences: false)
+        guard let id = parts.first, UUID(uuidString: String(id)) != nil, parts.count <= 2,
+              parts.count == 1 || parts[1].allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }),
               let base = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         else { return nil }
         let folder = base.appendingPathComponent("photos", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder.appendingPathComponent("\(name).jpg")
+        return folder.appendingPathComponent(parts.count == 1 ? "\(name).jpg" : name)
     }
+
+    /// Une adresse Internet, ou un fichier gardé par l'application.
+    nonisolated static func source(_ src: String) -> URL? { src.contains("://") ? URL(string: src) : photo(src) }
 
     private func takePhoto(_ id: Int) {
         guard UIImagePickerController.isSourceTypeAvailable(.camera) else { return reply(id, unavailable) }
@@ -196,10 +215,38 @@ final class Device: NSObject {
         present(picker, for: id)
     }
 
-    private func pickPhoto(_ id: Int) {
+    nonisolated private static func media(_ name: String, _ mime: String, _ seconds: Int) -> Data {
+        Data("{\"id\":\"\(name)\",\"mime\":\"\(mime)\",\"seconds\":\(seconds)}".utf8)
+    }
+
+    private func record(_ id: Int) {
+        guard declared("micro") else { return reply(id, notDeclared) }
+        Task {
+            guard await AVAudioApplication.requestRecordPermission() else { return reply(id, denied) }
+            let settings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 64_000,
+            ]
+            try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, options: [.defaultToSpeaker])
+            try? AVAudioSession.sharedInstance().setActive(true)
+            guard let file = Device.photo(UUID().uuidString.lowercased() + ".m4a"),
+                  let new = try? AVAudioRecorder(url: file, settings: settings), new.record()
+            else { return reply(id, unavailable) }
+            recorder = new
+            reply(id, ok, Data("null".utf8))
+        }
+    }
+
+    private func endRecord() {
+        recorder?.stop()
+        recorder = nil
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+    }
+
+    private func pickPhoto(_ id: Int, video: Bool = false) {
         guard photoRequest == nil else { return reply(id, cancelled) }
         var settings = PHPickerConfiguration()
-        settings.filter = .images
+        settings.filter = video ? .videos : .images
+        wantsVideo = video
         let picker = PHPickerViewController(configuration: settings)
         picker.delegate = self
         present(picker, for: id)
@@ -291,6 +338,19 @@ extension Device: PHPickerViewControllerDelegate, UIImagePickerControllerDelegat
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true)
         guard let source = results.first?.itemProvider else { return finish(499) }
+        if wantsVideo {
+            source.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { file, _ in
+                let quicktime = file?.pathExtension.lowercased() == "mov"
+                let name = UUID().uuidString.lowercased() + (quicktime ? ".mov" : ".mp4")
+                // Le fichier prêté disparaît après cette fonction : on le copie tout de suite.
+                var saved = false
+                if let file, let target = Device.photo(name) { saved = (try? FileManager.default.copyItem(at: file, to: target)) != nil }
+                let body = saved ? Device.media(name, quicktime ? "video/quicktime" : "video/mp4", 0) : Data()
+                let status = saved ? 200 : 503
+                Task { @MainActor in self.finish(status, body) }
+            }
+            return
+        }
         source.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
             let image = data.flatMap { UIImage(data: $0) }
             Task { @MainActor in self.keep(image) }

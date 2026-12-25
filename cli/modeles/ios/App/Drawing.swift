@@ -198,6 +198,8 @@ struct Theme {
         ink = Color(hex: c.text("text"))
         accent = Color(hex: c.text("accent"))
         onAccent = Color(hex: c.text("on_accent"))
+        let value = UInt32(c.text("on_accent").dropFirst(), radix: 16) ?? 0
+        read = Color(hex: (value >> 16 & 255) + (value >> 8 & 255) > 255 ? "#8fdcff" : "#0b45d8")
         radius = node.number("radius")
         font = node.text("font")
         self.dark = dark
@@ -207,6 +209,8 @@ struct Theme {
     var soft: Color { ink.opacity(0.68) }
     var error: Color { Color(hex: dark ? "#ffb4ab" : "#b3261e") }
     var onHero: Color { dark ? ink : onAccent }
+    /// Coches lues : bleu clair sur une bulle foncée, bleu vif sur une bulle claire.
+    var read = Color.blue
 
     /// Grands aplats : la couleur vive fatigue les yeux en mode sombre.
     var hero: some View { ZStack { dark ? background : accent; dark ? accent.opacity(0.24) : Color.clear } }

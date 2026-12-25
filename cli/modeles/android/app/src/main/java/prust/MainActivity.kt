@@ -1,6 +1,5 @@
 package prust
 
-import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
@@ -29,22 +28,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -54,13 +52,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
@@ -192,7 +189,7 @@ private fun SystemBars(top: Color, bottom: Color) {
 // Dessins
 
 @Composable
-private fun icon(path: String): ImageVector = remember(path) {
+fun icon(path: String): ImageVector = remember(path) {
     ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
         .addPath(addPathNodes(path), fill = SolidColor(Color.Black)).build()
 }
@@ -338,19 +335,6 @@ private fun Question(w: JSONObject) {
             TextButton({ Bridge.click(w.id("no")) }) { Text(w.getString("cancel"), style = style("button"), color = colors.onSurface) }
         },
     )
-}
-
-@Composable
-private fun Photo(id: String, modifier: Modifier) {
-    val context = LocalContext.current
-    val image by produceState<ImageBitmap?>(null, id) {
-        value = withContext(Dispatchers.IO) {
-            BitmapFactory.decodeFile(photoFile(context, id).path)?.asImageBitmap()
-        }
-    }
-    Box(modifier) {
-        image?.let { Image(it, "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-    }
 }
 
 @Composable
@@ -547,9 +531,25 @@ private fun Node(w: JSONObject, modifier: Modifier = Modifier, section: Boolean 
                     contentColor = if (mine) colors.onPrimary else colors.onSurface,
                 ) {
                     Column(Modifier.padding(start = 13.dp, end = 13.dp, top = 9.dp, bottom = 7.dp), horizontalAlignment = Alignment.End) {
-                        Text(w.getString("text"))
+                        val inside = w.nodes()
+                        if (inside.isNotEmpty()) {
+                            Column(Modifier.width(250.dp).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                inside.forEach { Node(it) }
+                            }
+                        }
+                        if (w.getString("text").isNotEmpty()) Text(w.getString("text"))
                         if (at > 0) {
-                            Text(clock(at), style = style("caption").copy(fontSize = 12.sp, lineHeight = 16.sp), color = LocalContentColor.current.copy(alpha = 0.78f))
+                            val status = w.getInt("status")
+                            // Coches lues : bleu clair sur une bulle foncée, bleu vif sur une bulle claire.
+                            val read = hex(if (colors.onPrimary.luminance() > 0.5f) "#8fdcff" else "#0b45d8")
+                            val ticks = buildAnnotatedString {
+                                append(clock(at))
+                                if (status > 0) append(" ")
+                                withStyle(SpanStyle(color = if (status == 3) read else Color.Unspecified)) {
+                                    append(if (status > 1) "✓✓" else if (status == 1) "✓" else "")
+                                }
+                            }
+                            Text(ticks, style = style("caption").copy(fontSize = 12.sp, lineHeight = 16.sp), color = LocalContentColor.current.copy(alpha = 0.78f))
                         }
                     }
                 }
@@ -581,12 +581,19 @@ private fun Node(w: JSONObject, modifier: Modifier = Modifier, section: Boolean 
 
         "photo" -> {
             val size = w.getInt("size")
+            val click = w.id("click")
+            val whole = w.getBoolean("whole")
+            val box = if (size > 0) modifier.size(size.dp) else modifier.fillMaxWidth().height(w.getInt("height").dp)
             Photo(
-                w.getString("photo"),
-                (if (size > 0) modifier.size(size.dp) else modifier.fillMaxWidth().height(w.getInt("height").dp))
-                    .clip(RoundedCornerShape((radius * 0.72f).dp)).background(colors.surface),
+                w.getString("photo"), whole,
+                box.clip(RoundedCornerShape((radius * 0.72f).dp)).background(if (whole) Color.Transparent else colors.surface)
+                    .then(if (click != null) Modifier.clickable { Bridge.click(click) } else Modifier),
             )
         }
+
+        "audio" -> AudioView(w, modifier)
+        "video" -> VideoBox(w, modifier.clip(RoundedCornerShape((radius * 0.72f).dp)))
+        "map" -> MapBox(w, modifier.clip(RoundedCornerShape((radius * 0.72f).dp)))
 
         "button" -> {
             val click = w.id("click")

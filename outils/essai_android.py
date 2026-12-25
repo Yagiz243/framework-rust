@@ -168,35 +168,58 @@ attendre("Appeler Ben")
 time.sleep(1)
 capture("13-carnet")
 
-# La discussion : Ben est un ami automatique (outils/ami.py).
+# Palabre : Ben est un ami automatique (outils/ami.py).
+def ecrire(rang, texte):
+    champs = [b for _, c, b in textes() if c == "android.widget.EditText"]
+    toucher_bornes(champs[rang])
+    adb("shell", "input", "text", texte)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+
+
 lancer("discussion")
-attendre("Créer un compte")
-champs = [b for _, c, b in textes() if c == "android.widget.EditText"]
-toucher_bornes(champs[0])
-adb("shell", "input", "text", "Awa")
-adb("shell", "input", "keyevent", "KEYCODE_BACK")
-time.sleep(1)
-champs = [b for _, c, b in textes() if c == "android.widget.EditText"]
-toucher_bornes(champs[1])
-adb("shell", "input", "text", "motdepasse")
-adb("shell", "input", "keyevent", "KEYCODE_BACK")
-toucher("Créer un compte")
+attendre("M'inscrire")
+capture("23-inscription")
+ecrire(0, "0812345678")
+ecrire(1, "Awa")
+ecrire(2, "motdepasse")
+toucher("M'inscrire")
 attendre("Awa, en ligne")
-toucher_bornes(next(b for _, c, b in textes() if c == "android.widget.EditText"))
-adb("shell", "input", "text", "Ben")
-adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+toucher("Ajouter un numéro")
+time.sleep(1)
+ecrire(0, "0998765432")
+toucher("Chercher")
+toucher("Écrire à Ben")
 attendre("Dis bonjour à Ben !")
 toucher_bornes(next(b for _, c, b in textes() if c == "android.widget.EditText"))
 adb("shell", "input", "text", "Salut%sBen")
 toucher("Envoyer")
 attendre("Bien reçu : Salut Ben")
-time.sleep(1)
 attendre("Message")  # le champ reste visible au-dessus du clavier
-capture("21-discussion")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+time.sleep(1)
+toucher("Enregistrer un message vocal")
+toucher("While using the app")
+time.sleep(3)
+toucher("Envoyer le message vocal")
+toucher("Écouter")
+attendre("Bien reçu : un fichier")
+capture("24-vocal")
+toucher("Joindre un fichier")
+toucher("Position")
+toucher("While using the app")
+for _ in range(20):
+    adb("emu", "geo", "fix", "15.322", "-4.325")
+    time.sleep(1)
+    if any(t == "Ouvrir la carte" for t, _, _ in textes()):
+        break
+attendre("Ouvrir la carte")
+time.sleep(10)
+capture("25-carte")
 toucher("Retour")
 time.sleep(1)
-capture("22-conversations")
-print("Discussion : réussi.")
+capture("26-discussions")
+print("Palabre : réussi.")
 
 
 # Les fonctions du téléphone.

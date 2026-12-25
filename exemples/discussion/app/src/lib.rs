@@ -56,6 +56,8 @@ pub struct Palabre {
     en_attente: Vec<(String, Contenu)>,
     push: Push,
     cle_push: Option<String>,
+    /// Le navigateur prépare les notifications.
+    activation: bool,
 }
 
 /// Les notifications quand Palabre est fermée.
@@ -366,10 +368,14 @@ impl Palabre {
             corps.push(card([
                 text("Ne rate aucun message").style(Style::Heading),
                 text("Reçois une notification même quand Palabre est fermée."),
-                row([
-                    button("Plus tard").on_click(Msg::PasDePush),
-                    button("Activer").primary().on_click(Msg::ActiverPush),
-                ]),
+                if self.activation {
+                    loading()
+                } else {
+                    row([
+                        button("Plus tard").on_click(Msg::PasDePush),
+                        button("Activer").primary().on_click(Msg::ActiverPush),
+                    ])
+                },
             ]));
         }
         if self.conversations.is_empty() {
@@ -603,6 +609,7 @@ impl App for Palabre {
             }
             Msg::ActiverPush => {
                 self.erreur = None;
+                self.activation = true;
                 self.abonner(ctx);
             }
             Msg::PasDePush => self.push = Push::Refuse,
@@ -613,12 +620,16 @@ impl App for Palabre {
             }
             Msg::Abonne(Err(e)) => {
                 self.push = Push::Proposer;
+                self.activation = false;
                 self.erreur = Some(match e {
                     device::Error::Denied => "Notifications bloquées. Autorise-les pour ce site dans les réglages du navigateur.",
                     _ => "Sur iPhone : touche Partager, puis « Sur l'écran d'accueil ». Ouvre Palabre avec sa nouvelle icône, connecte-toi et réessaie.",
                 }.into());
             }
-            Msg::AbonnementGarde(Ok(_)) => self.push = Push::Actif,
+            Msg::AbonnementGarde(Ok(_)) => {
+                self.push = Push::Actif;
+                self.activation = false;
+            }
             Msg::Conversations(Ok(liste)) => self.conversations = liste,
             Msg::Ajouter => {
                 self.ajout = true;
@@ -641,6 +652,7 @@ impl App for Palabre {
             }
             Msg::AbonnementGarde(Err(e)) | Msg::Connecte(Err(e)) | Msg::Trouve(Err(e)) | Msg::Conversations(Err(e)) => {
                 self.attente = false;
+                self.activation = false;
                 self.echec(e, ctx);
             }
             Msg::Ouvrir(profil) => {
