@@ -2,86 +2,14 @@ name: Diagnostic
 on: push
 permissions:
   contents: write
-env:
-  ANDROID_USER_HOME: /home/runner/.android
+  actions: read
 jobs:
-  apk:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/cache/restore@v4
-        with: { path: ~/.android/debug.keystore, key: signature-essai-v2, fail-on-cache-miss: true }
-      - run: |
-          cargo install --path cli
-          cd exemples/discussion/app && PALABRE_SERVEUR=https://palabre-4ja8.onrender.com p-rust build android
-          cp ../../../target/p-rust/discussion.apk "$GITHUB_WORKSPACE/palabre-test.apk"
-          # Version d'essai : tout passe par le navigateur, avec le serveur de cette machine.
-          cd "$GITHUB_WORKSPACE"; sed -i 's/const val FIRST = 0/const val FIRST = 2/' cli/modeles/android/app/src/main/java/prust/Network.kt
-          cargo install --path cli
-          cd exemples/discussion/app && p-rust build android
-          cp ../../../target/p-rust/discussion.apk "$GITHUB_WORKSPACE/navigateur.apk"
-          cd "$GITHUB_WORKSPACE" && cargo build -p discussion-serveur && cp target/debug/discussion-serveur serveur
-      - uses: actions/upload-artifact@v4
-        with: { name: apk, path: "palabre-test.apk\nnavigateur.apk\nserveur" }
-  app:
-    needs: apk
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        cas: [coupe, complet]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: apk }
-      - run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          mkdir -p captures
-          if [ ${{ matrix.cas }} = coupe ]; then
-            mv palabre-test.apk palabre.apk
-            sudo nohup python3 coupeur.py > coupeur.log 2>&1 &
-            sudo iptables -t nat -A OUTPUT -p tcp -d 216.24.57.0/24 --dport 443 -m owner ! --uid-owner 0 -j REDIRECT --to-ports 8443
-            sleep 1; echo "RESULTAT curl : $(curl -sS https://palabre-4ja8.onrender.com/sante 2>&1)"
-          else
-            mv navigateur.apk palabre.apk; pip install -q --break-system-packages websockets; chmod +x serveur
-            nohup ./serveur > serveur.log 2>&1 &
-            sleep 2; nohup python3 outils/ami.py > ami.log 2>&1 &
-          fi
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          script: python3 ${{ matrix.cas == 'coupe' && 'diag.py' || 'complet.py' }}
-      - if: always()
-        run: echo "RESULTAT $(sort coupeur.log 2>/dev/null | uniq -c | tr '\n' ';')"
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: "captures-${{ matrix.cas }}", path: "captures\ndiag.png" }
-  image:
-    needs: app
-    if: always()
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { path: images, pattern: "captures-*", merge-multiple: true }
-      - run: |
-          git config user.name diag; git config user.email diag@users.noreply.github.com
-          git checkout -q --orphan diagnostic-image; git rm -rfq --cached .; git add -f images; git commit -qm image; git push -qf origin diagnostic-image
   publier:
-    needs: app
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: apk }
+        with: { name: apk, run-id: 51848229468, github-token: "${{ github.token }}" }
       - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
-        run: gh release upload essai palabre-test.apk --clobber
+        run: |
+          sha256sum palabre-test.apk | sed 's/^/RESULTAT /'
+          gh release upload essai palabre-test.apk --clobber
