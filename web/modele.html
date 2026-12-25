@@ -4,10 +4,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffc91f,#122a33);--ink:light-dark(#14212b,#f4f7f5);--btn:light-dark(#14212b,#ffc91f);--on:light-dark(#fff,#14212b);--low:light-dark(#fff,#0a1a20)}
+:root{color-scheme:light dark;--bg:light-dark(#ffc91f,#122a33);--ink:light-dark(#14212b,#f4f7f5);--btn:light-dark(#14212b,#ffc91f);--on:light-dark(#fff,#14212b);--low:light-dark(#fff,#0a1a20);--r:30px;--font:Outfit,system-ui,sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Outfit,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 var(--font);overflow-x:clip}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <style>
@@ -21,17 +21,16 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Outfit,system
 .bar button{min-height:46px;padding:0 18px;font-size:16px}
 .screen p{text-align:start!important}.screen .column{max-width:none;align-items:stretch}
 .field{display:grid;gap:6px;font-size:15px;font-weight:600}
-.field input,.field textarea{font:400 18px Outfit,system-ui,sans-serif;width:100%;min-height:54px;padding:13px 16px;border:2px solid var(--ink);border-radius:16px;background:var(--low);color:var(--ink);resize:vertical}
+.field input,.field textarea{font:400 18px var(--font);width:100%;min-height:54px;padding:13px 16px;border:2px solid var(--ink);border-radius:calc(var(--r)*.55);background:var(--low);color:var(--ink);resize:vertical}
 .field textarea{min-height:130px}
 .list{display:grid;gap:10px}
-.item{display:flex;align-items:center;background:var(--low);border-radius:18px;padding-inline-start:6px}
+.item{display:flex;align-items:center;background:var(--low);border-radius:calc(var(--r)*.6);padding-inline-start:6px}
 .item input{appearance:none;flex:none;width:28px;height:28px;margin:12px;border:2px solid var(--ink);border-radius:50%;cursor:pointer}
 .item input:checked{background:radial-gradient(var(--ink) 45%,transparent 50%)}
-.item button{flex:1;border:0;border-radius:18px;text-align:start;font-weight:400;padding:14px 16px 14px 4px;overflow-wrap:anywhere}
-.item input:checked+button{text-decoration:line-through;opacity:.7}
+.item button{flex:1;border:0;border-radius:calc(var(--r)*.6);text-align:start;font-weight:400;padding:14px 16px 14px 4px;overflow-wrap:anywhere}
 input:focus-visible,textarea:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .display{font-size:clamp(120px,44vw,210px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
-button{font:600 18px Outfit,system-ui,sans-serif;min-height:60px;padding:0 22px;border-radius:30px;border:2px solid var(--ink);background:none;color:var(--ink);touch-action:manipulation;cursor:pointer}
+button{font:600 18px var(--font);min-height:60px;padding:0 22px;border-radius:var(--r);border:2px solid var(--ink);background:none;color:var(--ink);touch-action:manipulation;cursor:pointer}
 button.primary{background:var(--btn);border-color:var(--btn);color:var(--on)}
 button:active{transform:scale(.97)}button:disabled{opacity:.6;border-style:dashed;cursor:default}
 button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
@@ -59,10 +58,25 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
   // Lire ptr et len avant memory.buffer : le premier appel peut agrandir la mémoire.
   const read=()=>{const p=x.ui_ptr(),n=x.ui_len();return JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer,p,n)))};
   const click=id=>{if(id!=null){x.ui_click(id);draw()}};
-  const input=(id,text)=>{
-    if(id==null)return;
+  const write=text=>{
     const b=new TextEncoder().encode(text),p=x.ui_input_buffer(b.length);
-    new Uint8Array(x.memory.buffer,p,b.length).set(b);x.ui_input(id);draw()};
+    new Uint8Array(x.memory.buffer,p,b.length).set(b)};
+  const input=(id,text)=>{if(id==null)return;write(text);x.ui_input(id);draw()};
+
+  // Enregistrement : le navigateur garde le texte que Rust lui donne.
+  const key='framework-rust:@@APP@@';let last='';
+  const load=()=>{try{const s=localStorage.getItem(key);if(s){write(s);x.ui_load()}}catch{}};
+  const save=()=>{
+    const p=x.ui_saved_ptr(),n=x.ui_saved_len();if(!n)return;
+    const s=new TextDecoder().decode(new Uint8Array(x.memory.buffer,p,n));
+    if(s!==last)try{localStorage.setItem(key,s);last=s}catch{}};
+
+  const fonts={sans:'Outfit,system-ui,sans-serif',serif:'ui-serif,Georgia,serif',mono:'ui-monospace,Menlo,monospace'};
+  const theme=t=>{
+    const st=document.documentElement.style;
+    for(const[v,k]of Object.entries({bg:'background',low:'surface',ink:'text',btn:'accent',on:'on_accent'}))
+      st.setProperty('--'+v,`light-dark(${t.light[k]},${t.dark[k]})`);
+    st.setProperty('--r',t.radius+'px');st.setProperty('--font',fonts[t.font])};
   const el=(tag,cls)=>{const e=document.createElement(tag);if(cls)e.className=cls;return e};
 
   // Chaque composant : make crée l'élément, set le met à jour. e.w est sa dernière description.
@@ -84,7 +98,7 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
       make(){
         const e=el('div','item'),c=el('input'),b=el('button');c.type='checkbox';e.append(c,b);
         c.onchange=()=>click(e.w.toggle);b.onclick=()=>click(e.w.click);return e},
-      set(e,w){const[c,b]=e.children;c.checked=w.checked;c.disabled=w.toggle===null;c.ariaLabel='Fait : '+w.title;b.textContent=w.title;b.disabled=w.click===null}},
+      set(e,w){const[c,b]=e.children;c.checked=w.checked;c.disabled=w.toggle===null;c.ariaLabel=w.title;b.textContent=w.title;b.disabled=w.click===null}},
     screen:{
       make(){
         const e=el('div','screen'),h=el('div','bar'),b=el('button'),t=el('h1'),c=el('div','column');
@@ -101,12 +115,15 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
     while(e.children.length>list.length)e.lastElementChild.remove()};
   let title;
   const draw=()=>{
-    const tree=read();
+    const all=read(),tree=all.root;
+    theme(all.theme);
     children(app,[tree]);
     if(title!==undefined&&tree.title!==title)scrollTo(0,0);
     title=tree.title;
-    out.textContent=JSON.stringify(tree,null,2)};
+    out.textContent=JSON.stringify(all,null,2);
+    save()};
   app.replaceChildren();
+  load();
   draw();
 }).catch(e=>{app.textContent='Le module Rust ne s\'est pas chargé : '+e.message});
 }
