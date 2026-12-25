@@ -7,7 +7,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-serde = "1"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # Le pont Android ; toujours compilé sauf pour le web, donc vérifié aussi sur ordinateur.
