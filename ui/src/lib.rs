@@ -1,6 +1,9 @@
 //! Le coeur du framework : l'application décrit son écran en Rust,
 //! et un afficheur (web aujourd'hui, Jetpack Compose ensuite) le dessine.
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod jni;
+
 /// Une application : un état, des messages, et une vue.
 pub trait App: Default {
     type Msg: Clone;
@@ -460,5 +463,7 @@ macro_rules! export_app {
         pub extern "C" fn ui_load() {
             RUNTIME.with(|r| r.borrow_mut().load())
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        $crate::export_jni!();
     };
 }

@@ -1,1 +1,6 @@
 target/
+jniLibs/
+.gradle/
+build/
+captures/
+local.properties
