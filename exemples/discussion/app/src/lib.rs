@@ -58,6 +58,13 @@ pub struct Palabre {
     cle_push: Option<String>,
     /// Le navigateur prépare les notifications.
     activation: bool,
+    /// L'inscription ou la connexion part dès que le serveur répond.
+    a_valider: bool,
+    /// On attend la réponse du serveur à « tu es là ? ».
+    sonde: bool,
+    essais: u32,
+    /// Le serveur met du temps : on l'explique.
+    lent: bool,
 }
 
 /// Les notifications quand Palabre est fermée.
@@ -85,6 +92,9 @@ pub enum Msg {
     Texte(String),
     Basculer,
     Valider,
+    Sonder,
+    Sante(Result<String, Error>),
+    Lent,
     Connecte(Result<Session, Error>),
     Quitter,
     Direct(Event),
@@ -187,6 +197,23 @@ impl Palabre {
         if self.session.is_some() {
             ctx.connect("direct", format!("{}/direct", SERVEUR.replacen("http", "ws", 1)), Msg::Direct);
         }
+    }
+
+    /// Un hébergement gratuit s'endort : cette petite demande le réveille.
+    fn sonder(&mut self, ctx: &mut Ctx<Msg>) {
+        self.sonde = true;
+        ctx.send(Request::get(format!("{SERVEUR}/sante")), |r| Msg::Sante(r.text()));
+    }
+
+    fn soumettre(&self, ctx: &mut Ctx<Msg>) {
+        let (numero, mot_de_passe) = (self.numero.clone(), self.mot_de_passe.clone());
+        let requete = if self.inscription {
+            Request::post(format!("{SERVEUR}/inscription"))
+                .json(&Inscription { numero, nom: self.nom.clone(), mot_de_passe })
+        } else {
+            Request::post(format!("{SERVEUR}/connexion")).json(&Connexion { numero, mot_de_passe })
+        };
+        ctx.send(requete, |r| Msg::Connecte(r.json()));
     }
 
     fn requete(&self, r: Request) -> Request {
@@ -354,6 +381,10 @@ impl Palabre {
         self.montrer_erreur(&mut corps);
         if self.attente {
             corps.push(loading());
+            if self.lent {
+                let texte = "Le serveur se réveille. Ça peut prendre une minute, garde Palabre ouverte.";
+                corps.push(text(texte).center().animate(Animation::Fade));
+            }
         } else {
             corps.push(button(action).primary().on_click(Msg::Valider));
             corps.push(button(question).on_click(Msg::Basculer));
@@ -524,6 +555,9 @@ impl App for Palabre {
 
     fn start(&mut self, ctx: &mut Ctx<Msg>) {
         self.inscription = self.session.is_none();
+        if self.inscription {
+            self.sonder(ctx);
+        }
         self.rejoindre(ctx);
     }
 
@@ -563,14 +597,35 @@ impl App for Palabre {
                 }
                 self.attente = true;
                 self.erreur = None;
-                let (numero, mot_de_passe) = (self.numero.clone(), self.mot_de_passe.clone());
-                let requete = if self.inscription {
-                    Request::post(format!("{SERVEUR}/inscription"))
-                        .json(&Inscription { numero, nom: self.nom.clone(), mot_de_passe })
-                } else {
-                    Request::post(format!("{SERVEUR}/connexion")).json(&Connexion { numero, mot_de_passe })
-                };
-                ctx.send(requete, |r| Msg::Connecte(r.json()));
+                self.a_valider = true;
+                self.essais = 0;
+                ctx.after(2500, Msg::Lent);
+                if !self.sonde {
+                    self.sonder(ctx);
+                }
+            }
+            Msg::Sonder => self.sonder(ctx),
+            Msg::Lent => self.lent = self.a_valider,
+            // L'hébergeur peut répondre à la place du serveur : on attend bien « ok ».
+            Msg::Sante(Ok(reponse)) if reponse.trim() == "ok" => {
+                self.sonde = false;
+                self.lent = false;
+                if std::mem::take(&mut self.a_valider) {
+                    self.soumettre(ctx);
+                }
+            }
+            Msg::Sante(_) => {
+                self.essais += 1;
+                if self.essais < 8 {
+                    ctx.after(3000, Msg::Sonder);
+                    return;
+                }
+                self.sonde = false;
+                self.lent = false;
+                if std::mem::take(&mut self.a_valider) {
+                    self.attente = false;
+                    self.echec(Error::Unreachable, ctx);
+                }
             }
             Msg::Connecte(Ok(session)) => {
                 *self = Palabre { session: Some(session), push: self.push, ..Palabre::default() };
@@ -897,6 +952,30 @@ mod tests {
         assert!(app.en_ligne);
         ctx.answer(Response::new(200, "[]"));
         (app, ctx)
+    }
+
+    #[test]
+    fn attend_le_reveil_du_serveur() {
+        let (mut app, mut ctx) = (Palabre::default(), Ctx::default());
+        app.start(&mut ctx);
+        app.numero = "0810000001".into();
+        app.update(Msg::Valider, &mut ctx);
+        // Le serveur dort, puis l'hébergeur montre sa page d'attente, puis Palabre répond.
+        let (_, msg) = ctx.answer(Response::new(0, ""));
+        assert_eq!(vide(&mut ctx), Device::Wait(2500));
+        app.update(msg, &mut ctx);
+        app.update(Msg::Lent, &mut ctx);
+        assert!(app.attente && app.lent && app.erreur.is_none());
+        for (statut, corps) in [(200, "<html>"), (200, "ok")] {
+            assert_eq!(vide(&mut ctx), Device::Wait(3000));
+            app.update(Msg::Sonder, &mut ctx);
+            let (_, msg) = ctx.answer(Response::new(statut, corps));
+            app.update(msg, &mut ctx);
+        }
+        let (requete, msg) = ctx.answer(Response::new(409, "Ce numéro a déjà un compte."));
+        assert!(requete.url.ends_with("/inscription"));
+        app.update(msg, &mut ctx);
+        assert!(!app.attente && app.erreur.is_some());
     }
 
     #[test]
