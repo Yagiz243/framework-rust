@@ -276,7 +276,8 @@ private fun Screen(w: JSONObject) {
         bottomBar = { if (docked) Dock(footer, tabs) },
     ) { bars ->
         Column(
-            Modifier.padding(bars).consumeWindowInsets(bars).imePadding().fillMaxSize()
+            Modifier.padding(bars).consumeWindowInsets(bars).imePadding()
+                .then(if (docked) Modifier else Modifier.navigationBarsPadding()).fillMaxSize()
                 .verticalScroll(rememberScrollState()),
         ) {
             if (cover != null) Cover(w, cover)
@@ -296,7 +297,6 @@ private fun Screen(w: JSONObject) {
                     Node(child, if (section) Modifier.padding(top = 8.dp) else Modifier, section)
                 }
             }
-            if (!docked) Spacer(Modifier.navigationBarsPadding())
         }
     }
 }
