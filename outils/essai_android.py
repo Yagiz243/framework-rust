@@ -25,7 +25,7 @@ def attendre(texte):
     for _ in range(15):
         vus = textes()
         for t, _, bornes in vus:
-            if t == texte:
+            if t and t.casefold() == texte.casefold():
                 return bornes
         time.sleep(1)
     capture("echec")
@@ -172,7 +172,7 @@ capture("13-carnet")
 def toucher_loin(texte):
     for _ in range(6):
         for t, _, bornes in textes():
-            if t == texte:
+            if t and t.casefold() == texte.casefold():
                 return toucher_bornes(bornes)
         adb("shell", "input", "swipe", "540", "1500", "540", "900", "300")
         time.sleep(1)
@@ -238,7 +238,7 @@ try:
     toucher("Prendre")
     time.sleep(6)
     for t, _, bornes in textes():
-        if t in ("NEXT", "Next", "While using the app", "Allow"):
+        if t and t.casefold() in ("next", "while using the app", "allow"):
             toucher_bornes(bornes)
             time.sleep(2)
     toucher("Shutter")
