@@ -5,8 +5,20 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  ANDROID_USER_HOME: /home/runner/.android
 jobs:
+  # Garde la même signature d'essai d'une version à l'autre : sans ça, Android refuse les mises à jour.
+  signature:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/cache@v4
+        with: { path: ~/.android/debug.keystore, key: signature-essai-v2 }
+      - run: |
+          mkdir -p ~/.android
+          test -f ~/.android/debug.keystore || keytool -genkeypair -keystore ~/.android/debug.keystore -storetype pkcs12 -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Essai P-Rust"
   apk:
+    needs: signature
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -14,9 +26,8 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-      # Garde la même signature d'essai d'une version à l'autre.
-      - uses: actions/cache@v4
-        with: { path: ~/.android/debug.keystore, key: signature-essai-v1 }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/.android/debug.keystore, key: signature-essai-v2, fail-on-cache-miss: true }
       - name: Tests Rust
         run: cargo test --workspace
       - name: Installer l'outil p-rust
