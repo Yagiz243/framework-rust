@@ -1,4 +1,4 @@
-# Framework mobile en Rust (étape 4)
+# Framework mobile en Rust (étape 5)
 
 - `ui/` : le framework (composants, messages, description de l'écran en JSON)
 - `compteur/`, `taches/` et `boutique/` : les applications d’exemple
