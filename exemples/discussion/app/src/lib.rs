@@ -63,6 +63,8 @@ pub struct Palabre {
     /// On attend la réponse du serveur à « tu es là ? ».
     sonde: bool,
     essais: u32,
+    /// L'inscription ou la connexion envoyée sans réponse : elle est peut-être arrivée quand même.
+    sans_reponse: u32,
     /// Le serveur met du temps : on l'explique.
     lent: bool,
 }
@@ -93,6 +95,7 @@ pub enum Msg {
     Basculer,
     Valider,
     Sonder,
+    Soumettre,
     Sante(Result<String, Error>),
     Lent,
     Connecte(Result<Session, Error>),
@@ -243,7 +246,7 @@ impl Palabre {
             Error::Status(401, _) if self.session.is_some() => {
                 return self.quitter(Some("Ta session est terminée. Reconnecte-toi.".into()), ctx);
             }
-            Error::Unreachable => "Serveur injoignable. Vérifie ta connexion.".into(),
+            Error::Unreachable => "Serveur injoignable. Essaie un autre réseau : Wi-Fi ou données mobiles.".into(),
             Error::Status(413, _) => "Ce fichier est trop lourd : 16 Mo au plus.".into(),
             Error::Status(500.., _) | Error::Invalid(_) => "Le serveur a eu un problème.".into(),
             Error::Status(_, message) => message,
@@ -382,7 +385,7 @@ impl Palabre {
         if self.attente {
             corps.push(loading());
             if self.lent {
-                let texte = "Le serveur se réveille. Ça peut prendre une minute, garde Palabre ouverte.";
+                let texte = "Le serveur met du temps à répondre. Garde Palabre ouverte, on réessaie.";
                 corps.push(text(texte).center().animate(Animation::Fade));
             }
         } else {
@@ -599,12 +602,14 @@ impl App for Palabre {
                 self.erreur = None;
                 self.a_valider = true;
                 self.essais = 0;
+                self.sans_reponse = 0;
                 ctx.after(2500, Msg::Lent);
                 if !self.sonde {
                     self.sonder(ctx);
                 }
             }
             Msg::Sonder => self.sonder(ctx),
+            Msg::Soumettre => self.soumettre(ctx),
             Msg::Lent => self.lent = self.a_valider,
             // L'hébergeur peut répondre à la place du serveur : on attend bien « ok ».
             Msg::Sante(Ok(reponse)) if reponse.trim() == "ok" => {
@@ -626,6 +631,17 @@ impl App for Palabre {
                     self.attente = false;
                     self.echec(Error::Unreachable, ctx);
                 }
+            }
+            // Un réseau qui coupe : on renvoie, sans rien demander.
+            Msg::Connecte(Err(Error::Unreachable)) if self.sans_reponse < 5 => {
+                self.sans_reponse += 1;
+                self.lent = true;
+                ctx.after(2000, Msg::Soumettre);
+            }
+            // La première inscription était passée : il reste à se connecter.
+            Msg::Connecte(Err(Error::Status(409, _))) if self.inscription && self.sans_reponse > 0 => {
+                self.inscription = false;
+                self.soumettre(ctx);
             }
             Msg::Connecte(Ok(session)) => {
                 *self = Palabre { session: Some(session), push: self.push, ..Palabre::default() };
@@ -708,6 +724,7 @@ impl App for Palabre {
             Msg::AbonnementGarde(Err(e)) | Msg::Connecte(Err(e)) | Msg::Trouve(Err(e)) | Msg::Conversations(Err(e)) => {
                 self.attente = false;
                 self.activation = false;
+                self.lent = false;
                 self.echec(e, ctx);
             }
             Msg::Ouvrir(profil) => {
@@ -976,6 +993,27 @@ mod tests {
         assert!(requete.url.ends_with("/inscription"));
         app.update(msg, &mut ctx);
         assert!(!app.attente && app.erreur.is_some());
+    }
+
+    #[test]
+    fn insiste_quand_le_reseau_coupe() {
+        let (mut app, mut ctx) = (Palabre::default(), Ctx::default());
+        app.start(&mut ctx);
+        app.numero = "0810000001".into();
+        app.update(Msg::Valider, &mut ctx);
+        let (_, msg) = ctx.answer(Response::new(200, "ok"));
+        vide(&mut ctx);
+        app.update(msg, &mut ctx);
+        // L'inscription arrive au serveur, mais sa réponse se perd.
+        let (_, msg) = ctx.answer(Response::new(0, ""));
+        app.update(msg, &mut ctx);
+        assert!(app.attente && app.erreur.is_none());
+        assert_eq!(vide(&mut ctx), Device::Wait(2000));
+        app.update(Msg::Soumettre, &mut ctx);
+        let (_, msg) = ctx.answer(Response::new(409, "déjà inscrit"));
+        app.update(msg, &mut ctx);
+        let (requete, _) = ctx.answer(Response::new(200, ""));
+        assert!(requete.url.ends_with("/connexion"));
     }
 
     #[test]
