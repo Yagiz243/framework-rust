@@ -1,0 +1,22 @@
+[package]
+name = "discussion"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+p-rust = { path = "../../../p-rust" }
+discussion-types = { path = "../types" }
+comptes-types = { path = "../../comptes/types" }
+serde = "1"
+serde_json = "1"
+
+[package.metadata.p-rust]
+nom = "Palabre"
+id = "framework.rust.discussion"
+couleur = "#0B6E4F"
+description = "Une discussion en temps réel, avec son serveur en Rust."
+permissions = ["notifications"]

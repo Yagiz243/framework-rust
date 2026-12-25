@@ -3,18 +3,6 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Serialize, Deserialize)]
-pub struct Identifiants {
-    pub nom: String,
-    pub mot_de_passe: String,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-pub struct Session {
-    pub nom: String,
-    pub jeton: String,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
 pub struct NouvelleNote {
     pub texte: String,
 }

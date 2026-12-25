@@ -1,0 +1,68 @@
+name: iOS
+on:
+  push:
+    paths-ignore: ["docs/**", "README.md", "GUIDE.md", "LICENSE", "cli/modeles/android/**", "outils/essai_android.py", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulateur:
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer l'outil p-rust
+        run: |
+          xcodebuild -version
+          cargo install --path cli
+      - name: Installer les applications dans le simulateur
+        run: |
+          p-rust new premiere-app --framework p-rust
+          for app in exemples/compteur exemples/taches exemples/boutique exemples/telephone exemples/discussion/app premiere-app; do
+            (cd "$app" && p-rust run ios)
+          done
+      - name: Projet Xcode pour un vrai iPhone
+        run: |
+          cd exemples/compteur && p-rust build ios
+          cd ../../target/p-rust/ios/compteur
+          xcodebuild -quiet -project App.xcodeproj -target App -configuration Release -sdk iphoneos SYMROOT=build OBJROOT=build/obj CODE_SIGNING_ALLOWED=NO build
+      - name: Lancer le serveur de discussion et l'ami automatique
+        run: |
+          python3 -m venv /tmp/py && /tmp/py/bin/pip install --quiet websockets pillow
+          cargo build -p discussion-serveur
+          nohup ./target/debug/discussion-serveur > /tmp/serveur.log 2>&1 &
+          sleep 2
+          nohup /tmp/py/bin/python outils/ami.py > /tmp/ami.log 2>&1 &
+      - name: Essai dans le simulateur
+        run: |
+          mkdir -p /tmp/captures-ios
+          xcrun simctl location booted set -4.325,15.322
+          xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100
+          UDID=$(xcrun simctl list devices booted --json | python3 -c 'import json,sys; print([a["udid"] for l in json.load(sys.stdin)["devices"].values() for a in l][0])')
+          cd outils/ios
+          xcodebuild test -project Essai.xcodeproj -scheme Essai -destination "id=$UDID" -derivedDataPath /tmp/essai CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|Test Case|Executed|failed|TEST" 
+          exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captures-ios, path: /tmp/captures-ios, if-no-files-found: ignore }
+  # Range les captures dans la branche `captures-ios`, visible depuis un téléphone.
+  captures:
+    needs: simulateur
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: captures-ios, path: captures }
+      - name: Remplacer la branche captures-ios
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd captures
+          git init -q -b captures-ios
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- *.png
+          git commit -qm "Captures de ${{ github.sha }}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" captures-ios

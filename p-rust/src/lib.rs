@@ -7,11 +7,13 @@ pub mod jni;
 
 pub mod device;
 pub mod http;
+pub mod live;
 
 use device::{Device, Notification, Photo, Position};
 use http::{Request, Response};
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// Une illustration faite de formes pleines. Elle reste nette à toutes les tailles.
 #[derive(Clone, Debug)]
@@ -90,15 +92,17 @@ enum Call {
 }
 
 type Reply<M> = Box<dyn FnOnce(Response) -> M>;
+type Listener<M> = Rc<dyn Fn(live::Event) -> M>;
 
 /// Ce qu'une application peut demander au téléphone pendant `update`.
 pub struct Ctx<M> {
     calls: Vec<(Call, Option<Reply<M>>)>,
+    listeners: HashMap<String, Listener<M>>,
 }
 
 impl<M> Default for Ctx<M> {
     fn default() -> Self {
-        Ctx { calls: Vec::new() }
+        Ctx { calls: Vec::new(), listeners: HashMap::new() }
     }
 }
 
@@ -187,6 +191,43 @@ impl<M> Ctx<M> {
     /// Fait une petite vibration.
     pub fn vibrate(&mut self) {
         self.tell(Device::Vibrate);
+    }
+
+    /// Renvoie ce message plus tard, tant que l'application est ouverte.
+    pub fn after(&mut self, milliseconds: u32, msg: M)
+    where
+        M: 'static,
+    {
+        self.ask(Device::Wait(milliseconds), |_| msg);
+    }
+
+    /// Ouvre une connexion en temps réel (`wss://…`). `name` la distingue des autres :
+    /// une nouvelle connexion du même nom remplace l'ancienne.
+    pub fn connect(
+        &mut self,
+        name: &str,
+        url: impl Into<String>,
+        listener: impl Fn(live::Event) -> M + 'static,
+    ) {
+        self.listeners.insert(name.to_string(), Rc::new(listener));
+        self.tell(Device::Connect { name: name.to_string(), url: url.into() });
+    }
+
+    /// Envoie une valeur en JSON sur une connexion ouverte. Elle est perdue si la connexion est coupée.
+    pub fn emit(&mut self, name: &str, value: &impl serde::Serialize) {
+        let text = serde_json::to_string(value).expect("valeur impossible à écrire en JSON");
+        self.tell(Device::Emit { name: name.to_string(), text });
+    }
+
+    /// Ferme une connexion. Plus aucun événement n'arrive ensuite.
+    pub fn disconnect(&mut self, name: &str) {
+        self.listeners.remove(name);
+        self.tell(Device::Disconnect(name.to_string()));
+    }
+
+    /// Pour les tests : simule un événement sur une connexion.
+    pub fn event(&self, name: &str, event: live::Event) -> M {
+        self.listeners[name](event)
     }
 
     /// Pour les tests : retire la première requête Internet et y répond.
@@ -295,6 +336,7 @@ pub enum Widget<M> {
         footer: Vec<Widget<M>>,
         tabs: Vec<Tab<M>>,
         dialog: Option<Dialog<M>>,
+        stick: bool,
     },
     /// Bloc sur fond coloré, qu'on peut rendre cliquable.
     Card { children: Vec<Widget<M>>, primary: bool, on_click: Option<M> },
@@ -315,6 +357,12 @@ pub enum Widget<M> {
     Loading,
     /// Petite étiquette d'état.
     Tag(String),
+    /// Bouton rond avec une icône.
+    IconButton { icon: Icon, label: String, primary: bool, on_click: Option<M> },
+    /// Message d'une conversation, à droite s'il est de l'utilisateur.
+    Bubble { text: String, mine: bool, at: Option<i64> },
+    /// Heure ou date, dans le fuseau du téléphone.
+    Time(i64),
     /// Rond avec les initiales d'une personne.
     Avatar(String),
     /// Ligne de menu avec une icône.
@@ -397,6 +445,10 @@ pub enum Icon {
     Bell,
     Receipt,
     Logout,
+    Send,
+    Chat,
+    Add,
+    Delete,
 }
 
 impl Icon {
@@ -412,6 +464,10 @@ impl Icon {
             Icon::FavoriteOutline => "M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z",
             Icon::Bell => "M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z",
             Icon::Receipt => "M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z",
+            Icon::Send => "M2.01 21L23 12 2.01 3 2 10l15 2-15 2z",
+            Icon::Chat => "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z",
+            Icon::Add => "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z",
+            Icon::Delete => "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z",
             Icon::Logout => "M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z",
         }
     }
@@ -475,6 +531,7 @@ pub fn screen<M>(title: impl ToString, body: impl Into<Vec<Widget<M>>>) -> Widge
         footer: Vec::new(),
         tabs: Vec::new(),
         dialog: None,
+        stick: false,
     }
 }
 
@@ -516,6 +573,20 @@ pub fn loading<M>() -> Widget<M> {
 
 pub fn tag<M>(label: impl ToString) -> Widget<M> {
     Widget::Tag(label.to_string())
+}
+
+/// `label` sert aux lecteurs d'écran.
+pub fn icon_button<M>(icon: Icon, label: impl ToString) -> Widget<M> {
+    Widget::IconButton { icon, label: label.to_string(), primary: false, on_click: None }
+}
+
+pub fn bubble<M>(text: impl ToString, mine: bool) -> Widget<M> {
+    Widget::Bubble { text: text.to_string(), mine, at: None }
+}
+
+/// `at` compte les secondes depuis 1970 (heure Unix).
+pub fn time<M>(at: i64) -> Widget<M> {
+    Widget::Time(at)
 }
 
 pub fn avatar<M>(name: &str) -> Widget<M> {
@@ -650,6 +721,22 @@ impl<M> Widget<M> {
         self
     }
 
+    /// Heure d'un message (secondes depuis 1970).
+    pub fn at(mut self, time: i64) -> Self {
+        if let Widget::Bubble { at, .. } = &mut self {
+            *at = Some(time);
+        }
+        self
+    }
+
+    /// L'écran s'ouvre en bas et suit les nouveaux éléments, comme une conversation.
+    pub fn stick_to_bottom(mut self) -> Self {
+        if let Widget::Screen { stick, .. } = &mut self {
+            *stick = true;
+        }
+        self
+    }
+
     /// Pose une question par-dessus l'écran.
     pub fn dialog(mut self, new: Dialog<M>) -> Self {
         if let Widget::Screen { dialog, .. } = &mut self {
@@ -668,7 +755,9 @@ impl<M> Widget<M> {
 
     /// Met un bouton ou une carte en avant.
     pub fn primary(mut self) -> Self {
-        if let Widget::Button { primary, .. } | Widget::Card { primary, .. } = &mut self {
+        if let Widget::Button { primary, .. } | Widget::Card { primary, .. }
+        | Widget::IconButton { primary, .. } = &mut self
+        {
             *primary = true;
         }
         self
@@ -679,7 +768,8 @@ impl<M> Widget<M> {
     pub fn on_click(mut self, msg: M) -> Self {
         if let Widget::Button { on_click, .. } | Widget::Item { on_click, .. }
         | Widget::Card { on_click, .. }
-        | Widget::MenuItem { on_click, .. } = &mut self {
+        | Widget::MenuItem { on_click, .. }
+        | Widget::IconButton { on_click, .. } = &mut self {
             *on_click = Some(msg);
         }
         self
@@ -741,6 +831,8 @@ pub struct Runtime<A: App> {
     ctx: Ctx<A::Msg>,
     requests: String,
     waiting: HashMap<u32, Reply<A::Msg>>,
+    /// Le nom de chaque connexion ouverte, par numéro de demande.
+    connections: HashMap<u32, String>,
     next_request: u32,
 }
 
@@ -751,6 +843,7 @@ impl<A: App> Default for Runtime<A> {
             ctx: Ctx::default(),
             requests: String::new(),
             waiting: HashMap::new(),
+            connections: HashMap::new(),
             next_request: 0,
         };
         rt.render();
@@ -813,6 +906,9 @@ impl<A: App> Runtime<A> {
             if i > 0 {
                 self.requests.push(',');
             }
+            if let Call::Device(Device::Connect { name, .. }) = &call {
+                self.connections.insert(self.next_request, name.clone());
+            }
             self.requests.push_str(&match call {
                 Call::Http(request) => request.to_json(self.next_request),
                 Call::Device(device) => device.to_json(self.next_request),
@@ -835,6 +931,22 @@ impl<A: App> Runtime<A> {
         if let Some(reply) = self.waiting.remove(&id) {
             let body = String::from_utf8_lossy(&self.input).into_owned();
             self.update(reply(Response { status, body }));
+            return;
+        }
+        // Seule la dernière connexion de chaque nom compte : les anciennes se taisent.
+        let Some(name) = self.connections.get(&id).cloned() else { return };
+        let latest = self.connections.iter().filter(|(_, n)| **n == name).map(|(i, _)| *i).max();
+        if latest != Some(id) {
+            self.connections.remove(&id);
+            return;
+        }
+        let body = String::from_utf8_lossy(&self.input).into_owned();
+        let event = live::Event::from(Response { status, body });
+        if event == live::Event::Closed {
+            self.connections.remove(&id);
+        }
+        if let Some(listener) = self.ctx.listeners.get(&name).cloned() {
+            self.update(listener(event));
         }
     }
 
@@ -908,7 +1020,7 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_handler("toggle", on_toggle.map(Handler::Send), out, handlers);
             write_handler("click", on_click.map(Handler::Send), out, handlers);
         }
-        Widget::Screen { title, subtitle, cover, on_back, action, body, footer, tabs, dialog } => {
+        Widget::Screen { title, subtitle, cover, on_back, action, body, footer, tabs, dialog, stick } => {
             write_type("screen", out);
             write_text("title", &title, out);
             write_text("subtitle", &subtitle, out);
@@ -927,6 +1039,7 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
                 out.push('}');
             }
             write_children(body, out, handlers);
+            write_bool("stick", stick, out);
             write_nodes("footer", footer, out, handlers);
             if let Some(d) = dialog {
                 write_key("dialog", out);
@@ -1014,6 +1127,25 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
         Widget::Tag(label) => {
             write_type("tag", out);
             write_text("label", &label, out);
+        }
+        Widget::IconButton { icon, label, primary, on_click } => {
+            write_type("icon_button", out);
+            write_text("icon", icon.path(), out);
+            write_text("label", &label, out);
+            write_bool("primary", primary, out);
+            write_handler("click", on_click.map(Handler::Send), out, handlers);
+        }
+        Widget::Bubble { text, mine, at } => {
+            write_type("bubble", out);
+            write_text("text", &text, out);
+            write_bool("mine", mine, out);
+            write_key("at", out);
+            out.push_str(&at.unwrap_or(0).to_string());
+        }
+        Widget::Time(at) => {
+            write_type("time", out);
+            write_key("at", out);
+            out.push_str(&at.to_string());
         }
         Widget::Avatar(initials) => {
             write_type("avatar", out);

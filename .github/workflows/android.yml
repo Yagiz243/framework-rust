@@ -1,7 +1,7 @@
 name: Android
 on:
   push:
-    paths-ignore: ["docs/**", "README.md", "GUIDE.md", "LICENSE"]
+    paths-ignore: ["docs/**", "README.md", "GUIDE.md", "LICENSE", "cli/modeles/ios/**", "outils/ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,7 +23,7 @@ jobs:
         run: cargo install --path cli
       - name: Fabriquer les APK des exemples
         run: |
-          for app in compteur taches boutique telephone carnet/app; do (cd "exemples/$app" && p-rust build android); done
+          for app in compteur taches boutique telephone carnet/app discussion/app; do (cd "exemples/$app" && p-rust build android); done
       - name: Créer une application neuve
         run: |
           p-rust doctor
@@ -49,9 +49,13 @@ jobs:
           sed -i 's/com.exemple.app_play/framework.rust.app_play/' Cargo.toml
           p-rust build play
           jarsigner -verify -verbose -certs target/p-rust/app-play.aab | grep -m1 "CN=Essai P-Rust"
-      - name: Lancer le serveur du carnet
+      - name: Lancer les serveurs
         run: |
-          cargo build -p carnet-serveur
+          cargo build -p carnet-serveur -p discussion-serveur
+          pip install --quiet --break-system-packages websockets
+          nohup ./target/debug/discussion-serveur > discussion.log 2>&1 &
+          sleep 2
+          nohup python3 outils/ami.py > ami.log 2>&1 &
           nohup ./target/debug/carnet-serveur > serveur.log 2>&1 &
       - uses: actions/upload-artifact@v4
         with:

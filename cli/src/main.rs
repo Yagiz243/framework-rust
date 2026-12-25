@@ -1,5 +1,6 @@
 //! `p-rust` : crée, essaie et construit des applications P-Rust.
 mod android;
+mod ios;
 mod nouveau;
 mod outils;
 mod projet;
@@ -10,14 +11,16 @@ type Resultat<T = ()> = Result<T, String>;
 const AIDE: &str = "P-Rust : des applications mobiles écrites en Rust
 
   p-rust new <nom>              crée une application
-      --modele <modele>         depart (par défaut), compteur, taches, boutique
-                                ou telephone
+      --modele <modele>         depart (par défaut), compteur, taches, boutique,
+                                telephone
       --framework <dossier>     utilise une copie locale de P-Rust
   p-rust run web                essaie l'application dans le navigateur
   p-rust run android            l'installe sur un téléphone ou un émulateur
+  p-rust run ios                l'essaie dans le simulateur d'iPhone (sur un Mac)
   p-rust build web              fabrique les pages web
   p-rust build android          fabrique l'APK, à installer ou à partager
   p-rust build play             fabrique le fichier pour le Play Store
+  p-rust build ios              prépare le projet Xcode (sur un Mac)
   p-rust doctor                 vérifie ce qui est installé
 
 Guide : https://github.com/Yagiz243/framework-rust/blob/main/GUIDE.md";
@@ -29,6 +32,10 @@ fn main() {
         ["new", reste @ ..] => nouveau::creer(reste),
         ["run", "web"] => web::lancer(),
         ["run", "android"] => android::lancer(),
+        ["run", "ios"] => ios::lancer(),
+        ["build", "ios"] => ios::construire().map(|d| {
+            println!("Projet Xcode prêt : {}\nOuvre App.xcodeproj, choisis ton équipe dans Signing, puis Product > Archive.", d.display())
+        }),
         ["build", "web"] => web::construire().map(|d| println!("Pages prêtes : {}", d.display())),
         ["build", "android"] => android::construire(None).map(|apk| println!("APK prêt : {}", apk.display())),
         ["build", "play"] => android::construire_play().map(|aab| println!("Fichier prêt pour le Play Store : {}", aab.display())),

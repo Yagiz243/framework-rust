@@ -107,6 +107,12 @@ button:disabled{cursor:default}
 dialog{width:min(88vw,360px);padding:22px;border:0;border-radius:var(--r);background:var(--low);color:var(--ink)}
 dialog::backdrop{background:rgb(0 0 0/.5)}
 dialog p+p{margin:8px 0 20px}
+.icon.primary{background:var(--btn);color:var(--on)}.icon:disabled{opacity:.45}
+.bubble{align-self:flex-start;max-width:82%;padding:9px 13px 7px;background:var(--low);border-radius:18px 18px 18px 5px;overflow-wrap:anywhere;white-space:pre-wrap}
+.bubble.mine{align-self:flex-end;background:var(--btn);color:var(--on);border-radius:18px 18px 5px 18px}
+.bubble small{display:block;text-align:end;font-size:12px;line-height:1.3;opacity:.78}
+.page:has(>.bubble){gap:7px}
+.time{font-size:13px;opacity:.7}
 .avatar{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--btn);color:var(--on);font-size:23px;font-weight:800}
 .menu,.switch,.item{display:flex;align-items:center;gap:14px;width:100%;min-height:60px;padding:0 16px;background:var(--low);border-radius:calc(var(--r)*.8);text-align:start;font-size:16px;font-weight:600}
 .menu svg{width:23px;height:23px;fill:currentColor;flex:none}.menu span{flex:1}.menu em{font-style:normal;font-weight:400;opacity:.74}.menu svg:last-child{opacity:.5}
@@ -166,7 +172,10 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
         await photos.put(name,b);reply(id,200,JSON.stringify({id:name}))
       }catch{reply(id,503)}};
     f.click()};
-  const timers={};
+  const timers={},sockets={};
+  const clock=at=>{
+    const d=new Date(at*1000),today=d.toDateString()===new Date().toDateString();
+    return new Intl.DateTimeFormat(undefined,today?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short'}).format(d)};
   const show=q=>{try{new Notification(q.title,{body:q.body,tag:'p-rust-'+q.notification});return true}catch{return false}};
   const device=q=>{
     const id=q.id;
@@ -189,6 +198,14 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
     else if(q.kind==='share')(navigator.share?navigator.share({text:q.text}):navigator.clipboard.writeText(q.text)).catch(()=>{});
     else if(q.kind==='copy')navigator.clipboard?.writeText(q.text).catch(()=>{});
     else if(q.kind==='vibrate')navigator.vibrate?.(30);
+    else if(q.kind==='wait')setTimeout(()=>reply(id,200),q.delay);
+    else if(q.kind==='connect'){
+      sockets[q.name]?.close();
+      let s;try{s=new WebSocket(q.url)}catch{setTimeout(()=>reply(id,3));return}
+      sockets[q.name]=s;
+      s.onopen=()=>reply(id,1);s.onmessage=e=>{if(typeof e.data==='string')reply(id,2,e.data)};s.onclose=()=>reply(id,3)}
+    else if(q.kind==='emit'){const s=sockets[q.name];if(s?.readyState===1)s.send(q.text)}
+    else if(q.kind==='disconnect'){const s=sockets[q.name];if(s){delete sockets[q.name];s.onmessage=s.onclose=s.onopen=null;s.close()}}
     else if(q.kind==='open'){
       if(/^https?:/i.test(q.url))window.open(q.url,'_blank','noopener');
       else if(/^geo:/i.test(q.url))window.open('https://www.openstreetmap.org/search?query='+encodeURIComponent(q.url.slice(4).split('?')[0]),'_blank','noopener');
@@ -239,6 +256,13 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
     text:{make:()=>el('p'),set(e,w){e.className=w.style+(w.center?' center':'');e.textContent=w.value;if(w.style==='display'||w.style==='error')e.ariaLive='polite'}},
     pair:{make(){const e=el('div');e.append(el('span'),el('span'));return e},set(e,w){e.className='pair'+(w.strong?' strong':'');e.firstChild.textContent=w.label;e.lastChild.textContent=w.value}},
     tag:{make:()=>el('span','tag fixed'),set(e,w){e.textContent=w.label}},
+    icon_button:{
+      make(){const e=el('button');e.append(svg());e.onpointerdown=v=>v.preventDefault();e.onclick=()=>click(e.w.click);return e},
+      set(e,w){setIcon(e.firstChild,w.icon);e.className='icon fixed'+(w.primary?' primary':'');e.ariaLabel=w.label;e.disabled=w.click===null}},
+    bubble:{
+      make(){const e=el('div');e.append(el('p'),el('small'));return e},
+      set(e,w){e.className='bubble'+(w.mine?' mine':'');e.firstChild.textContent=w.text;e.lastChild.textContent=w.at?clock(w.at):''}},
+    time:{make:()=>el('small','time fixed'),set(e,w){e.textContent=clock(w.at)}},
     avatar:{make(){const e=el('div','avatar fixed');e.ariaHidden='true';return e},set(e,w){e.textContent=w.label}},
     picture:{
       make(){const e=el('div');e.append(svg());return e},
@@ -335,7 +359,7 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
     d.w=w;const[t,p,r]=d.children;t.textContent=w.title;p.textContent=w.text;
     r.firstChild.textContent=w.cancel;r.lastChild.textContent=w.confirm};
   // On garde l'élément quand c'est le même composant : le clavier reste ouvert pendant la saisie.
-  const same=(a,b)=>a&&a.type===b.type&&a.multiline===b.multiline&&a.password===b.password&&a.icon===b.icon|| a&&a.type===b.type&&['tab','menu_item'].includes(a.type);
+  const same=(a,b)=>a&&a.type===b.type&&a.multiline===b.multiline&&a.password===b.password&&a.icon===b.icon|| a&&a.type===b.type&&['tab','menu_item','icon_button'].includes(a.type);
   const keep=(a,b)=>same(a,b)&&(a.type!=='screen'||a.title===b.title&&!a.cover===!b.cover);
   const children=(e,list)=>{
     list.forEach((w,i)=>{
@@ -345,11 +369,13 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
     while(e.children.length>list.length)e.lastElementChild.remove()};
   const root=el('div');let title;
   const draw=()=>{
+    const low=scrollY+innerHeight>=document.documentElement.scrollHeight-60;
     const{theme:t,root:tree}=read();
     theme(t,tree.cover);
     root.className=tree.type==='screen'?'':'root';
     children(root,[tree]);
     if(title!==undefined&&tree.title!==title)scrollTo(0,0);
+    if(tree.stick&&(low||tree.title!==title))scrollTo(0,document.documentElement.scrollHeight);
     title=tree.title;save();send()};
   dark.onchange=draw;
   app.replaceChildren(root);load();x.ui_start();draw();
