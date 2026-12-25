@@ -7,10 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.concurrent.Executors
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.asRequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -34,6 +30,7 @@ object Bridge {
         private set
     private var last = ""
     private var context: Context? = null
+    val app: Context? get() = context
 
     fun start(app: Context) {
         if (context != null) return
@@ -117,23 +114,19 @@ object Bridge {
     }
 
     private fun fetch(request: JSONObject): Pair<Int, ByteArray> {
-        val builder = Request.Builder().url(request.getString("url"))
         val headers = request.getJSONArray("headers")
-        var type: String? = null
-        for (i in 0 until headers.length()) {
-            val header = headers.getJSONArray(i)
-            if (header.getString(0).equals("Content-Type", true)) type = header.getString(1)
-            builder.header(header.getString(0), header.getString(1))
-        }
-        val method = request.getString("method")
-        val media = type?.toMediaTypeOrNull()
         val body = when {
-            !request.isNull("photo") -> photoFile(context!!, request.getString("photo")).asRequestBody(media)
-            !request.isNull("body") -> request.getString("body").toByteArray().toRequestBody(media)
-            method == "POST" || method == "PUT" -> ByteArray(0).toRequestBody(null)
+            !request.isNull("photo") -> photoFile(context!!, request.getString("photo")).readBytes()
+            !request.isNull("body") -> request.getString("body").toByteArray()
             else -> null
         }
-        return Network.call(builder.method(method, body).build()).use { Pair(it.code, it.body?.bytes() ?: ByteArray(0)) }
+        val answer = Network.call(
+            Demand(
+                request.getString("method"), request.getString("url"),
+                List(headers.length()) { headers.getJSONArray(it).run { getString(0) to getString(1) } }, body,
+            ),
+        )
+        return Pair(answer.status, answer.body)
     }
 
     private fun prefs(c: Context) = c.getSharedPreferences("rust", Context.MODE_PRIVATE)

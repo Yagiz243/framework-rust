@@ -6,9 +6,10 @@ use crate::Resultat;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const FICHIERS: [(&str, &[u8]); 26] = [
+const FICHIERS: [(&str, &[u8]); 27] = [
     ("app/build.gradle.kts", include_bytes!("../modeles/android/app/build.gradle.kts")),
     ("app/src/main/AndroidManifest.xml", include_bytes!("../modeles/android/app/src/main/AndroidManifest.xml")),
+    ("app/src/main/java/prust/Browser.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Browser.kt")),
     ("app/src/main/java/prust/Device.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Device.kt")),
     ("app/src/main/java/prust/Form.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Form.kt")),
     ("app/src/main/java/prust/Live.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Live.kt")),
