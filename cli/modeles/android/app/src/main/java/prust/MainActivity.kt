@@ -17,6 +17,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -699,14 +701,16 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
 
         "switch" -> {
             val toggle = w.id("toggle")
+            val checked = w.getBoolean("checked")
             Surface(modifier.fillMaxWidth(), shape = medium, color = colors.surface) {
                 Row(
-                    Modifier.heightIn(min = 60.dp).padding(horizontal = 16.dp),
+                    Modifier.toggleable(checked, enabled = toggle != null, role = Role.Switch) { Bridge.click(toggle) }
+                        .heightIn(min = 60.dp).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(w.getString("label"), Modifier.weight(1f), style = style("label"))
                     Switch(
-                        w.getBoolean("checked"), { Bridge.click(toggle) }, enabled = toggle != null,
+                        checked, null, enabled = toggle != null,
                         colors = SwitchDefaults.colors(
                             uncheckedThumbColor = colors.onSurfaceVariant,
                             uncheckedBorderColor = colors.onSurfaceVariant,
