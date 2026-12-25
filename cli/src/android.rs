@@ -6,7 +6,7 @@ use crate::Resultat;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const FICHIERS: [(&str, &[u8]); 25] = [
+const FICHIERS: [(&str, &[u8]); 26] = [
     ("app/build.gradle.kts", include_bytes!("../modeles/android/app/build.gradle.kts")),
     ("app/src/main/AndroidManifest.xml", include_bytes!("../modeles/android/app/src/main/AndroidManifest.xml")),
     ("app/src/main/java/prust/Device.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Device.kt")),
@@ -15,6 +15,7 @@ const FICHIERS: [(&str, &[u8]); 25] = [
     ("app/src/main/java/prust/MainActivity.kt", include_bytes!("../modeles/android/app/src/main/java/prust/MainActivity.kt")),
     ("app/src/main/java/prust/Media.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Media.kt")),
     ("app/src/main/java/prust/Native.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Native.kt")),
+    ("app/src/main/java/prust/Network.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Network.kt")),
     ("app/src/main/res/drawable/icon_background.xml", include_bytes!("../modeles/android/app/src/main/res/drawable/icon_background.xml")),
     ("app/src/main/res/drawable/icon_foreground.xml", include_bytes!("../modeles/android/app/src/main/res/drawable/icon_foreground.xml")),
     ("app/src/main/res/drawable/icon_notification.xml", include_bytes!("../modeles/android/app/src/main/res/drawable/icon_notification.xml")),

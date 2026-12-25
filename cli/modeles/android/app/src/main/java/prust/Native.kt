@@ -6,9 +6,11 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executors
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -106,7 +108,8 @@ object Bridge {
                 val (status, body) = try {
                     fetch(request)
                 } catch (e: Exception) {
-                    Pair(0, ByteArray(0))
+                    // La raison, pour aider à comprendre.
+                    Pair(0, Network.describe(e).toByteArray())
                 }
                 main.post { reply(id, status, body) }
             }
@@ -114,31 +117,23 @@ object Bridge {
     }
 
     private fun fetch(request: JSONObject): Pair<Int, ByteArray> {
-        val connection = URL(request.getString("url")).openConnection() as HttpURLConnection
-        try {
-            connection.requestMethod = request.getString("method")
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 15_000
-            val headers = request.getJSONArray("headers")
-            for (i in 0 until headers.length()) {
-                val header = headers.getJSONArray(i)
-                connection.setRequestProperty(header.getString(0), header.getString(1))
-            }
-            if (!request.isNull("photo")) {
-                val photo = photoFile(context!!, request.getString("photo"))
-                connection.doOutput = true
-                connection.setFixedLengthStreamingMode(photo.length())
-                connection.outputStream.use { out -> photo.inputStream().use { it.copyTo(out) } }
-            } else if (!request.isNull("body")) {
-                connection.doOutput = true
-                connection.outputStream.use { it.write(request.getString("body").toByteArray()) }
-            }
-            val status = connection.responseCode
-            val stream = if (status >= 400) connection.errorStream else connection.inputStream
-            return Pair(status, stream?.use { it.readBytes() } ?: ByteArray(0))
-        } finally {
-            connection.disconnect()
+        val builder = Request.Builder().url(request.getString("url"))
+        val headers = request.getJSONArray("headers")
+        var type: String? = null
+        for (i in 0 until headers.length()) {
+            val header = headers.getJSONArray(i)
+            if (header.getString(0).equals("Content-Type", true)) type = header.getString(1)
+            builder.header(header.getString(0), header.getString(1))
         }
+        val method = request.getString("method")
+        val media = type?.toMediaTypeOrNull()
+        val body = when {
+            !request.isNull("photo") -> photoFile(context!!, request.getString("photo")).asRequestBody(media)
+            !request.isNull("body") -> request.getString("body").toByteArray().toRequestBody(media)
+            method == "POST" || method == "PUT" -> ByteArray(0).toRequestBody(null)
+            else -> null
+        }
+        return Network.call(builder.method(method, body).build()).use { Pair(it.code, it.body?.bytes() ?: ByteArray(0)) }
     }
 
     private fun prefs(c: Context) = c.getSharedPreferences("rust", Context.MODE_PRIVATE)
