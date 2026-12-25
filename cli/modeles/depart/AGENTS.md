@@ -18,8 +18,9 @@ L'état doit implémenter `Default`. Navigation : garde l'écran actif dans un `
 
 Mise en page : `screen(titre, [..])`, `column([..])`, `row([..])`, `list([..])`, `grid([..])` (2 colonnes),
 `card([..])`, `divider()`.
-Affichage : `text(x)`, `pair(libellé, valeur)`, `tag(x)`, `avatar(nom)`, `picture(art)`, `photo(&photo)`, `loading()`.
-Actions : `button(x)`, `text_field(libellé, valeur)`, `switch(libellé, actif)`, `item(titre, coché)`,
+Affichage : `text(x)`, `pair(libellé, valeur)`, `tag(x)`, `avatar(nom)`, `picture(art)`, `photo(&photo)`, `loading()`,
+`time(secondes)` (heure Unix), `bubble(texte, de_moi)` (message de discussion).
+Actions : `button(x)`, `icon_button(Icon, libellé)`, `text_field(libellé, valeur)`, `switch(libellé, actif)`, `item(titre, coché)`,
 `menu_item(icône, libellé, détail)`, `stepper(n)`, `chips([chip(libellé, choisi, msg)])`.
 
 Les enfants d'un même tableau `[..]` ou `vec![..]` sont tous des `Widget<Msg>`.
@@ -28,9 +29,11 @@ Méthodes :
 
 | Composant | Méthodes |
 |---|---|
-| `screen` | `.subtitle(x)` `.on_back(msg)` `.action(Icon, libellé, msg)` `.cover(art)` `.footer([..])` `.dialog(dialog(titre, texte, (libellé, msg_oui), (libellé, msg_non)))` `.tabs([tab(libellé, Icon, choisi, msg).badge(n)])` |
+| `screen` | `.subtitle(x)` `.on_back(msg)` `.action(Icon, libellé, msg)` `.cover(art)` `.footer([..])` `.stick_to_bottom()` `.dialog(dialog(titre, texte, (libellé, msg_oui), (libellé, msg_non)))` `.tabs([tab(libellé, Icon, choisi, msg).badge(n)])` |
 | `text` | `.style(Style::Title / Heading / Body / Caption / Error / Display)` `.center()` |
 | `button` | `.primary()` `.on_click(msg)` ; sans `on_click`, il est désactivé |
+| `icon_button` | `.primary()` `.on_click(msg)` |
+| `bubble` | `.at(secondes)` |
 | `card` | `.primary()` `.on_click(msg)` |
 | `text_field` | `.on_input(Msg::Variante)` `.on_submit(msg)` `.password()` `.multiline()` `.placeholder(x)` `.icon(Icon)` |
 | `switch` | `.on_toggle(msg)` |
@@ -43,7 +46,7 @@ Méthodes :
 
 `on_input` prend une variante qui contient un `String` : `Msg::Nom(String)` donne `.on_input(Msg::Nom)`.
 
-Icônes : `Home`, `Search`, `Cart`, `Person`, `Settings`, `Favorite`, `FavoriteOutline`, `Bell`, `Receipt`, `Logout`.
+Icônes : `Home`, `Search`, `Cart`, `Person`, `Settings`, `Favorite`, `FavoriteOutline`, `Bell`, `Receipt`, `Logout`, `Send`, `Chat`, `Add`, `Delete`.
 
 Illustrations : `Art { width, height, shapes: vec![Shape::path("M… Z", 0xrrggbb), Shape::ellipse(cx, cy, rx, ry, 0xrrggbb)] }`.
 
@@ -69,6 +72,11 @@ ctx.send(Request::post(url).json(&donnees), |r| Msg::Envoye(r.json()));
 Seul HTTPS est accepté sur Android, sauf `10.0.2.2` et `localhost` pour le développement.
 Ne mets aucune clé secrète dans l'application : tout le monde peut l'extraire d'un APK.
 
+Temps réel (WebSocket), avec `use p_rust::live::Event;` : `ctx.connect(nom, "wss://…", Msg::Direct)`, `ctx.emit(nom, &valeur)`,
+`ctx.disconnect(nom)`. `Event` vaut `Open`, `Message(String)` ou `Closed` ; `evenement.json()` lit un message. Après `Closed`,
+rappelle `connect` avec `ctx.after(3000, Msg::Reconnecter)`. Un navigateur ne peut pas envoyer d'en-tête : mets le jeton dans le
+premier message, à `Open`.
+
 ## Téléphone
 
 Dans `update`, avec `use p_rust::device::{Error, Notification, Photo, Position};` :
@@ -82,7 +90,7 @@ Dans `update`, avec `use p_rust::device::{Error, Notification, Photo, Position};
 Notifications et position : ajoute `permissions = ["notifications", "position"]` sous `[package.metadata.p-rust]`.
 Une `Photo` se garde avec `save` et s'envoie avec `Request::post(url).photo(&photo)`.
 Il y a deux types `Error` : `p_rust::http::Error` et `p_rust::device::Error`. Renomme l'un des deux si tu utilises les deux.
-Non disponibles : notifications venant d'un serveur, vidéo, son, Bluetooth, iOS.
+Non disponibles : notifications venant d'un serveur, vidéo, son, cartes, Bluetooth.
 
 ## Tester
 

@@ -104,5 +104,10 @@ pub fn verifier() -> Resultat {
     let systeme = || Command::new("java").arg("-version").output().ok().filter(|s| s.status.success());
     ligne("Java 17", java.or_else(|| systeme().map(|_| "celui du système".into())).ok_or("installe Android Studio, qui le contient".into()));
     ligne("adb", chemin(adb()));
+    if cfg!(target_os = "macos") {
+        println!("Pour iPhone :");
+        let xcode = lire(Command::new("xcodebuild").arg("-version")).map(|v| v.replace('\n', ", "));
+        ligne("Xcode", xcode.map_err(|_| "installe-le depuis l'App Store".into()));
+    }
     Ok(())
 }

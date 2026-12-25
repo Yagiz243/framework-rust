@@ -230,11 +230,17 @@ struct Theme {
 
 private struct ThemeKey: EnvironmentKey { static let defaultValue = Theme() }
 private struct InScreenKey: EnvironmentKey { static let defaultValue = false }
+private struct InkKey: EnvironmentKey { static let defaultValue: Color? = nil }
 
 extension EnvironmentValues {
     var theme: Theme {
         get { self[ThemeKey.self] }
         set { self[ThemeKey.self] = newValue }
+    }
+    /// Couleur du texte dans une carte mise en avant, ou nil ailleurs.
+    var cardInk: Color? {
+        get { self[InkKey.self] }
+        set { self[InkKey.self] = newValue }
     }
     /// Dans un écran, les colonnes s'alignent à gauche ; sinon elles sont centrées.
     var inScreen: Bool {

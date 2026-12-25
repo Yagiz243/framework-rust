@@ -7,6 +7,9 @@ struct NodeView: View {
     var gap: CGFloat?
     @Environment(\.theme) private var theme
     @Environment(\.inScreen) private var inScreen
+    @Environment(\.cardInk) private var cardInk
+
+    private var ink: Color { cardInk ?? theme.ink }
 
     private var large: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius) }
     private var medium: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius * 0.8) }
@@ -112,7 +115,7 @@ struct NodeView: View {
         return Text(w.text("value")).font(font)
             .minimumScaleFactor(name == "display" ? 0.4 : 1).lineLimit(name == "display" ? 1 : nil)
             .opacity(name == "caption" ? 0.74 : 1)
-            .foregroundStyle(name == "error" ? AnyShapeStyle(theme.error) : AnyShapeStyle(.foreground))
+            .foregroundStyle(name == "error" ? theme.error : ink)
             .multilineTextAlignment(center || !inScreen ? .center : .leading)
             .fixedSize(horizontal: false, vertical: name != "display")
             .frame(maxWidth: center || inScreen ? .infinity : nil, alignment: center ? .center : .leading)
@@ -153,8 +156,8 @@ struct NodeView: View {
             Text(w.text("label")).font(theme.type(16, .bold)).multilineTextAlignment(.center)
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .frame(maxWidth: .infinity, minHeight: 54)
-                .foregroundStyle(primary ? AnyShapeStyle(theme.onAccent) : AnyShapeStyle(.foreground))
-                .background { if primary { medium.fill(theme.accent) } else { medium.strokeBorder(.foreground.opacity(0.28), lineWidth: 1.5) } }
+                .foregroundStyle(primary ? theme.onAccent : ink)
+                .background { if primary { medium.fill(theme.accent) } else { medium.strokeBorder(ink.opacity(0.28), lineWidth: 1.5) } }
         }
         .buttonStyle(Press()).disabled(click == nil).opacity(click == nil ? 0.45 : 1)
     }
@@ -222,6 +225,7 @@ struct NodeView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(primary ? 20 : 12)
             .foregroundStyle(primary ? theme.onHero : theme.ink)
+            .environment(\.cardInk, primary ? theme.onHero : nil)
             .background { if primary { theme.hero.clipShape(large) } else { large.fill(theme.surface).shadow(color: .black.opacity(0.06), radius: 8, y: 3) } }
         if let click {
             Button { Bridge.shared.click(click) } label: { body }.buttonStyle(Press())
