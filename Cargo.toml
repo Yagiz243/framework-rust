@@ -1,5 +1,5 @@
 [workspace]
-members = ["ui", "compteur"]
+members = ["ui", "compteur", "taches"]
 resolver = "2"
 
 [profile.release]

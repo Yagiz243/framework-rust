@@ -13,6 +13,20 @@ pub enum Widget<M> {
     Row(Vec<Widget<M>>),
     Text { value: String, style: Style },
     Button { label: String, primary: bool, on_click: Option<M> },
+    /// Champ de saisie : `on_input` reçoit tout le texte à chaque frappe.
+    TextField {
+        label: String,
+        value: String,
+        multiline: bool,
+        on_input: Option<fn(String) -> M>,
+        on_submit: Option<M>,
+    },
+    /// Liste d'éléments, faits avec `item`.
+    List(Vec<Widget<M>>),
+    /// Ligne de liste : une case à cocher et un titre qu'on peut toucher.
+    Item { title: String, checked: bool, on_toggle: Option<M>, on_click: Option<M> },
+    /// Écran avec une barre de titre et, si besoin, un bouton de retour.
+    Screen { title: String, on_back: Option<M>, body: Vec<Widget<M>> },
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -38,6 +52,28 @@ pub fn button<M>(label: impl ToString) -> Widget<M> {
     Widget::Button { label: label.to_string(), primary: false, on_click: None }
 }
 
+pub fn text_field<M>(label: impl ToString, value: impl ToString) -> Widget<M> {
+    Widget::TextField {
+        label: label.to_string(),
+        value: value.to_string(),
+        multiline: false,
+        on_input: None,
+        on_submit: None,
+    }
+}
+
+pub fn list<M>(items: impl Into<Vec<Widget<M>>>) -> Widget<M> {
+    Widget::List(items.into())
+}
+
+pub fn item<M>(title: impl ToString, checked: bool) -> Widget<M> {
+    Widget::Item { title: title.to_string(), checked, on_toggle: None, on_click: None }
+}
+
+pub fn screen<M>(title: impl ToString, body: impl Into<Vec<Widget<M>>>) -> Widget<M> {
+    Widget::Screen { title: title.to_string(), on_back: None, body: body.into() }
+}
+
 impl<M> Widget<M> {
     /// Change le style d'un texte (sans effet sur les autres composants).
     pub fn style(mut self, new: Style) -> Self {
@@ -55,25 +91,72 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Message envoyé au clic. Un bouton sans message est désactivé.
+    /// Message envoyé au clic, pour un bouton ou une ligne de liste.
+    /// Un bouton sans message est désactivé.
     pub fn on_click(mut self, msg: M) -> Self {
-        if let Widget::Button { on_click, .. } = &mut self {
+        if let Widget::Button { on_click, .. } | Widget::Item { on_click, .. } = &mut self {
             *on_click = Some(msg);
+        }
+        self
+    }
+
+    /// Message envoyé quand on touche la case d'une ligne de liste.
+    pub fn on_toggle(mut self, msg: M) -> Self {
+        if let Widget::Item { on_toggle, .. } = &mut self {
+            *on_toggle = Some(msg);
+        }
+        self
+    }
+
+    /// Fabrique un message avec le texte saisi, par exemple `Msg::Saisir`.
+    pub fn on_input(mut self, make: fn(String) -> M) -> Self {
+        if let Widget::TextField { on_input, .. } = &mut self {
+            *on_input = Some(make);
+        }
+        self
+    }
+
+    /// Message envoyé avec la touche Entrée du clavier.
+    pub fn on_submit(mut self, msg: M) -> Self {
+        if let Widget::TextField { on_submit, .. } = &mut self {
+            *on_submit = Some(msg);
+        }
+        self
+    }
+
+    /// Champ de saisie sur plusieurs lignes.
+    pub fn multiline(mut self) -> Self {
+        if let Widget::TextField { multiline, .. } = &mut self {
+            *multiline = true;
+        }
+        self
+    }
+
+    /// Affiche le bouton de retour d'un écran.
+    pub fn on_back(mut self, msg: M) -> Self {
+        if let Widget::Screen { on_back, .. } = &mut self {
+            *on_back = Some(msg);
         }
         self
     }
 }
 
+enum Handler<M> {
+    Send(M),
+    Input(fn(String) -> M),
+}
+
 /// Fait tourner une application et parle à l'afficheur en JSON.
 pub struct Runtime<A: App> {
     app: A,
-    handlers: Vec<A::Msg>,
+    handlers: Vec<Handler<A::Msg>>,
     json: String,
+    input: Vec<u8>,
 }
 
 impl<A: App> Default for Runtime<A> {
     fn default() -> Self {
-        let mut rt = Runtime { app: A::default(), handlers: Vec::new(), json: String::new() };
+        let mut rt = Runtime { app: A::default(), handlers: Vec::new(), json: String::new(), input: Vec::new() };
         rt.render();
         rt
     }
@@ -87,7 +170,24 @@ impl<A: App> Runtime<A> {
 
     /// L'afficheur signale un clic. Un identifiant inconnu est ignoré.
     pub fn click(&mut self, id: usize) {
-        if let Some(msg) = self.handlers.get(id).cloned() {
+        if let Some(Handler::Send(msg)) = self.handlers.get(id) {
+            let msg = msg.clone();
+            self.app.update(msg);
+            self.render();
+        }
+    }
+
+    /// Prépare la place où l'afficheur écrit le texte saisi, en UTF-8.
+    pub fn input_buffer(&mut self, len: usize) -> &mut [u8] {
+        self.input.clear();
+        self.input.resize(len, 0);
+        &mut self.input
+    }
+
+    /// L'afficheur signale que le texte saisi est prêt.
+    pub fn input(&mut self, id: usize) {
+        if let Some(Handler::Input(make)) = self.handlers.get(id) {
+            let msg = make(String::from_utf8_lossy(&self.input).into_owned());
             self.app.update(msg);
             self.render();
         }
@@ -100,50 +200,110 @@ impl<A: App> Runtime<A> {
     }
 }
 
-fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<M>) {
+fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handler<M>>) {
+    out.push('{');
     match widget {
-        Widget::Column(children) => write_group("column", children, out, handlers),
-        Widget::Row(children) => write_group("row", children, out, handlers),
+        Widget::Column(children) => {
+            write_type("column", out);
+            write_children(children, out, handlers);
+        }
+        Widget::Row(children) => {
+            write_type("row", out);
+            write_children(children, out, handlers);
+        }
+        Widget::List(children) => {
+            write_type("list", out);
+            write_children(children, out, handlers);
+        }
         Widget::Text { value, style } => {
+            write_type("text", out);
             let style = match style {
                 Style::Body => "body",
                 Style::Title => "title",
                 Style::Display => "display",
             };
-            out.push_str("{\"type\":\"text\",\"style\":\"");
-            out.push_str(style);
-            out.push_str("\",\"value\":");
-            write_string(&value, out);
-            out.push('}');
+            write_text("style", style, out);
+            write_text("value", &value, out);
         }
         Widget::Button { label, primary, on_click } => {
-            out.push_str("{\"type\":\"button\",\"label\":");
-            write_string(&label, out);
-            out.push_str(if primary { ",\"primary\":true" } else { ",\"primary\":false" });
-            out.push_str(",\"click\":");
-            match on_click {
-                Some(msg) => {
-                    out.push_str(&handlers.len().to_string());
-                    handlers.push(msg);
-                }
-                None => out.push_str("null"),
-            }
-            out.push('}');
+            write_type("button", out);
+            write_text("label", &label, out);
+            write_bool("primary", primary, out);
+            write_handler("click", on_click.map(Handler::Send), out, handlers);
         }
+        Widget::TextField { label, value, multiline, on_input, on_submit } => {
+            write_type("text_field", out);
+            write_text("label", &label, out);
+            write_text("value", &value, out);
+            write_bool("multiline", multiline, out);
+            write_handler("input", on_input.map(Handler::Input), out, handlers);
+            write_handler("submit", on_submit.map(Handler::Send), out, handlers);
+        }
+        Widget::Item { title, checked, on_toggle, on_click } => {
+            write_type("item", out);
+            write_text("title", &title, out);
+            write_bool("checked", checked, out);
+            write_handler("toggle", on_toggle.map(Handler::Send), out, handlers);
+            write_handler("click", on_click.map(Handler::Send), out, handlers);
+        }
+        Widget::Screen { title, on_back, body } => {
+            write_type("screen", out);
+            write_text("title", &title, out);
+            write_handler("back", on_back.map(Handler::Send), out, handlers);
+            write_children(body, out, handlers);
+        }
+    }
+    out.push('}');
+}
+
+fn write_type(kind: &str, out: &mut String) {
+    out.push_str("\"type\":\"");
+    out.push_str(kind);
+    out.push('"');
+}
+
+fn write_key(key: &str, out: &mut String) {
+    out.push_str(",\"");
+    out.push_str(key);
+    out.push_str("\":");
+}
+
+fn write_text(key: &str, value: &str, out: &mut String) {
+    write_key(key, out);
+    write_string(value, out);
+}
+
+fn write_bool(key: &str, value: bool, out: &mut String) {
+    write_key(key, out);
+    out.push_str(if value { "true" } else { "false" });
+}
+
+fn write_handler<M>(
+    key: &str,
+    handler: Option<Handler<M>>,
+    out: &mut String,
+    handlers: &mut Vec<Handler<M>>,
+) {
+    write_key(key, out);
+    match handler {
+        Some(handler) => {
+            out.push_str(&handlers.len().to_string());
+            handlers.push(handler);
+        }
+        None => out.push_str("null"),
     }
 }
 
-fn write_group<M>(kind: &str, children: Vec<Widget<M>>, out: &mut String, handlers: &mut Vec<M>) {
-    out.push_str("{\"type\":\"");
-    out.push_str(kind);
-    out.push_str("\",\"children\":[");
+fn write_children<M>(children: Vec<Widget<M>>, out: &mut String, handlers: &mut Vec<Handler<M>>) {
+    write_key("children", out);
+    out.push('[');
     for (i, child) in children.into_iter().enumerate() {
         if i > 0 {
             out.push(',');
         }
         write_widget(child, out, handlers);
     }
-    out.push_str("]}");
+    out.push(']');
 }
 
 fn write_string(s: &str, out: &mut String) {
@@ -159,7 +319,7 @@ fn write_string(s: &str, out: &mut String) {
     out.push('"');
 }
 
-/// Expose l'application aux afficheurs, par trois fonctions C.
+/// Expose l'application aux afficheurs, par cinq fonctions C.
 #[macro_export]
 macro_rules! export_app {
     ($app:ty) => {
@@ -177,6 +337,14 @@ macro_rules! export_app {
         #[unsafe(no_mangle)]
         pub extern "C" fn ui_click(id: usize) {
             RUNTIME.with(|r| r.borrow_mut().click(id))
+        }
+        #[unsafe(no_mangle)]
+        pub extern "C" fn ui_input_buffer(len: usize) -> *mut u8 {
+            RUNTIME.with(|r| r.borrow_mut().input_buffer(len).as_mut_ptr())
+        }
+        #[unsafe(no_mangle)]
+        pub extern "C" fn ui_input(id: usize) {
+            RUNTIME.with(|r| r.borrow_mut().input(id))
         }
     };
 }
