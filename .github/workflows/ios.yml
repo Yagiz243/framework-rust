@@ -18,7 +18,7 @@ jobs:
       - name: Installer les applications dans le simulateur
         run: |
           p-rust new premiere-app --framework p-rust
-          for app in exemples/compteur exemples/taches exemples/boutique exemples/telephone exemples/discussion/app premiere-app; do
+          for app in exemples/compteur exemples/taches exemples/boutique exemples/telephone exemples/formulaire exemples/discussion/app premiere-app; do
             (cd "$app" && p-rust run ios)
           done
       - name: Projet Xcode pour un vrai iPhone

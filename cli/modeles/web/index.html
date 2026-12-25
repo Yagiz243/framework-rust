@@ -76,7 +76,7 @@ button:disabled{cursor:default}
 .btn:active,.press:active{transform:scale(.975)}.btn:disabled{opacity:.45}
 .icon{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--low);flex:none}
 .icon svg{width:23px;height:23px;fill:currentColor}
-:is(button,input,textarea,.card):focus-visible{outline:3px solid color-mix(in srgb,var(--btn) 60%,var(--ink));outline-offset:2px}
+:is(button,input,textarea,select,.card):focus-visible{outline:3px solid color-mix(in srgb,var(--btn) 60%,var(--ink));outline-offset:2px}
 .field{display:block;width:100%}
 .field>span{display:block;margin-bottom:7px;font-size:14px;font-weight:600}
 .box{display:flex;align-items:center;gap:10px;min-height:54px;padding:0 16px;background:var(--low);border:1.5px solid var(--line);border-radius:calc(var(--r)*.8);transition:border-color .15s}
@@ -133,6 +133,22 @@ video{display:block;width:100%;background:#000;border-radius:calc(var(--r)*.72)}
 .item input:checked{border-color:var(--btn);background:var(--btn)}
 .item input:checked::after{content:"";width:6px;height:12px;margin-top:-3px;border:solid var(--on);border-width:0 3px 3px 0;transform:rotate(45deg)}
 .item button{flex:1;min-height:58px;padding:10px 10px 10px 0;text-align:start;font-weight:500;overflow-wrap:anywhere}
+
+/* Formulaires */
+.item.check{gap:0;padding-inline-end:16px;cursor:pointer}
+.range{display:grid;grid-template-columns:1fr auto;gap:2px 16px;width:100%;padding:14px 16px 8px;background:var(--low);border-radius:calc(var(--r)*.8);font-weight:600}
+.range input{grid-column:1/-1;width:100%;height:36px;margin:0;accent-color:var(--btn);touch-action:pan-y}
+.range b{font-variant-numeric:tabular-nums}
+.box select,.box .when{flex:1;font:400 17px/1.4 var(--font);color:var(--ink);background:none;border:0;height:51px;padding:0;margin:0;outline:0!important;-webkit-appearance:none;appearance:none;text-align:start}
+.box select{cursor:pointer}.box option{color:#111;background:#fff}
+.box .when::-webkit-date-and-time-value{text-align:start}
+.box:has(.when){position:relative}.box .hint{position:absolute;color:var(--soft);font-size:17px;pointer-events:none}
+.box .when.empty:not(:focus){color:transparent}.box .when:focus~.hint{display:none}
+.progress{height:8px;width:100%;overflow:hidden;border-radius:99px;background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.progress i{display:block;height:100%;border-radius:99px;background:var(--btn);transition:width .35s cubic-bezier(.2,.7,.2,1)}
+.reveal{display:grid;grid-template-rows:0fr;opacity:0;width:100%;transition:grid-template-rows .26s cubic-bezier(.2,.7,.2,1),opacity .2s}
+.reveal.open{grid-template-rows:1fr;opacity:1}
+.reveal>div{overflow:hidden;display:flex;flex-direction:column;gap:16px}.reveal.open.done>div{overflow:visible}
 nav button{position:relative;flex:1;display:grid;justify-items:center;align-content:center;gap:3px;min-height:54px;font-size:12.5px;font-weight:600;color:var(--soft)}
 nav svg{width:25px;height:25px;fill:currentColor}
 nav button[aria-current]{color:var(--btn);font-weight:700}
@@ -388,10 +404,44 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
     switch:{
       make(){const e=el('label','switch'),c=el('input');c.type='checkbox';c.setAttribute('role','switch');e.append(el('span'),c);c.onchange=()=>click(e.w.toggle);return e},
       set(e,w){const[t,c]=e.children;t.textContent=w.label;c.checked=w.checked;c.disabled=w.toggle===null}},
+    checkbox:{
+      make(){const e=el('label','item check'),c=el('input');c.type='checkbox';e.append(c,el('span'));c.onchange=()=>click(e.w.toggle);return e},
+      set(e,w){const[c,t]=e.children;t.textContent=w.label;c.checked=w.checked;c.disabled=w.toggle===null}},
+    slider:{
+      make(){const e=el('label','range'),f=el('input');f.type='range';e.append(el('span'),el('b'),f);f.oninput=()=>input(e.w.change,f.value);return e},
+      set(e,w){
+        const[t,o,f]=e.children;t.textContent=w.label;o.textContent=w.detail;f.min=w.min;f.max=w.max;f.step=w.step;
+        if(+f.value!==w.value)f.value=w.value;f.ariaLabel=w.label;f.setAttribute('aria-valuetext',w.detail);f.disabled=w.change===null}},
+    select:{
+      make(){
+        const e=el('label','field'),b=el('div','box'),f=el('select');b.append(f,iconOf('M7 10l5 5 5-5z'));e.append(el('span'),b);e.f=f;
+        f.onchange=()=>input(e.w.select,f.value);return e},
+      set(e,w){
+        const k=JSON.stringify([w.placeholder,w.options]);
+        if(e.k!==k){
+          e.k=k;const none=new Option(w.placeholder,'');none.disabled=none.hidden=true;
+          e.f.replaceChildren(none,...w.options.map((o,i)=>new Option(o,i)))}
+        e.firstChild.textContent=w.label;e.firstChild.hidden=!w.label;e.f.ariaLabel=w.label||w.placeholder;e.f.value=w.selected??'';e.f.disabled=w.select===null;e.f.style.color=w.selected===null?'var(--soft)':''}},
+    date_field:{
+      make(w){
+        const e=el('label','field'),b=el('div','box'),f=el('input','when');f.type=w.clock?'time':'date';b.append(f,el('span','hint'));e.append(el('span'),b);e.f=f;
+        f.onclick=()=>{try{f.showPicker()}catch{}};f.onchange=()=>input(e.w.input,f.value);return e},
+      set(e,w){
+        e.firstChild.textContent=w.label;e.firstChild.hidden=!w.label;if(e.f.value!==w.value)e.f.value=w.value;
+        e.f.ariaLabel=w.label||w.placeholder;const none=!e.f.value,h=e.f.nextSibling;e.f.classList.toggle('empty',none);h.hidden=!none;h.textContent=w.placeholder;h.ariaHidden='true';e.f.disabled=w.input===null}},
+    progress:{
+      make(){const e=el('div','progress');e.role='progressbar';e.ariaValueMin=0;e.ariaValueMax=100;e.append(el('i'));return e},
+      set(e,w){e.firstChild.style.width=w.value*100+'%';e.ariaValueNow=Math.round(w.value*100)}},
+    reveal:{
+      make(w){const e=el('div','reveal'+(w.visible?' open done':''));e.append(el('div'));e.hidden=!w.visible;e.open=w.visible;return e},
+      set(e,w){
+        children(e.firstChild,w.children);e.inert=!w.visible;if(e.open===w.visible)return;
+        e.open=w.visible;e.hidden=false;e.classList.remove('done');void e.offsetHeight;e.classList.toggle('open',w.visible);
+        clearTimeout(e.t);e.t=setTimeout(()=>{e.hidden=!w.visible;e.classList.toggle('done',w.visible)},280)}},
     card:{
       make(){
         const e=el('div');
-        e.onclick=v=>{if(!v.target.closest('button,input'))click(e.w.click)};
+        e.onclick=v=>{if(!v.target.closest('button,input,select,label'))click(e.w.click)};
         e.onkeydown=v=>{if(v.target===e&&(v.key==='Enter'||v.key===' ')){v.preventDefault();click(e.w.click)}};
         return e},
       set(e,w){
@@ -436,12 +486,15 @@ WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
     d.w=w;const[t,p,r]=d.children;t.textContent=w.title;p.textContent=w.text;
     r.firstChild.textContent=w.cancel;r.lastChild.textContent=w.confirm};
   // On garde l'élément quand c'est le même composant : le clavier reste ouvert pendant la saisie.
-  const same=(a,b)=>a&&a.type===b.type&&a.multiline===b.multiline&&a.password===b.password&&a.icon===b.icon|| a&&a.type===b.type&&['tab','menu_item','icon_button'].includes(a.type);
+  const moves={fade:{opacity:0},rise:{opacity:0,transform:'translateY(14px)'},zoom:{opacity:0,transform:'scale(.92)'}};
+  const calm=matchMedia('(prefers-reduced-motion:reduce)');
+  const enter=(e,name)=>{if(name&&!calm.matches)e.animate([moves[name],{}],{duration:300,easing:'cubic-bezier(.2,.7,.2,1)'})};
+  const same=(a,b)=>a&&a.type===b.type&&a.multiline===b.multiline&&a.password===b.password&&a.icon===b.icon&&a.clock===b.clock|| a&&a.type===b.type&&['tab','menu_item','icon_button'].includes(a.type);
   const keep=(a,b)=>same(a,b)&&(a.type!=='screen'||a.title===b.title&&!a.cover===!b.cover);
   const children=(e,list)=>{
     list.forEach((w,i)=>{
       let c=e.children[i];
-      if(!keep(c?.w,w)){const n=widgets[w.type].make(w);c?c.replaceWith(n):e.append(n);c=n}
+      if(!keep(c?.w,w)){const n=widgets[w.type].make(w);c?c.replaceWith(n):e.append(n);c=n;enter(n,w.enter)}
       c.w=w;widgets[w.type].set(c,w)});
     while(e.children.length>list.length)e.lastElementChild.remove()};
   const root=el('div');let title;

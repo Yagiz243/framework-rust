@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
 // Lecture de la description envoyée par Rust
 
 /** L'identifiant d'une action, ou null si Rust n'en a pas donné. */
-private fun JSONObject.id(name: String): Int? = if (isNull(name)) null else getInt(name)
+fun JSONObject.id(name: String): Int? = if (isNull(name)) null else getInt(name)
 
 private fun hex(value: String) = Color(android.graphics.Color.parseColor(value))
 
@@ -152,7 +152,7 @@ private fun RustTheme(theme: JSONObject, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun style(name: String): TextStyle {
+fun style(name: String): TextStyle {
     fun make(size: Int, line: Int, weight: FontWeight, spacing: Double = 0.0) = TextStyle(
         fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = spacing.em,
     )
@@ -431,7 +431,8 @@ private fun Dock(footer: List<JSONObject>, allTabs: List<JSONObject>) {
 // Composants
 
 @Composable
-private fun Node(w: JSONObject, modifier: Modifier = Modifier, section: Boolean = false, gap: Dp? = null) {
+private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = false, gap: Dp? = null) {
+    val modifier = place.then(entering(w))
     val colors = MaterialTheme.colorScheme
     val radius = LocalRadius.current
     val large = RoundedCornerShape(radius.dp)
@@ -715,6 +716,18 @@ private fun Node(w: JSONObject, modifier: Modifier = Modifier, section: Boolean 
                 }
             }
         }
+
+        "checkbox" -> CheckLine(w, modifier, medium)
+
+        "slider" -> SliderBox(w, modifier, medium)
+
+        "select" -> SelectField(w, modifier, medium)
+
+        "date_field" -> DateField(w, modifier, medium)
+
+        "progress" -> ProgressBar(w, modifier)
+
+        "reveal" -> Reveal(w, modifier) { w.nodes().forEach { Node(it) } }
 
         "card" -> {
             val click = w.id("click")

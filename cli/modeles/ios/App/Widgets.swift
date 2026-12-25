@@ -17,6 +17,14 @@ struct NodeView: View {
     private var small: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius * 0.72) }
 
     var body: some View {
+        if w.text("enter").isEmpty {
+            content
+        } else {
+            content.modifier(Entering(name: w.text("enter"))).id(w.type)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         switch w.type {
         case "column":
             VStack(alignment: inScreen ? .leading : .center, spacing: gap ?? (inScreen ? 16 : 20)) { items(w.nodes()) }
@@ -84,6 +92,12 @@ struct NodeView: View {
             }
             .disabled(w.id("toggle") == nil)
             .padding(.horizontal, 16).frame(minHeight: 60).background(theme.surface, in: medium)
+        case "checkbox": CheckLine(w: w)
+        case "slider": SliderBox(w: w)
+        case "select": SelectField(w: w)
+        case "date_field": DateField(w: w)
+        case "progress": ProgressBar(done: w.number("value"))
+        case "reveal": Reveal(w: w)
         case "card": card
         default: EmptyView()
         }
@@ -219,10 +233,7 @@ struct NodeView: View {
         let checked = w.flag("checked"), toggle = w.id("toggle"), click = w.id("click")
         return HStack(spacing: 0) {
             Button { Bridge.shared.click(toggle) } label: {
-                RoundedRectangle(cornerRadius: 8).fill(checked ? theme.accent : .clear)
-                    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(checked ? theme.accent : theme.soft, lineWidth: 2) }
-                    .overlay { if checked { Image(systemName: "checkmark").font(.system(size: 14, weight: .heavy)).foregroundStyle(theme.onAccent) } }
-                    .frame(width: 26, height: 26).padding(16)
+                CheckMark(checked: checked).padding(16)
             }
             .buttonStyle(Press()).disabled(toggle == nil)
             .accessibilityLabel(w.text("title")).accessibilityValue(checked ? "coché" : "non coché")
