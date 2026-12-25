@@ -87,15 +87,18 @@ final class Essai: XCTestCase {
 
     func test4Palabre() {
         let app = lancer("framework.rust.discussion")
+        toucher(app.textFields["Numéro de téléphone"])
+        app.textFields["Numéro de téléphone"].typeText("0812345679")
         toucher(app.textFields["Nom"])
         app.textFields["Nom"].typeText("Awa iPhone")
         toucher(app.secureTextFields["Mot de passe"])
-        app.secureTextFields["Mot de passe"].typeText("motdepasse")
-        toucher(app.buttons["Créer un compte"])
+        app.secureTextFields["Mot de passe"].typeText("motdepasse\n")
         refuserMotDePasse()
         attendre(app.staticTexts["Awa iPhone, en ligne"])
-        toucher(app.textFields["Nom d'un ami"])
-        app.textFields["Nom d'un ami"].typeText("Ben\n")
+        toucher(app.buttons["Ajouter un numéro"])
+        toucher(app.textFields["Numéro de ton ami"])
+        app.textFields["Numéro de ton ami"].typeText("0998765432\n")
+        toucher(app.buttons["Écrire à Ben"])
         attendre(app.staticTexts["Dis bonjour à Ben !"])
         sleep(1)
         let champ = app.textFields["Message"]
@@ -106,8 +109,18 @@ final class Essai: XCTestCase {
         champ.typeText("Salut Ben, on se voit samedi ?\n")
         attendre(app.staticTexts["Bien reçu : Salut Ben, on se voit samedi ?"])
         capture("10-discussion")
-        toucher(app.buttons["Retour"])
-        capture("11-conversations")
+        toucher(app.buttons["Enregistrer un message vocal"])
+        toucher(systeme.buttons["Allow"])
+        sleep(3)
+        toucher(app.buttons["Envoyer le message vocal"])
+        toucher(app.buttons["Écouter"])
+        attendre(app.staticTexts["Bien reçu : un fichier"])
+        toucher(app.buttons["Joindre un fichier"])
+        toucher(app.buttons["Position"])
+        toucher(systeme.buttons["Allow While Using App"])
+        attendre(app.buttons["Ouvrir la carte"], 30)
+        sleep(5)
+        capture("11-carte")
     }
 
     func test5Telephone() {

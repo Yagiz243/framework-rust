@@ -23,8 +23,8 @@ with sync_playwright() as p:
     champs.nth(2).fill("motdepasse")
     page.click("text=\"M'inscrire\"")
     page.click('text="Activer"')
-    page.wait_for_selector('text="Activer"', state="detached", timeout=20000)
-    page.wait_for_timeout(1500)
+    # Un Chrome tout neuf met parfois longtemps à joindre les serveurs de Google.
+    page.wait_for_selector('text="Ne rate aucun message"', state="detached", timeout=150000)
     page.screenshot(path="/tmp/push.png")
     page.goto("about:blank")  # Palabre est fermée
     time.sleep(1)

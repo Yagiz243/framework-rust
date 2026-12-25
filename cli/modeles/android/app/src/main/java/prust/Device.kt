@@ -19,9 +19,11 @@ import android.graphics.Matrix
 import android.location.Location
 import android.location.LocationManager
 import android.media.ExifInterface
+import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.result.PickVisualMediaRequest
@@ -42,16 +44,24 @@ private const val CANCELLED = 499
 private const val NOT_DECLARED = 501
 private const val UNAVAILABLE = 503
 
-/** Le fichier d'une photo. Le nom vient de Rust : on refuse tout ce qui n'est pas un identifiant. */
+/** Le fichier d'une photo, d'un son ou d'une vidéo. Le nom vient de Rust : on refuse tout ce qui n'est pas un identifiant. */
 fun photoFile(context: Context, id: String): File {
-    require(id.matches(Regex("[0-9a-f-]{36}"))) { "identifiant de photo invalide" }
-    return File(File(context.filesDir, "photos").apply { mkdirs() }, "$id.jpg")
+    require(id.matches(Regex("[0-9a-f-]{36}(\\.[a-z0-9]{3,4})?"))) { "identifiant de fichier invalide" }
+    return File(File(context.filesDir, "photos").apply { mkdirs() }, if ('.' in id) id else "$id.jpg")
 }
 
 /** Ce qui attend une réponse. Reste en mémoire si l'écran tourne pendant la prise de vue. */
 private object Pending {
     var photo: Int? = null
+    var video: Int? = null
     var permission: ((Boolean) -> Unit)? = null
+}
+
+/** Le message vocal en cours. */
+private object Recording {
+    var recorder: MediaRecorder? = null
+    var name = ""
+    var start = 0L
 }
 
 /** Les fonctions du téléphone. À créer dans `onCreate`. */
@@ -60,6 +70,7 @@ class Device(private val activity: ComponentActivity) {
         keep(if (taken) Uri.fromFile(cameraFile()) else null)
     }
     private val gallery = activity.registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { keep(it) }
+    private val videos = activity.registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { keepVideo(it) }
     private val permission =
         activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
             val next = Pending.permission
@@ -76,6 +87,19 @@ class Device(private val activity: ComponentActivity) {
                 "pick_photo" -> photo(id) {
                     gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
+                "pick_video" -> if (Pending.video != null) {
+                    Bridge.reply(id, CANCELLED)
+                } else {
+                    Pending.video = id
+                    videos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                }
+                "record" -> allow(id, Manifest.permission.RECORD_AUDIO) { record(id) }
+                "stop_record" -> stopRecord(id)
+                "cancel_record" -> {
+                    endRecord()
+                    if (Recording.name.isNotEmpty()) photoFile(activity, Recording.name).delete()
+                }
+                "subscribe_push" -> Bridge.reply(id, UNAVAILABLE)
                 "delete_photo" -> photoFile(activity, request.getString("photo")).delete()
                 "notify" -> notify(id, request)
                 "cancel_notification" -> {
@@ -98,6 +122,7 @@ class Device(private val activity: ComponentActivity) {
         } catch (e: ActivityNotFoundException) {
             // Aucune application installée ne sait le faire.
             Pending.photo = null
+            Pending.video = null
             Bridge.reply(id, UNAVAILABLE)
         }
     }
@@ -178,6 +203,80 @@ class Device(private val activity: ComponentActivity) {
         }
         val result = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         return target.outputStream().use { result.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+    }
+
+    // Sons et vidéos
+
+    private fun media(name: String, mime: String, seconds: Long) =
+        JSONObject().put("id", name).put("mime", mime).put("seconds", seconds).toString().toByteArray()
+
+    private fun keepVideo(uri: Uri?) {
+        val id = Pending.video ?: return
+        Pending.video = null
+        if (uri == null) {
+            Bridge.reply(id, CANCELLED)
+            return
+        }
+        val app = activity.applicationContext
+        val (suffix, mime) = when (app.contentResolver.getType(uri)) {
+            "video/quicktime" -> Pair("mov", "video/quicktime")
+            "video/webm" -> Pair("webm", "video/webm")
+            else -> Pair("mp4", "video/mp4")
+        }
+        val name = "${UUID.randomUUID()}.$suffix"
+        Bridge.background {
+            val saved = try {
+                app.contentResolver.openInputStream(uri)!!.use { source ->
+                    photoFile(app, name).outputStream().use { source.copyTo(it) }
+                }
+                true
+            } catch (e: Exception) {
+                false
+            }
+            Bridge.onMain { if (saved) Bridge.reply(id, OK, media(name, mime, 0)) else Bridge.reply(id, UNAVAILABLE) }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun record(id: Int) {
+        endRecord()
+        Recording.name = "${UUID.randomUUID()}.m4a"
+        val recorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(activity) else MediaRecorder()
+        try {
+            recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            recorder.setAudioSamplingRate(44_100)
+            recorder.setAudioEncodingBitRate(64_000)
+            recorder.setOutputFile(photoFile(activity, Recording.name).path)
+            recorder.prepare()
+            recorder.start()
+            Recording.recorder = recorder
+            Recording.start = SystemClock.elapsedRealtime()
+            Bridge.reply(id, OK, "null".toByteArray())
+        } catch (e: Exception) {
+            recorder.release()
+            Bridge.reply(id, UNAVAILABLE)
+        }
+    }
+
+    /** Arrête le micro. Faux si rien n'a été enregistré. */
+    private fun endRecord(): Boolean {
+        val recorder = Recording.recorder ?: return false
+        Recording.recorder = null
+        return try {
+            recorder.stop()
+            true
+        } catch (e: RuntimeException) {
+            false
+        } finally {
+            recorder.release()
+        }
+    }
+
+    private fun stopRecord(id: Int) {
+        val seconds = maxOf(1L, (SystemClock.elapsedRealtime() - Recording.start + 500) / 1000)
+        if (endRecord()) Bridge.reply(id, OK, media(Recording.name, "audio/mp4", seconds)) else Bridge.reply(id, UNAVAILABLE)
     }
 
     // Autorisations

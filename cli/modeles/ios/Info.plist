@@ -8,6 +8,8 @@
 	<array>@DECLARATIONS@</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Pour prendre une photo dans l'application.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Pour enregistrer un son dans l'application.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Pour utiliser ta position dans l'application.</string>
 	<key>NSAppTransportSecurity</key>

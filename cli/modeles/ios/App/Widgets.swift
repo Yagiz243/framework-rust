@@ -1,3 +1,4 @@
+import MapKit
 import SwiftUI
 
 /// Dessine un composant décrit par Rust.
@@ -51,10 +52,14 @@ struct NodeView: View {
         case "picture": picture
         case "photo":
             let size = w.number("size")
-            PhotoView(name: w.text("photo"))
+            PhotoView(name: w.text("photo"), whole: w.flag("whole"))
                 .frame(maxWidth: size > 0 ? size : .infinity)
                 .frame(height: size > 0 ? size : w.number("height"))
-                .background(theme.surface).clipShape(small).contentShape(small)
+                .background(w.flag("whole") ? Color.clear : theme.surface).clipShape(small).contentShape(small)
+                .onTapGesture { Bridge.shared.click(w.id("click")) }
+        case "audio": AudioView(src: w.text("src"), seconds: w.number("seconds"))
+        case "video": VideoBox(src: w.text("src")).frame(height: w.number("height")).clipShape(small)
+        case "map": map
         case "button": button
         case "icon_button":
             let primary = w.flag("primary"), click = w.id("click")
@@ -125,11 +130,24 @@ struct NodeView: View {
     private var bubble: some View {
         let mine = w.flag("mine"), at = w.number("at")
         return VStack(alignment: .trailing, spacing: 2) {
-            Text(w.text("text")).frame(alignment: .leading)
-            if at > 0 { Text(clock(at)).font(theme.type(12)).opacity(0.78) }
+            let inside = w.nodes(), status = min(3, Int(w.number("status")))
+            if !inside.isEmpty { VStack(spacing: 6) { items(inside) }.frame(width: 250).padding(.bottom, 4) }
+            if !w.text("text").isEmpty { Text(w.text("text")).frame(alignment: .leading) }
+            if at > 0 {
+                HStack(spacing: 4) {
+                    Text(clock(at)).opacity(0.78)
+                    if status > 0 {
+                        Text(status > 1 ? "✓✓" : "✓")
+                            .foregroundStyle(status == 3 ? theme.read : (mine ? theme.onAccent : theme.ink))
+                            .accessibilityLabel(["", "Envoyé", "Reçu", "Lu"][status])
+                    }
+                }
+                .font(theme.type(12))
+            }
         }
         .padding(EdgeInsets(top: 9, leading: 13, bottom: 7, trailing: 13))
         .foregroundStyle(mine ? theme.onAccent : theme.ink)
+        .environment(\.cardInk, mine ? theme.onAccent : theme.ink)
         .background(
             mine ? theme.accent : theme.surface,
             in: UnevenRoundedRectangle(
@@ -138,6 +156,17 @@ struct NodeView: View {
         )
         .frame(maxWidth: 300, alignment: mine ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+    }
+
+    private var map: some View {
+        let place = CLLocationCoordinate2D(latitude: w.number("latitude"), longitude: w.number("longitude"))
+        let region = MKCoordinateRegion(center: place, latitudinalMeters: 900, longitudinalMeters: 900)
+        return Map(initialPosition: .region(region), interactionModes: []) { Marker("", coordinate: place) }
+            .frame(height: w.number("height")).clipShape(small)
+            .overlay {
+                Button { Bridge.shared.click(w.id("click")) } label: { Color.clear.contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel("Ouvrir la carte")
+            }
     }
 
     @ViewBuilder private var picture: some View {
@@ -283,14 +312,19 @@ struct FieldView: View {
 
 struct PhotoView: View {
     let name: String
+    var whole = false
     @State private var image: UIImage?
 
     var body: some View {
         Color.clear
-            .overlay { if let image { Image(uiImage: image).resizable().scaledToFill() } }
+            .overlay { if let image { Image(uiImage: image).resizable().aspectRatio(contentMode: whole ? .fit : .fill) } }
             .task(id: name) {
-                guard let file = Device.photo(name) else { return }
-                image = await Task.detached { UIImage(contentsOfFile: file.path) }.value
+                guard let source = Device.source(name) else { return }
+                if source.isFileURL {
+                    image = await Task.detached { UIImage(contentsOfFile: source.path) }.value
+                } else if let data = try? await URLSession.shared.data(from: source).0 {
+                    image = UIImage(data: data)
+                }
             }
             .accessibilityElement().accessibilityLabel("Photo").accessibilityAddTraits(.isImage)
     }
