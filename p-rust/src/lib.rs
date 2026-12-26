@@ -452,6 +452,8 @@ pub enum Widget<M> {
     Strip { width: u16, children: Vec<Widget<M>> },
     /// Grande barre qui ouvre une recherche.
     SearchBar { label: String, detail: String, on_click: Option<M> },
+    /// Des vidéos en plein écran, qu'on fait défiler du doigt.
+    Reels(Vec<Reel<M>>),
     /// Composant avec un réglage de plus.
     With { extra: Extra<M>, child: Box<Widget<M>> },
     /// Composant qui arrive avec une animation.
@@ -800,6 +802,43 @@ pub fn reveal<M>(visible: bool, children: impl Into<Vec<Widget<M>>>) -> Widget<M
     Widget::Reveal { visible, children: children.into() }
 }
 
+/// Une vidéo de `reels`.
+pub struct Reel<M> {
+    src: String,
+    children: Vec<Widget<M>>,
+    actions: Vec<(Action<M>, bool)>,
+    double: Option<M>,
+}
+
+impl<M> Reel<M> {
+    /// Ce qui s'écrit en bas de la vidéo : l'auteur, la description.
+    pub fn with(mut self, children: impl Into<Vec<Widget<M>>>) -> Self {
+        self.children = children.into();
+        self
+    }
+
+    /// Envoie `msg` quand on touche la vidéo deux fois de suite.
+    pub fn on_double(mut self, msg: M) -> Self {
+        self.double = Some(msg);
+        self
+    }
+
+    /// Un bouton à droite. `active` le colore, pour un cœur déjà touché par exemple.
+    pub fn action(mut self, icon: Icon, label: impl ToString, active: bool, msg: M) -> Self {
+        self.actions.push((Action { icon, label: label.to_string(), on_click: msg }, active));
+        self
+    }
+}
+
+pub fn reel<M>(src: impl Into<String>) -> Reel<M> {
+    Reel { src: src.into(), children: Vec::new(), actions: Vec::new(), double: None }
+}
+
+/// Des vidéos en plein écran. À mettre seul dans un écran, sous des onglets si tu veux.
+pub fn reels<M>(items: impl Into<Vec<Reel<M>>>) -> Widget<M> {
+    Widget::Reels(items.into())
+}
+
 /// Rangée qui défile sur le côté, comme des affiches de films. `width` est la largeur de chaque composant.
 pub fn strip<M>(width: u16, children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
     Widget::Strip { width, children: children.into() }
@@ -841,6 +880,46 @@ impl<M> Widget<M> {
         self.extra(Extra::Flag("one_line"))
     }
 
+    /// Texte coupé par « … » après ce nombre de lignes.
+    pub fn max_lines(self, lines: u8) -> Self {
+        self.extra(Extra::Number("max_lines", lines.into()))
+    }
+
+    /// Texte suivi d'un badge, pour un compte vérifié.
+    pub fn verified(self, on: bool) -> Self {
+        if on { self.extra(Extra::Flag("verified")) } else { self }
+    }
+
+    /// `row` dont les composants s'alignent en haut, comme un commentaire à côté de sa photo.
+    pub fn top(self) -> Self {
+        self.extra(Extra::Flag("top"))
+    }
+
+    /// Photo ronde entourée d'un anneau de couleur, comme une story pas encore vue.
+    pub fn ring(self, on: bool) -> Self {
+        if on { self.extra(Extra::Flag("ring")) } else { self }
+    }
+
+    /// Photo ou vidéo : envoie `msg` quand on la touche deux fois de suite.
+    pub fn on_double(self, msg: M) -> Self {
+        self.extra(Extra::Send("double", msg))
+    }
+
+    /// `loading` : envoie `msg` quand il apparaît à l'écran, pour charger la suite d'une liste.
+    pub fn on_seen(self, msg: M) -> Self {
+        self.extra(Extra::Send("seen", msg))
+    }
+
+    /// Écran : envoie `msg` quand on tire la page vers le bas, pour l'actualiser.
+    pub fn on_refresh(self, msg: M) -> Self {
+        self.extra(Extra::Send("refresh", msg))
+    }
+
+    /// Petit message qui flotte en bas de l'écran. Retire-le avec `ctx.after`.
+    pub fn notice(self, text: impl ToString) -> Self {
+        self.extra(Extra::Text("notice", text.to_string()))
+    }
+
     /// Hauteur d'une photo par rapport à sa largeur : `ratio(4.0, 5.0)` pour une affiche.
     pub fn ratio(self, width: f64, height: f64) -> Self {
         self.extra(Extra::Number("ratio", width / height))
@@ -855,6 +934,51 @@ impl<M> Widget<M> {
     pub fn favorite(self, on: bool, msg: M) -> Self {
         let heart = self.extra(Extra::Send("heart", msg));
         if on { heart.extra(Extra::Flag("loved")) } else { heart }
+    }
+
+    /// Carte dont les photos et les vidéos touchent les bords, comme une publication.
+    pub fn flush(self) -> Self {
+        self.extra(Extra::Flag("flush"))
+    }
+
+    /// `chips` en onglets, avec un trait sous le choix. En premier dans un écran, ils restent en haut.
+    pub fn lines(self) -> Self {
+        self.extra(Extra::Flag("lines"))
+    }
+
+    /// `strip` dont chaque composant prend toute la largeur, avec un compteur « 1/3 ».
+    pub fn paged(self) -> Self {
+        self.extra(Extra::Flag("paged"))
+    }
+
+    /// Vidéo qui se lance toute seule, sans le son.
+    pub fn quiet(self) -> Self {
+        self.extra(Extra::Flag("quiet"))
+    }
+
+    /// Texte écrit à côté d'un `icon_button`, comme un nombre de j'aime.
+    pub fn count(self, text: impl ToString) -> Self {
+        self.extra(Extra::Text("count", text.to_string()))
+    }
+
+    /// Pastille rouge sur un `icon_button`. Zéro : rien.
+    pub fn dot(self, count: u64) -> Self {
+        if count == 0 { self } else { self.extra(Extra::Text("dot", count.to_string())) }
+    }
+
+    /// Colore un `icon_button`, pour un cœur déjà touché par exemple.
+    pub fn active(self, on: bool) -> Self {
+        if on { self.extra(Extra::Flag("active")) } else { self }
+    }
+
+    /// Bouton rond qui flotte en bas à droite d'un écran.
+    pub fn floating(self, icon: Icon, label: impl ToString, msg: M) -> Self {
+        self.extra(Extra::Nodes("floating", vec![icon_button(icon, label).primary().on_click(msg)]))
+    }
+
+    /// Panneau qui monte du bas de l'écran. `close` est envoyé quand on touche à côté.
+    pub fn sheet(self, children: impl Into<Vec<Widget<M>>>, close: M) -> Self {
+        self.extra(Extra::Nodes("sheet", children.into())).extra(Extra::Send("sheet_close", close))
     }
 
     /// Remplace le titre d'un écran par une ligne de composants : un logo et des boutons, par exemple.
@@ -1642,6 +1766,31 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_text("label", &label, out);
             write_text("detail", &detail, out);
             write_handler("click", on_click.map(Handler::Send), out, handlers);
+        }
+        Widget::Reels(items) => {
+            write_type("reels", out);
+            write_key("children", out);
+            out.push('[');
+            for (i, reel) in items.into_iter().enumerate() {
+                out.push_str(if i > 0 { ",{" } else { "{" });
+                write_type("reel", out);
+                write_text("src", &reel.src, out);
+                write_children(reel.children, out, handlers);
+                write_handler("double", reel.double.map(Handler::Send), out, handlers);
+                write_key("actions", out);
+                out.push('[');
+                for (i, (action, active)) in reel.actions.into_iter().enumerate() {
+                    out.push_str(if i > 0 { ",{" } else { "{" });
+                    write_type("action", out);
+                    write_text("icon", action.icon.path(), out);
+                    write_text("label", &action.label, out);
+                    write_bool("active", active, out);
+                    write_handler("click", Some(Handler::Send(action.on_click)), out, handlers);
+                    out.push('}');
+                }
+                out.push_str("]}");
+            }
+            out.push(']');
         }
         // Écrits au début de cette fonction.
         Widget::Animated { .. } | Widget::With { .. } => {}
