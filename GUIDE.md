@@ -355,7 +355,29 @@ Tu obtiens un seul fichier `.exe`, de quelques mégaoctets, à partager tel quel
   puis « Exécuter quand même ».
 
 Sans PC, GitHub peut fabriquer le `.exe` : copie `.github/workflows/windows.yml` du dépôt et garde les premières étapes.
-`p-rust build desktop` fabrique aussi une application pour Linux ou Mac, sur ces ordinateurs. Celle de Mac n'est pas encore essayée.
+
+## Faire la version Linux
+
+Le même code Rust, dans une vraie fenêtre. Sur Ubuntu ou Debian, installe d'abord ce qui dessine l'écran :
+
+```
+sudo apt install build-essential pkg-config libssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev
+```
+
+Puis, dans le dossier de ton application :
+
+```
+p-rust run linux      # l'ouvre dans une fenêtre
+p-rust build linux    # fabrique le programme, dans target/p-rust/
+```
+
+- Tu obtiens un seul fichier, de quelques mégaoctets. Chez la personne qui le reçoit, il faut `libwebkit2gtk-4.1-0`,
+  déjà présent sur beaucoup de bureaux : `sudo apt install libwebkit2gtk-4.1-0`.
+- Fabrique-le sur la version de Linux la plus ancienne que tu veux servir : il marchera aussi sur les plus récentes.
+- Les données restent dans `~/.local/share`, dans un dossier au nom de l'`id`.
+- Il n'y a pas encore de paquet `.deb`, ni d'icône ajoutée au menu.
+
+`p-rust build desktop` fabrique pour l'ordinateur où tu es, Mac compris. La version Mac n'est pas encore essayée.
 
 ## Tu ne connais pas Rust ?
 

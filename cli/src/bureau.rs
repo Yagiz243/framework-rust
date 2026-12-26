@@ -13,6 +13,9 @@ const FENETRE: &str = include_str!("../modeles/bureau/src/main.rs");
 
 /// `windows` demande un PC sous Windows ; `desktop` fabrique pour l'ordinateur où l'on est.
 pub fn systeme(nom: &str) -> Resultat {
+    if nom == "linux" && !cfg!(target_os = "linux") {
+        return Err("La version Linux se fabrique sur un ordinateur sous Linux. Sans Linux, GitHub peut le faire (voir le guide).".into());
+    }
     if nom == "windows" && !cfg!(windows) {
         return Err("il faut un ordinateur sous Windows pour fabriquer un .exe. Sans PC, GitHub peut le faire (voir le guide).".into());
     }
