@@ -29,8 +29,10 @@ jobs:
           mkdir -p exe
           (cd exemples/discussion/app && PALABRE_SERVEUR=https://palabre-4ja8.onrender.com p-rust build windows)
           cp target/p-rust/*.exe exe/
-          (cd exemples/discussion/app && PALABRE_SERVEUR=http://localhost:3002 p-rust build windows)
           ls -la exe
+          # Les mêmes, avec le port qui permet au robot de les piloter.
+          export P_RUST_PORT_ESSAI=9222 PALABRE_SERVEUR=http://localhost:3002
+          for app in formulaire boutique discussion/app; do (cd exemples/$app && p-rust build windows); done
       - name: Les utiliser
         run: |
           pip install --quiet playwright pillow

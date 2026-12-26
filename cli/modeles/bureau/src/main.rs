@@ -62,6 +62,12 @@ fn main() {
         })
         .with_url("prust://localhost/");
 
+    // Pour les essais automatiques seulement : un robot peut piloter la fenêtre par ce port.
+    #[cfg(windows)]
+    let page = match option_env!("P_RUST_PORT_ESSAI") {
+        Some(port) => wry::WebViewBuilderExtWindows::with_additional_browser_args(page, format!("--remote-debugging-port={port}")),
+        None => page,
+    };
     #[cfg(not(target_os = "linux"))]
     let page = page.build(&fenetre);
     #[cfg(target_os = "linux")]
