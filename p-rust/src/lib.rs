@@ -143,6 +143,11 @@ impl<M> Ctx<M> {
         self.ask(Device::PickVideo, |r| reply(device::result(r)));
     }
 
+    /// Laisse choisir un document : un PDF, un tableau, une archive…
+    pub fn pick_file(&mut self, reply: impl FnOnce(Result<Media, device::Error>) -> M + 'static) {
+        self.ask(Device::PickFile, |r| reply(device::result(r)));
+    }
+
     /// Commence à enregistrer le micro. Il faut `permissions = ["micro"]` dans Cargo.toml.
     pub fn record(&mut self, reply: impl FnOnce(Result<(), device::Error>) -> M + 'static) {
         self.ask(Device::Record, |r| reply(device::result(r)));
@@ -257,6 +262,11 @@ impl<M> Ctx<M> {
     pub fn emit(&mut self, name: &str, value: &impl serde::Serialize) {
         let text = serde_json::to_string(value).expect("valeur impossible à écrire en JSON");
         self.tell(Device::Emit { name: name.to_string(), text });
+    }
+
+    /// Envoie un texte tel quel, pour un serveur qui a ses propres règles (Socket.IO, par exemple).
+    pub fn emit_text(&mut self, name: &str, text: impl Into<String>) {
+        self.tell(Device::Emit { name: name.to_string(), text: text.into() });
     }
 
     /// Ferme une connexion. Plus aucun événement n'arrive ensuite.
@@ -1069,6 +1079,40 @@ impl<M> Widget<M> {
     /// Un petit « + » au coin d'une photo ronde, pour en ajouter une.
     pub fn with_plus(self) -> Self {
         self.extra(Extra::Flag("plus"))
+    }
+
+    /// Une petite image posée au milieu d'une `picture`, sur un fond blanc.
+    pub fn stamp(self, src: impl Into<String>) -> Self {
+        self.extra(Extra::Text("stamp", src.into()))
+    }
+
+    /// Le message auquel une `bubble` répond : son auteur et son début.
+    pub fn quote(self, name: impl ToString, text: impl ToString) -> Self {
+        self.extra(Extra::Text("quote_name", name.to_string())).extra(Extra::Text("quote", text.to_string()))
+    }
+
+    /// Dans un groupe, qui a écrit cette `bubble`. Son nom se montre sur la première d'une suite,
+    /// sa photo à côté de la dernière.
+    pub fn from(self, name: impl ToString, photo: Option<&str>, first: bool, last: bool) -> Self {
+        let bubble = self.extra(Extra::Text("sender", name.to_string()));
+        let bubble = if first { bubble } else { bubble.extra(Extra::Flag("sender_hidden")) };
+        let bubble = bubble.extra(Extra::Text("sender_photo", photo.unwrap_or_default().to_string()));
+        if last { bubble.extra(Extra::Flag("sender_last")) } else { bubble }
+    }
+
+    /// Une note avant l'heure d'une `bubble`, comme « modifié ».
+    pub fn note(self, text: impl ToString) -> Self {
+        self.extra(Extra::Text("note", text.to_string()))
+    }
+
+    /// `bubble` entourée de la couleur d'accent : elle contient le mot cherché.
+    pub fn highlight(self, on: bool) -> Self {
+        if on { self.extra(Extra::Flag("highlight")) } else { self }
+    }
+
+    /// `bubble` au texte pâle et penché, pour un message supprimé.
+    pub fn faded(self) -> Self {
+        self.extra(Extra::Flag("faded"))
     }
 
     /// Dans une ligne, garde la largeur de son contenu au lieu de prendre la place.

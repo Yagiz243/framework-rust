@@ -55,6 +55,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -507,7 +508,7 @@ private fun TitleBar(w: JSONObject, back: Int?) {
                             if (it.getString("type") == "text") {
                                 Text(it.getString("value"), Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             } else {
-                                Node(it)
+                                Node(it, if (it.fixed()) Modifier else Modifier.weight(1f), gap = 1.dp)
                             }
                         }
                     } else {
@@ -740,7 +741,14 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
         "bubble" -> {
             val mine = w.getBoolean("mine")
             val at = w.getLong("at")
-            Box(modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+            val sender = w.optString("sender")
+            val inGroup = w.has("sender")
+            Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+            if (inGroup) {
+                // La photo se montre à côté du dernier message d'affilée.
+                if (w.on("sender_last")) Face(w.optString("sender_photo"), sender, 28.dp) else Spacer(Modifier.width(28.dp))
+            }
+            Box(Modifier.weight(1f), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
                 val long = w.id("long")
                 val shape = RoundedCornerShape(18.dp, 18.dp, if (mine) 5.dp else 18.dp, if (mine) 18.dp else 5.dp)
                 val press = if (long == null) Modifier else Modifier.clip(shape).combinedClickable(onLongClick = { Bridge.click(long) }) {}
@@ -749,20 +757,44 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
                     shape = shape,
                     color = if (mine) fill() else colors.surface,
                     contentColor = if (mine) onFill() else colors.onSurface,
+                    border = if (w.on("highlight")) BorderStroke(2.dp, if (mine) colors.onSurface else colors.primary) else null,
                 ) {
                     Column(Modifier.padding(start = 13.dp, end = 13.dp, top = 9.dp, bottom = 7.dp), horizontalAlignment = Alignment.End) {
                         val inside = w.nodes()
+                        if (sender.isNotEmpty() && !w.on("sender_hidden")) {
+                            Text(sender, Modifier.align(Alignment.Start), color = colors.primary, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        val quote = w.optString("quote")
+                        if (quote.isNotEmpty()) {
+                            val ink = LocalContentColor.current
+                            Row(
+                                Modifier.align(Alignment.Start).padding(bottom = 5.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(9.dp))
+                                    .background(ink.copy(alpha = 0.1f)),
+                            ) {
+                                Box(Modifier.width(3.dp).fillMaxHeight().background(if (mine) ink else colors.primary))
+                                Column(Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) {
+                                    Text(w.optString("quote_name"), color = if (mine) ink else colors.primary, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(quote, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = ink.copy(alpha = 0.8f))
+                                }
+                            }
+                        }
                         if (inside.isNotEmpty()) {
                             Column(Modifier.width(250.dp).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 inside.forEach { Node(it) }
                             }
                         }
-                        if (w.getString("text").isNotEmpty()) Text(w.getString("text"))
+                        if (w.getString("text").isNotEmpty()) {
+                            Text(
+                                w.getString("text"), Modifier.align(Alignment.Start), fontStyle = if (w.on("faded")) FontStyle.Italic else null,
+                                color = LocalContentColor.current.copy(alpha = if (w.on("faded")) 0.65f else 1f),
+                            )
+                        }
                         if (at > 0) {
                             val status = w.getInt("status")
                             // Coches lues : bleu clair sur une bulle foncée, bleu vif sur une bulle claire.
                             val read = hex(if (onFill().luminance() > 0.5f) "#8fdcff" else "#0b45d8")
                             val ticks = buildAnnotatedString {
+                                if (w.has("note")) append(w.optString("note") + " · ")
                                 append(clock(at))
                                 if (status > 0) append(" ")
                                 withStyle(SpanStyle(color = if (status == 3) read else Color.Unspecified)) {
@@ -773,6 +805,7 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
                         }
                     }
                 }
+            }
             }
         }
 
@@ -796,6 +829,13 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             ) {
                 val inner = if (size == 0) 14.dp else if (tint.isEmpty()) 0.dp else 9.dp
                 Art(w.getJSONObject("art"), Modifier.fillMaxSize().padding(inner))
+                val stamp = w.optString("stamp")
+                if (stamp.isNotEmpty()) {
+                    val side = (if (size > 0) size else w.getInt("height")) * 0.2f
+                    Box(Modifier.size((side + 8).dp).background(Color.White, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                        Photo(stamp, true, Modifier.size(side.dp))
+                    }
+                }
             }
         }
 

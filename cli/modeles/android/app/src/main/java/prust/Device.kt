@@ -21,6 +21,7 @@ import android.location.LocationManager
 import android.media.ExifInterface
 import android.media.MediaRecorder
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.SystemClock
@@ -71,6 +72,7 @@ class Device(private val activity: ComponentActivity) {
     }
     private val gallery = activity.registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { keep(it) }
     private val videos = activity.registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { keepVideo(it) }
+    private val files = activity.registerForActivityResult(ActivityResultContracts.GetContent()) { keepVideo(it) }
     private val permission =
         activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
             val next = Pending.permission
@@ -92,6 +94,12 @@ class Device(private val activity: ComponentActivity) {
                 } else {
                     Pending.video = id
                     videos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                }
+                "pick_file" -> if (Pending.video != null) {
+                    Bridge.reply(id, CANCELLED)
+                } else {
+                    Pending.video = id
+                    files.launch("*/*")
                 }
                 "record" -> allow(id, Manifest.permission.RECORD_AUDIO) { record(id) }
                 "stop_record" -> stopRecord(id)
@@ -207,8 +215,17 @@ class Device(private val activity: ComponentActivity) {
 
     // Sons et vidéos
 
-    private fun media(name: String, mime: String, seconds: Long) =
-        JSONObject().put("id", name).put("mime", mime).put("seconds", seconds).toString().toByteArray()
+    private fun media(name: String, mime: String, seconds: Long, title: String = "") =
+        JSONObject().put("id", name).put("mime", mime).put("seconds", seconds).put("name", title).toString().toByteArray()
+
+    /** Le nom d'un document choisi. */
+    private fun title(uri: Uri): String = try {
+        activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }.orEmpty()
+    } catch (e: Exception) {
+        ""
+    }
 
     private fun keepVideo(uri: Uri?) {
         val id = Pending.video ?: return
@@ -218,10 +235,13 @@ class Device(private val activity: ComponentActivity) {
             return
         }
         val app = activity.applicationContext
-        val (suffix, mime) = when (app.contentResolver.getType(uri)) {
-            "video/quicktime" -> Pair("mov", "video/quicktime")
-            "video/webm" -> Pair("webm", "video/webm")
-            else -> Pair("mp4", "video/mp4")
+        val type = app.contentResolver.getType(uri) ?: "application/octet-stream"
+        val title = if (type.startsWith("video/")) "" else title(uri).ifEmpty { "document" }
+        val (suffix, mime) = when {
+            type == "video/quicktime" -> Pair("mov", type)
+            type == "video/webm" -> Pair("webm", type)
+            type.startsWith("video/") -> Pair("mp4", "video/mp4")
+            else -> Pair(title.substringAfterLast('.', "").lowercase().takeIf { it.matches(Regex("[a-z0-9]{3,4}")) } ?: "bin", type)
         }
         val name = "${UUID.randomUUID()}.$suffix"
         Bridge.background {
@@ -233,7 +253,7 @@ class Device(private val activity: ComponentActivity) {
             } catch (e: Exception) {
                 false
             }
-            Bridge.onMain { if (saved) Bridge.reply(id, OK, media(name, mime, 0)) else Bridge.reply(id, UNAVAILABLE) }
+            Bridge.onMain { if (saved) Bridge.reply(id, OK, media(name, mime, 0, title)) else Bridge.reply(id, UNAVAILABLE) }
         }
     }
 

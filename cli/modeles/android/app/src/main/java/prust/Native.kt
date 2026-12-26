@@ -133,11 +133,13 @@ object Bridge {
             type.startsWith("audio/") -> "m4a"
             type.contains("quicktime") -> "mov"
             type.contains("webm") -> "webm"
-            else -> "mp4"
+            type.startsWith("video/") -> "mp4"
+            else -> "bin"
         }
+        val name = request.optString("file_name").replace(Regex("[\\r\\n\"\\\\]"), " ").ifEmpty { "fichier.$end" }
         val line = "PRust" + java.util.UUID.randomUUID().toString().replace("-", "")
         headers = headers.filterNot { it.first.equals("Content-Type", true) } + ("Content-Type" to "multipart/form-data; boundary=$line")
-        val before = "--$line\r\nContent-Disposition: form-data; name=\"${request.getString("form")}\"; filename=\"fichier.$end\"\r\n" +
+        val before = "--$line\r\nContent-Disposition: form-data; name=\"${request.getString("form")}\"; filename=\"$name\"\r\n" +
             "Content-Type: $type\r\n\r\n"
         val answer = Network.call(Demand(method, url, headers, null, file, before.toByteArray(), "\r\n--$line--\r\n".toByteArray()))
         return Pair(answer.status, answer.body)
