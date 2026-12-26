@@ -555,7 +555,7 @@ const screen=act=>{
   dark.onchange=()=>act('draw');
   // Sur un ordinateur, Entrée valide : le bouton à côté du champ, sinon le bouton principal de l'écran.
   if(window.PRUST)document.addEventListener('keydown',e=>{
-    if(e.key!=='Enter'||e.isComposing||!e.target.matches('.field input:not([type=date],[type=time])'))return;
+    if(e.key!=='Enter'||e.isComposing||!e.target.matches('.field input:not([type=date],[type=time])')||e.target.closest('.field').w.submit!==null)return;
     const b=e.target.closest('.row')?.querySelector('.icon.primary,.btn')??document.querySelector('.screen .btn.primary');
     if(b&&!b.disabled){e.preventDefault();b.click()}});
   document.addEventListener('visibilitychange',()=>{
