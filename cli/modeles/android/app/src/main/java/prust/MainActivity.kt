@@ -327,7 +327,8 @@ private fun Screen(w: JSONObject, place: String) {
         LaunchedEffect(count, scroll.maxValue, keyboard > 0) { scroll.scrollTo(scroll.maxValue) }
     }
     val bubbles = children.any { it.getString("type") == "bubble" }
-    val enter = remember { Animatable(0f) }
+    val swipe = rememberSwipe(children.firstOrNull { it.getString("type") == "chips" && it.on("swipe") })
+    val enter = remember { Animatable(if (Places.turn != 0) 1f else 0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(280)) }
     val entering = Modifier.graphicsLayer {
         alpha = enter.value
@@ -384,7 +385,8 @@ private fun Screen(w: JSONObject, place: String) {
             val type = child.getString("type")
             val wide = type == "chips" || type == "banner" || type == "strip" && !child.on("paged") || type == "grid" && child.on("tight")
             val section = type == "text" && child.getString("style") == "heading"
-            val above = if (section) Modifier.padding(top = 8.dp) else Modifier
+            val still = if (type == "chips" && child.on("swipe")) Modifier else swipe.follow
+            val above = if (section) still.padding(top = 8.dp) else still
             CompositionLocalProvider(LocalSide provides if (wide) side else 0.dp) {
                 Node(child, if (wide) above else above.padding(horizontal = side), section)
             }
@@ -396,7 +398,7 @@ private fun Screen(w: JSONObject, place: String) {
             when {
                 films != null -> Column(frame) {
                     children.filter { it !== films }.forEach { Chips(it, if (it.on("lines")) Modifier else Modifier.padding(vertical = 10.dp), night = true) }
-                    Reels(films, place, under, Modifier.fillMaxWidth().weight(1f)) { Node(it) }
+                    Reels(films, place, under, swipe.follow.fillMaxWidth().weight(1f)) { Node(it) }
                 }
                 cover == null && !w.getBoolean("stick") && children.any { heavy(it) || sticky(it) } -> LazyColumn(
                     frame.then(entering), list,
@@ -423,7 +425,7 @@ private fun Screen(w: JSONObject, place: String) {
                 }
             }
         }
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(swipe.gesture())) {
             val refresh = w.id("refresh")
             if (refresh != null && films == null) {
                 var turning by remember { mutableStateOf(false) }

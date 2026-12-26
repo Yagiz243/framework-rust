@@ -1207,6 +1207,12 @@ impl<M> Widget<M> {
         self.extra(Extra::Flag("lines"))
     }
 
+    /// `chips` qu'on change aussi en balayant la page vers la gauche ou la droite. Un seul par écran.
+    /// Les rangées qui défilent, les cartes et les images à faire glisser gardent leur propre geste.
+    pub fn swipe(self) -> Self {
+        self.extra(Extra::Flag("swipe"))
+    }
+
     /// `strip` dont chaque composant prend toute la largeur, avec un compteur « 1/3 ».
     pub fn paged(self) -> Self {
         self.extra(Extra::Flag("paged"))

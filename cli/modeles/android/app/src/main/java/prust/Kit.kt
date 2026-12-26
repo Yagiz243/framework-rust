@@ -15,7 +15,10 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
@@ -43,7 +46,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -58,6 +63,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /** Les allures choisies par l'application, avec `look`. */
@@ -124,6 +132,9 @@ object Places {
     val lists = HashMap<String, LazyListState>()
     val pages = HashMap<String, Int>()
 
+    /** Le côté d'où arrive la page après un balayage : 1 à droite, -1 à gauche. */
+    var turn = 0
+
     /** Un écran se reconnaît à son titre et à l'onglet choisi en haut. */
     fun of(w: JSONObject): String {
         val first = w.nodes().firstOrNull()
@@ -135,6 +146,60 @@ object Places {
         val old = if (back) kept[place] else null
         return (old ?: make()).also { kept[place] = it }
     }
+}
+
+// Balayer la page
+
+/** Balayer la page vers la gauche ou la droite passe à l'onglet voisin de `tabs`. */
+class Swipe(private val tabs: JSONObject?, private val slide: Animatable<Float, *>, private val wide: Float, private val scope: CoroutineScope) {
+    /** Le contenu suit le doigt. */
+    val follow = if (tabs == null) Modifier else Modifier.graphicsLayer { translationX = slide.value }
+
+    /** Le geste. Une rangée qui défile, une carte ou un curseur le prend avant nous. */
+    @Composable
+    fun gesture(): Modifier {
+        if (tabs == null) return Modifier
+        val now by rememberUpdatedState(tabs)
+        val state = rememberDraggableState { dx ->
+            val next = neighbour(now, if (slide.value + dx < 0) 1 else -1)
+            scope.launch { slide.snapTo(slide.value + if (next == null) dx / 4 else dx) }
+        }
+        return Modifier.draggable(state, Orientation.Horizontal, onDragStopped = { speed ->
+            val way = if (slide.value < 0) 1 else -1
+            val next = neighbour(now, way)
+            val far = abs(slide.value) > wide * 0.28f || speed * way < -900f && abs(slide.value) > 20f
+            scope.launch {
+                if (next != null && far) {
+                    slide.animateTo(-way * wide, tween(110))
+                    Places.turn = way
+                    slide.snapTo(way * wide)
+                    Bridge.click(next.id("click"))
+                }
+                slide.animateTo(0f, tween(200))
+                Places.turn = 0
+            }
+        })
+    }
+
+    private fun neighbour(tabs: JSONObject, way: Int): JSONObject? {
+        val all = tabs.nodes()
+        return all.getOrNull(all.indexOfFirst { it.getBoolean("selected") } + way)
+    }
+}
+
+@Composable
+fun rememberSwipe(tabs: JSONObject?): Swipe {
+    val wide = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+    val slide = remember { Animatable(Places.turn * wide) }
+    val scope = rememberCoroutineScope()
+    // Un nouvel écran arrive du bon côté.
+    LaunchedEffect(Unit) {
+        if (Places.turn != 0) {
+            Places.turn = 0
+            slide.animateTo(0f, tween(200))
+        }
+    }
+    return Swipe(tabs, slide, wide, scope)
 }
 
 // Boutons et pastilles

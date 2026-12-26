@@ -516,7 +516,7 @@ const screen=act=>{
         const s=w.count+'/'+w.index+k;if(e.s!==s){e.s=s;b.style.setProperty('--s',w.seconds+'s');b.replaceChildren(...Array.from({length:w.count},(_,i)=>el('i',i<w.index?'done':i===w.index?'now':'')))}
         children(u,w.top);children(d,w.bottom)}},
     grid:{make:()=>el('div'),set(e,w){e.className='grid'+(w.tight?' tight':'');w.columns?e.style.setProperty('--cols',w.columns):e.style.removeProperty('--cols');children(e,w.children)}},
-    chips:{make:()=>el('div'),set(e,w){e.className='chips'+(w.lines?' lines':'');children(e,w.children)}},
+    chips:{make:()=>el('div'),set(e,w){e.className='chips'+(w.lines?' lines':'')+(w.swipe?' swipe':'');children(e,w.children)}},
     loading:{
       make(){
         const e=el('div','loading');e.role='status';e.ariaLabel='Chargement';
@@ -796,6 +796,28 @@ const screen=act=>{
     back=false;
     if(tree.stick&&(low||tree.title!==title))scrollTo(0,document.documentElement.scrollHeight);
     title=tree.title};
+  // Balayer la page passe à l'onglet voisin.
+  let drag;
+  const pieces=()=>[...drag.page.children].filter(c=>!c.matches('.chips.swipe'));
+  const shift=x=>pieces().forEach(c=>c.style.translate=x?x+'px 0':'');
+  const own=(e,page)=>{for(;e&&e!==page;e=e.parentElement){if(e.matches('.pins,input,textarea,select'))return true;const s=getComputedStyle(e).overflowX;if((s==='auto'||s==='scroll')&&e.scrollWidth>e.clientWidth+1)return true}return !e};
+  addEventListener('touchstart',v=>{
+    drag=null;const tabs=root.querySelector('.page>.chips.swipe'),t=v.touches[0];
+    if(!tabs||v.touches.length>1||document.querySelector('dialog[open]')||own(v.target,tabs.parentElement))return;
+    const all=[...tabs.children];drag={page:tabs.parentElement,all,at:all.findIndex(b=>b.ariaPressed==='true'),x:t.clientX,y:t.clientY,from:v.timeStamp}},{passive:true});
+  addEventListener('touchmove',v=>{
+    if(!drag)return;const t=v.touches[0],x=t.clientX-drag.x,y=t.clientY-drag.y;
+    if(!drag.on){if(Math.hypot(x,y)<10)return;if(Math.abs(x)<Math.abs(y)*1.4||v.touches.length>1){drag=null;return}drag.on=true}
+    if(v.cancelable)v.preventDefault();drag.dx=x;shift(drag.all[drag.at-Math.sign(x)]?x:x/4)},{passive:false});
+  const drop=v=>{
+    if(!drag?.on){drag=null;return}
+    const{dx,all,at,page}=drag,way=-Math.sign(dx),next=all[at+way],fast=Math.abs(dx)/(v.timeStamp-drag.from)>.45;
+    const go=v.type==='touchend'&&next&&(Math.abs(dx)>innerWidth*.28||fast&&Math.abs(dx)>30),was=next?dx:dx/4;
+    shift(0);if(go)next.click();
+    const from=go?way*innerWidth+dx:was;
+    if(!calm.matches)[...page.children].filter(c=>!c.matches('.chips.swipe')).forEach(c=>c.animate([{translate:from+'px 0'},{translate:'0 0'}],{duration:240,easing:'cubic-bezier(.2,.7,.2,1)'}));
+    drag=null};
+  addEventListener('touchend',drop);addEventListener('touchcancel',drop);
   dark.onchange=()=>act('draw');
   // Sur un ordinateur, Entrée valide : le bouton à côté du champ, sinon le bouton principal de l'écran.
   if(window.PRUST)document.addEventListener('keydown',e=>{
