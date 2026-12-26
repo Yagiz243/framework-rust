@@ -185,6 +185,7 @@ nav b{position:absolute;top:1px;left:calc(50% + 5px);min-width:19px;padding:0 5p
 <script>
 {
 const app=document.getElementById('app');
+if(window.PRUST)document.documentElement.classList.add('desk');
 const key='p-rust:@@APP@@';
 
 // Le code Rust, dans le navigateur : `act` lui transmet une action, puis `show` dessine le résultat.
