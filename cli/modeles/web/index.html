@@ -243,6 +243,7 @@ dialog.sheet>i{display:block;width:40px;height:4px;margin:0 auto 14px;border-rad
 .reel .words{position:absolute;left:14px;right:74px;bottom:calc(env(safe-area-inset-bottom) + 92px);display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:18px;background:rgb(0 0 0/.42);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);--ink:#fff;--soft:rgb(255 255 255/.78)}
 .reel .words:empty{display:none}.reel .acts{position:absolute;right:8px;bottom:calc(env(safe-area-inset-bottom) + 92px);display:flex;flex-direction:column;gap:8px}
 .reel .acts button{display:grid;justify-items:center;gap:2px;width:56px;min-height:52px;align-content:center;color:#fff;font-size:12px;font-weight:600;filter:drop-shadow(0 1px 4px rgb(0 0 0/.6))}.reel .acts svg{width:29px;height:29px;fill:currentColor}.reel .acts svg.line{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.reel .loud{position:absolute;top:12px;right:12px;width:44px;height:44px;border-radius:50%;background:rgb(0 0 0/.45);display:grid;place-items:center;color:#fff}.reel .loud svg{width:22px;height:22px;fill:currentColor}.reel .loud svg.line{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .reel .acts .active svg{color:var(--btn);fill:var(--btn)}
 .clamp{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}.row.high{align-items:flex-start}
 .verified{display:flex;align-items:center;min-width:0}.btn.small{white-space:nowrap}.verified>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.verified::after{content:'';flex:none;width:1.05em;height:1.05em;margin-left:.28em;background:var(--btn);-webkit-mask:var(--badge);mask:var(--badge)}
@@ -522,7 +523,7 @@ const screen=act=>{
         new IntersectionObserver((l,o)=>{if(e.w?.seen!=null&&l[l.length-1].isIntersecting){o.disconnect();click(e.w.seen)}},{rootMargin:'600px'}).observe(e);return e},
       set(){}},
     divider:{make:()=>el('div','divider'),set(){}},
-    text:{make:()=>el('p'),set(e,w){e.className=w.style+(w.center?' center':'')+(w.one_line&&!w.verified?' one':'')+(w.max_lines?' clamp':'')+(w.verified?' verified':'')+(w.fit?' fit':'')+(w.eyebrow?' eyebrow':'')+(w.icon&&!w.badges?' with-icon':'')+(w.badges?' named':'')+(w.accent?' accent':'')+(w.small?' tiny':'');e.style.color=w.tint??'';e.style.webkitLineClamp=w.max_lines||'';if(w.verified){if(!e.firstElementChild)e.replaceChildren(el('span'));e.firstChild.textContent=w.value}else if(w.badges){const s=el('span');s.textContent=w.value;e.replaceChildren(s,...w.badges.split(',').map(c=>{const i=el('i');i.style.setProperty('--c',c);return i}))}else label(e,w.icon,w.value);if(w.style==='display'||w.style==='error')e.ariaLive='polite'}},
+    text:{make(){const e=el('p');e.onclick=v=>{if(e.w.click!=null){v.stopPropagation();click(e.w.click)}};return e},set(e,w){e.className=w.style+(w.center?' center':'')+(w.one_line&&!w.verified?' one':'')+(w.max_lines?' clamp':'')+(w.verified?' verified':'')+(w.fit?' fit':'')+(w.eyebrow?' eyebrow':'')+(w.icon&&!w.badges?' with-icon':'')+(w.badges?' named':'')+(w.accent?' accent':'')+(w.small?' tiny':'');e.style.color=w.tint??'';e.style.webkitLineClamp=w.max_lines||'';if(w.verified){if(!e.firstElementChild)e.replaceChildren(el('span'));e.firstChild.textContent=w.value}else if(w.badges){const s=el('span');s.textContent=w.value;e.replaceChildren(s,...w.badges.split(',').map(c=>{const i=el('i');i.style.setProperty('--c',c);return i}))}else label(e,w.icon,w.value);if(w.style==='display'||w.style==='error')e.ariaLive='polite'}},
     pair:{make(){const e=el('div');e.append(el('span'),el('span'));return e},set(e,w){e.className='pair'+(w.strong?' strong':'');e.firstChild.textContent=w.label;e.lastChild.textContent=w.value}},
     tag:{make:()=>el('span'),set(e,w){e.className='tag fixed'+(w.icon?' iconed':'')+(w.tint?' tinted':'');e.style.setProperty('--tint',w.tint??'');label(e,w.icon,w.label)}},
     icon_button:{
@@ -550,7 +551,7 @@ const screen=act=>{
         const v=el('video');v.playsInline=true;v.preload='metadata';
         if(!w.quiet){v.controls=true;return v}
         // Lue sans le son dès qu'on la voit ; le bouton remet le son.
-        const e=el('div','quiet'),b=el('button');v.loop=v.muted=true;b.append(svg());e.append(v,b);v.ondblclick=()=>{if(e.w.double!=null){burst(e);click(e.w.double)}};
+        const e=el('div','quiet'),b=el('button');v.loop=v.muted=true;b.append(svg());e.append(v,b);let tap;v.onclick=t=>{if(e.w.click==null)return;t.stopPropagation();clearTimeout(tap);tap=setTimeout(()=>click(e.w.click),e.w.double==null?0:240)};v.ondblclick=()=>{clearTimeout(tap);if(e.w.double!=null){burst(e);click(e.w.double)}};
         const mark=()=>{setIcon(b.firstChild,v.muted?MUTE:LOUD);b.ariaLabel=v.muted?'Mettre le son':'Couper le son'};mark();
         b.onclick=t=>{t.stopPropagation();v.muted=!v.muted;mark()};
         new IntersectionObserver(l=>{const on=l[l.length-1].isIntersecting;on?v.play().catch(()=>{}):v.pause()},{threshold:.5}).observe(e);return e},
@@ -601,7 +602,7 @@ const screen=act=>{
         e.style.height=(w.size||w.height)+'px';e.style.width=w.size?w.size+'px':'';setArt(e.firstChild,w.art);let i=e.children[1];if(w.stamp&&!i){i=el('img','stamp');i.alt='';e.append(i)}if(i){i.hidden=!w.stamp;if(w.stamp&&i.k!==w.stamp)i.src=i.k=w.stamp}}},
     photo:{
       make(){
-        const e=el('div'),i=el('img'),h=el('button','heart');i.alt='Photo';i.loading='lazy';i.onclick=()=>click(e.w.click);h.append(svg());h.ariaLabel='Favori';i.ondblclick=()=>{if(e.w.double!=null){burst(e);click(e.w.double)}};
+        const e=el('div'),i=el('img'),h=el('button','heart');i.alt='Photo';i.loading='lazy';let tap;i.onclick=v=>{if(e.w.click==null)return;v.stopPropagation();if(e.w.double==null){click(e.w.click);return}clearTimeout(tap);tap=setTimeout(()=>click(e.w.click),240)};h.append(svg());h.ariaLabel='Favori';i.ondblclick=()=>{clearTimeout(tap);if(e.w.double!=null){burst(e);click(e.w.double)}};
         h.onclick=v=>{v.stopPropagation();click(e.w.heart)};i.onerror=()=>i.classList.add('broken');i.onload=()=>i.classList.remove('broken');e.append(i,el('span'),h,el('div','none letter'),el('div','over'));e.children[3].onclick=()=>click(e.w.click);e.lastChild.append(el('b'),el('small'));return e},
       set(e,w){
         const[i,b,h,n,o]=e.children;
@@ -629,18 +630,16 @@ const screen=act=>{
       make(){
         const e=el('div','reel'),v=el('video'),t=el('div','words'),a=el('div','acts');v.loop=v.playsInline=v.muted=true;v.preload='metadata';
         let tap;v.onclick=()=>{clearTimeout(tap);tap=setTimeout(()=>v.paused?v.play():v.pause(),240)};
-        v.ondblclick=()=>{clearTimeout(tap);if(e.w.double!=null){burst(e);click(e.w.double)}};e.append(v,t,a);return e},
+        v.ondblclick=()=>{clearTimeout(tap);if(e.w.double!=null){burst(e);click(e.w.double)}};const s=el('button','loud');s.append(svg());s.onclick=x=>{x.stopPropagation();const r=e.closest('.reels');r.quiet=!r.quiet;for(const c of r.children){c.firstChild.muted=r.quiet;setIcon(c.lastChild.firstChild,r.quiet?MUTE:LOUD)}};e.append(v,t,a,s);return e},
       set(e,w){
-        const[v,t,a]=e.children;if(v.k!==w.src){v.k=w.src;source(w.src).then(u=>v.src=u).catch(()=>{})}
-        children(t,w.children);children(a,[...w.actions,{type:'action',icon:'',label:'',click:null}])}},
+        const[v,t,a,s]=e.children,q=e.closest('.reels')?.quiet??true;setIcon(s.firstChild,q?MUTE:LOUD);s.ariaLabel='Son';if(v.k!==w.src){v.k=w.src;source(w.src).then(u=>v.src=u).catch(()=>{})}
+        children(t,w.children);children(a,w.actions)}},
     action:{
       make(){
         const e=el('button');e.append(svg(),el('small'));
-        e.onclick=v=>{v.stopPropagation();if(e.w.click!==null){click(e.w.click);return}
-          const r=e.closest('.reels');r.quiet=!r.quiet;for(const c of r.children){c.firstChild.muted=r.quiet;widgets.action.set(c.lastChild.lastChild,e.w)}};return e},
+        e.onclick=v=>{v.stopPropagation();click(e.w.click)};return e},
       set(e,w){
-        const own=w.click===null,q=own&&(e.closest('.reels')?.quiet??true);
-        setIcon(e.firstChild,own?(q?MUTE:LOUD):w.icon);e.lastChild.textContent=own?(q?'Son':'Muet'):w.label;e.classList.toggle('active',!!w.active)}},
+        setIcon(e.firstChild,w.icon);e.lastChild.textContent=w.label;e.classList.toggle('active',!!w.active)}},
     search_bar:{
       make(){
         const e=el('button','searchbar'),t=el('span');t.append(el('b'),el('small'));e.append(iconOf(FIND),t,iconOf(FIND));e.onclick=()=>click(e.w.click);return e},
