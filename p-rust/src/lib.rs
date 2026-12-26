@@ -74,6 +74,11 @@ pub trait App: Default {
         Theme::default()
     }
 
+    /// Réglages d'apparence qui changent tous les composants à la fois.
+    fn look(&self) -> Look {
+        Look::default()
+    }
+
     /// Données à garder sur le téléphone. Appelé après chaque message.
     fn save(&self) -> Option<String> {
         None
@@ -307,6 +312,21 @@ pub enum Font {
     Mono,
 }
 
+/// L'allure générale d'une application. Tout est à `false` par défaut.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Look {
+    /// Boutons en pilule.
+    pub pill: bool,
+    /// Menu flottant et en-tête en verre dépoli : le contenu défile derrière.
+    pub glass: bool,
+    /// Fines bordures à la place des ombres.
+    pub outline: bool,
+    /// Textes et espaces plus petits, pour montrer plus de contenu.
+    pub compact: bool,
+    /// La police du téléphone à la place de Figtree.
+    pub system_font: bool,
+}
+
 /// Le téléphone choisit `light` ou `dark` selon son réglage.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Theme {
@@ -428,8 +448,23 @@ pub enum Widget<M> {
     Progress(f64),
     /// Contenu qui s'ouvre et se referme en douceur.
     Reveal { visible: bool, children: Vec<Widget<M>> },
+    /// Rangée qui défile sur le côté. Chaque composant a la largeur `width`.
+    Strip { width: u16, children: Vec<Widget<M>> },
+    /// Grande barre qui ouvre une recherche.
+    SearchBar { label: String, detail: String, on_click: Option<M> },
+    /// Composant avec un réglage de plus.
+    With { extra: Extra<M>, child: Box<Widget<M>> },
     /// Composant qui arrive avec une animation.
     Animated { animation: Animation, child: Box<Widget<M>> },
+}
+
+/// Un réglage ajouté à un composant par `small`, `ratio`, `favorite`…
+pub enum Extra<M> {
+    Flag(&'static str),
+    Number(&'static str, f64),
+    Text(&'static str, String),
+    Send(&'static str, M),
+    Nodes(&'static str, Vec<Widget<M>>),
 }
 
 /// L'arrivée d'un composant à l'écran, avec `animate`.
@@ -470,11 +505,19 @@ pub fn dialog<M>(
 pub struct Chip<M> {
     label: String,
     selected: bool,
+    icon: Option<Icon>,
     on_click: M,
 }
 
+impl<M> Chip<M> {
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+}
+
 pub fn chip<M>(label: impl ToString, selected: bool, on_click: M) -> Chip<M> {
-    Chip { label: label.to_string(), selected, on_click }
+    Chip { label: label.to_string(), selected, icon: None, on_click }
 }
 
 /// Le bouton à droite du titre d'un écran.
@@ -527,6 +570,8 @@ pub enum Icon {
     Video,
     Place,
     Close,
+    /// Un tracé SVG de 24 sur 24. S'il commence par `~`, il est dessiné au trait, comme les icônes Lucide.
+    Path(&'static str),
 }
 
 impl Icon {
@@ -547,6 +592,7 @@ impl Icon {
             Icon::Camera => "M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z",
             Icon::Video => "M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z",
             Icon::Place => "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z",
+            Icon::Path(path) => path,
             Icon::Close => "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
             Icon::Send => "M2.01 21L23 12 2.01 3 2 10l15 2-15 2z",
             Icon::Chat => "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z",
@@ -752,6 +798,69 @@ pub fn progress<M>(done: f64) -> Widget<M> {
 /// Garde `reveal` dans la vue même fermé : c'est ce qui permet de l'animer.
 pub fn reveal<M>(visible: bool, children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
     Widget::Reveal { visible, children: children.into() }
+}
+
+/// Rangée qui défile sur le côté, comme des affiches de films. `width` est la largeur de chaque composant.
+pub fn strip<M>(width: u16, children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
+    Widget::Strip { width, children: children.into() }
+}
+
+/// Grande barre de recherche : un appui ouvre ta page de recherche.
+pub fn search_bar<M>(label: impl ToString, detail: impl ToString) -> Widget<M> {
+    Widget::SearchBar { label: label.to_string(), detail: detail.to_string(), on_click: None }
+}
+
+/// Ces réglages se mettent en dernier, comme `animate`.
+impl<M> Widget<M> {
+    fn extra(self, extra: Extra<M>) -> Self {
+        Widget::With { extra, child: Box::new(self) }
+    }
+
+    /// Bouton de la largeur de son texte, dans une ligne ou un en-tête.
+    pub fn small(self) -> Self {
+        self.extra(Extra::Flag("small"))
+    }
+
+    /// Bouton sans fond ni bordure.
+    pub fn plain(self) -> Self {
+        self.extra(Extra::Flag("plain"))
+    }
+
+    /// Bouton foncé, de la couleur du texte.
+    pub fn solid(self) -> Self {
+        self.extra(Extra::Flag("solid"))
+    }
+
+    /// Photo ronde. À utiliser avec `size`.
+    pub fn round(self) -> Self {
+        self.extra(Extra::Flag("round"))
+    }
+
+    /// Texte sur une seule ligne, coupé par « … ».
+    pub fn one_line(self) -> Self {
+        self.extra(Extra::Flag("one_line"))
+    }
+
+    /// Hauteur d'une photo par rapport à sa largeur : `ratio(4.0, 5.0)` pour une affiche.
+    pub fn ratio(self, width: f64, height: f64) -> Self {
+        self.extra(Extra::Number("ratio", width / height))
+    }
+
+    /// Petite étiquette posée sur une photo.
+    pub fn label(self, text: impl ToString) -> Self {
+        self.extra(Extra::Text("badge", text.to_string()))
+    }
+
+    /// Cœur posé sur une photo.
+    pub fn favorite(self, on: bool, msg: M) -> Self {
+        let heart = self.extra(Extra::Send("heart", msg));
+        if on { heart.extra(Extra::Flag("loved")) } else { heart }
+    }
+
+    /// Remplace le titre d'un écran par une ligne de composants : un logo et des boutons, par exemple.
+    pub fn header(self, children: impl Into<Vec<Widget<M>>>) -> Self {
+        self.extra(Extra::Nodes("header", children.into()))
+    }
 }
 
 impl<M> Widget<M> {
@@ -991,6 +1100,7 @@ impl<M> Widget<M> {
         | Widget::MenuItem { on_click, .. }
         | Widget::Photo { on_click, .. }
         | Widget::Map { on_click, .. }
+        | Widget::SearchBar { on_click, .. }
         | Widget::IconButton { on_click, .. } = &mut self {
             *on_click = Some(msg);
         }
@@ -1198,7 +1308,7 @@ impl<A: App> Runtime<A> {
         self.handlers.clear();
         self.json.clear();
         self.json.push_str("{\"theme\":");
-        write_theme(&self.app.theme(), &mut self.json);
+        write_theme(&self.app.theme(), &self.app.look(), &mut self.json);
         self.json.push_str(",\"root\":");
         write_widget(self.app.view(), &mut self.json, &mut self.handlers);
         self.json.push('}');
@@ -1220,6 +1330,19 @@ fn write_number(key: &str, value: f64, out: &mut String) {
 }
 
 fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handler<M>>) {
+    if let Widget::With { extra, child } = widget {
+        write_widget(*child, out, handlers);
+        out.pop();
+        match extra {
+            Extra::Flag(key) => write_bool(key, true, out),
+            Extra::Number(key, value) => write_number(key, value, out),
+            Extra::Text(key, value) => write_text(key, &value, out),
+            Extra::Send(key, msg) => write_handler(key, Some(Handler::Send(msg)), out, handlers),
+            Extra::Nodes(key, nodes) => write_nodes(key, nodes, out, handlers),
+        }
+        out.push('}');
+        return;
+    }
     if let Widget::Animated { animation, child } = widget {
         write_widget(*child, out, handlers);
         out.pop();
@@ -1392,6 +1515,7 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
                 write_type("chip", out);
                 write_text("label", &chip.label, out);
                 write_bool("selected", chip.selected, out);
+                write_text("icon", chip.icon.map_or("", Icon::path), out);
                 write_handler("click", Some(Handler::Send(chip.on_click)), out, handlers);
                 out.push('}');
             }
@@ -1508,19 +1632,40 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             write_bool("visible", visible, out);
             write_children(children, out, handlers);
         }
-        // Écrit au début de cette fonction.
-        Widget::Animated { .. } => {}
+        Widget::Strip { width, children } => {
+            write_type("strip", out);
+            write_number("width", width as f64, out);
+            write_children(children, out, handlers);
+        }
+        Widget::SearchBar { label, detail, on_click } => {
+            write_type("search_bar", out);
+            write_text("label", &label, out);
+            write_text("detail", &detail, out);
+            write_handler("click", on_click.map(Handler::Send), out, handlers);
+        }
+        // Écrits au début de cette fonction.
+        Widget::Animated { .. } | Widget::With { .. } => {}
     }
     out.push('}');
 }
 
-fn write_theme(theme: &Theme, out: &mut String) {
+fn write_theme(theme: &Theme, look: &Look, out: &mut String) {
     let font = match theme.font {
         Font::Sans => "sans",
         Font::Serif => "serif",
         Font::Mono => "mono",
     };
     out.push_str(&format!("{{\"font\":\"{font}\",\"radius\":{}", theme.radius));
+    let looks = [
+        ("pill", look.pill),
+        ("glass", look.glass),
+        ("outline", look.outline),
+        ("compact", look.compact),
+        ("system_font", look.system_font),
+    ];
+    for (name, on) in looks {
+        write_bool(name, on, out);
+    }
     for (name, p) in [("light", &theme.light), ("dark", &theme.dark)] {
         out.push_str(&format!(
             ",\"{name}\":{{\"background\":\"#{:06x}\",\"surface\":\"#{:06x}\",\"text\":\"#{:06x}\",\"accent\":\"#{:06x}\",\"on_accent\":\"#{:06x}\"}}",
