@@ -102,7 +102,7 @@ fun SliderBox(w: JSONObject, modifier: Modifier, shape: Shape) {
                     val next = (min + ((raw - min) / step).roundToInt() * step).coerceIn(min, max)
                     if (next != value) Bridge.input(change, next.toString())
                 },
-                modifier = Modifier.semantics {
+                modifier = Modifier.holds().semantics {
                     contentDescription = label
                     stateDescription = detail
                 },

@@ -137,6 +137,9 @@ object Places {
     /** Le côté d'où arrive la page après un balayage : 1 à droite, -1 à gauche. */
     var turn = 0
 
+    /** Vrai quand le doigt s'est posé sur quelque chose qui glisse déjà de côté. */
+    var held = false
+
     /** Un écran se reconnaît à son titre et à l'onglet choisi en haut. */
     fun of(w: JSONObject): String {
         val first = w.nodes().firstOrNull()
@@ -152,6 +155,14 @@ object Places {
 
 // Balayer la page
 
+/** Une rangée qui défile garde son geste, même si le doigt part un peu en diagonale. */
+fun Modifier.holds(on: () -> Boolean = { true }): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        if (on()) Places.held = true
+    }
+}
+
 /** Balayer la page vers la gauche ou la droite passe à l'onglet voisin de `tabs`. */
 class Swipe(private val tabs: JSONObject?, private val slide: Animatable<Float, *>, private val wide: Float, private val scope: CoroutineScope) {
     /** Le contenu suit le doigt. */
@@ -165,6 +176,7 @@ class Swipe(private val tabs: JSONObject?, private val slide: Animatable<Float, 
         return Modifier.pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                Places.held = false
                 val speed = VelocityTracker()
                 var ours = false
                 var x = 0f
@@ -173,7 +185,7 @@ class Swipe(private val tabs: JSONObject?, private val slide: Animatable<Float, 
                     val touch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                     val move = touch.position - down.position
                     if (!ours) {
-                        if (touch.isConsumed && touch.positionChanged() || !touch.pressed) {
+                        if (Places.held || touch.isConsumed && touch.positionChanged() || !touch.pressed) {
                             return@awaitEachGesture
                         }
                         if (move.getDistance() < viewConfiguration.touchSlop) continue
@@ -340,7 +352,7 @@ fun Chips(w: JSONObject, modifier: Modifier, night: Boolean = false) {
     }
     val rule = if (night) Color(0xFF262626) else colors.outlineVariant
     Row(
-        modifier.fillMaxWidth()
+        modifier.fillMaxWidth().holds { scroll.maxValue > 0 }
             .then(if (lines) Modifier.drawBehind { drawRect(rule, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) } else Modifier)
             .horizontalScroll(scroll).padding(horizontal = side),
         horizontalArrangement = Arrangement.spacedBy(if (lines) 22.dp else 8.dp),
@@ -568,7 +580,7 @@ fun Strip(w: JSONObject, modifier: Modifier, item: @Composable (JSONObject, Modi
     val children = w.nodes()
     if (w.on("paged")) {
         val pager = rememberPagerState { children.size }
-        Box(modifier.fillMaxWidth()) {
+        Box(modifier.fillMaxWidth().holds { pager.pageCount > 1 }) {
             HorizontalPager(pager) { i -> children.getOrNull(i)?.let { item(it, Modifier) } }
             if (children.size > 1) {
                 Text(
@@ -583,7 +595,7 @@ fun Strip(w: JSONObject, modifier: Modifier, item: @Composable (JSONObject, Modi
     val width = w.getInt("width").dp
     Row(
         // La place de l'anneau autour des photos rondes.
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = LocalSide.current, vertical = 6.dp),
+        modifier.fillMaxWidth().holds().horizontalScroll(rememberScrollState()).padding(horizontal = LocalSide.current, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         CompositionLocalProvider(LocalSide provides 0.dp) { children.forEach { item(it, Modifier.width(width)) } }

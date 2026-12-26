@@ -59,7 +59,7 @@ private var last: Sight? = null
 fun PinMap(w: JSONObject, modifier: Modifier) {
     val pins = w.nodes("pins")
     val sight = remember { (if (Places.back) last else null) ?: Sight().also { last = it } }
-    BoxWithConstraints(modifier.fillMaxWidth().height(w.getInt("height").dp).clipToBounds().background(Color(0xFFDFE8E4))) {
+    BoxWithConstraints(modifier.holds().fillMaxWidth().height(w.getInt("height").dp).clipToBounds().background(Color(0xFFDFE8E4))) {
         val width = maxWidth.value.toDouble()
         val height = maxHeight.value.toDouble()
         LaunchedEffect(pins.size) {
