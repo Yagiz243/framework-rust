@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
+import android.util.Log
 import android.view.Surface as Screen
 import android.view.TextureView
 import androidx.compose.animation.core.Animatable
@@ -15,10 +16,9 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
@@ -42,7 +42,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -160,31 +163,53 @@ class Swipe(private val tabs: JSONObject?, private val slide: Animatable<Float, 
     fun gesture(): Modifier {
         if (tabs == null) return Modifier
         val now by rememberUpdatedState(tabs)
-        // Compté tout de suite : l'image, elle, peut avoir un peu de retard sur le doigt.
-        val moved = remember { floatArrayOf(0f) }
-        val state = rememberDraggableState { dx ->
-            val next = neighbour(now, if (moved[0] + dx < 0) 1 else -1)
-            moved[0] += if (next == null) dx / 4 else dx
-            val x = moved[0]
-            scope.launch { slide.snapTo(x) }
-        }
-        return Modifier.draggable(state, Orientation.Horizontal, onDragStopped = { speed ->
-            val x = moved[0]
-            moved[0] = 0f
-            val way = if (x < 0) 1 else -1
-            val next = neighbour(now, way)
-            val far = abs(x) > wide * 0.28f || speed * way < -900f && abs(x) > 20f
-            scope.launch {
-                if (next != null && far) {
-                    slide.animateTo(-way * wide, tween(110))
-                    Places.turn = way
-                    slide.snapTo(way * wide)
-                    Bridge.click(next.id("click"))
+        return Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val speed = VelocityTracker()
+                var ours = false
+                var x = 0f
+                Log.i("PRust", "doigt posé ${down.position}")
+                while (true) {
+                    // Les composants de la page ont déjà vu ce mouvement : s'ils l'ont pris, on le laisse.
+                    val touch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    val move = touch.position - down.position
+                    if (!ours) {
+                        if (touch.isConsumed && touch.positionChanged() || !touch.pressed) {
+                            Log.i("PRust", "laissé : pris=${touch.isConsumed} posé=${touch.pressed} $move")
+                            return@awaitEachGesture
+                        }
+                        if (move.getDistance() < viewConfiguration.touchSlop) continue
+                        if (abs(move.x) < abs(move.y) * 1.4f) return@awaitEachGesture
+                        ours = true
+                    }
+                    speed.addPosition(touch.uptimeMillis, touch.position)
+                    x = if (neighbour(now, if (move.x < 0) 1 else -1) == null) move.x / 4 else move.x
+                    val place = x
+                    scope.launch { slide.snapTo(place) }
+                    touch.consume()
+                    if (!touch.pressed) break
                 }
-                slide.animateTo(0f, tween(200))
-                Places.turn = 0
+                if (ours) finish(neighbour(now, if (x < 0) 1 else -1), x, speed.calculateVelocity().x)
             }
-        })
+        }
+    }
+
+    private fun finish(next: JSONObject?, x: Float, speed: Float) {
+        val way = if (x < 0) 1 else -1
+        val far = abs(x) > wide * 0.28f || speed * way < -900f && abs(x) > 20f
+        Log.i("PRust", "balayé de $x sur $wide, vitesse $speed, voisin ${next?.optString("label")}, assez=$far")
+        scope.launch {
+            if (next != null && far) {
+                slide.animateTo(-way * wide, tween(110))
+                Places.turn = way
+                slide.snapTo(way * wide)
+                Log.i("PRust", "onglet ${next.id("click")}")
+                Bridge.click(next.id("click"))
+            }
+            slide.animateTo(0f, tween(200))
+            Places.turn = 0
+        }
     }
 
     private fun neighbour(tabs: JSONObject, way: Int): JSONObject? {
