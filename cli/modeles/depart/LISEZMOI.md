@@ -5,6 +5,9 @@ Application mobile écrite avec [P-Rust](https://github.com/Yagiz243/framework-r
 ```
 p-rust run web        # essayer dans le navigateur
 p-rust run android    # installer sur un téléphone branché ou un émulateur
+p-rust run ios        # dans le simulateur d'iPhone, sur un Mac
+p-rust run windows    # dans une fenêtre, sur un PC
+p-rust run linux      # dans une fenêtre, sur Linux
 p-rust build android  # fabriquer l'APK
 cargo test            # lancer les tests
 ```

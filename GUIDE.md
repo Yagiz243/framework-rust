@@ -3,14 +3,19 @@
 1. [Installer](#installer)
 2. [Créer une application](#créer-une-application)
 3. [Comprendre le code](#comprendre-le-code)
-4. [Garder des données](#garder-des-données)
-5. [Parler à un serveur](#parler-à-un-serveur)
-6. [Utiliser le téléphone](#utiliser-le-téléphone)
-7. [Faire le backend](#faire-le-backend)
-8. [Fabriquer l'APK](#fabriquer-lapk)
-9. [Publier sur le Play Store](#publier-sur-le-play-store)
-10. [Faire la version iPhone](#faire-la-version-iphone)
-11. [Tu ne connais pas Rust ?](#tu-ne-connais-pas-rust-)
+4. [Choisir l'allure](#choisir-lallure)
+5. [Des onglets qu'on balaie](#des-onglets-quon-balaie)
+6. [Faire un réseau social](#faire-un-réseau-social)
+7. [Garder des données](#garder-des-données)
+8. [Parler à un serveur](#parler-à-un-serveur)
+9. [Utiliser le téléphone](#utiliser-le-téléphone)
+10. [Faire le backend](#faire-le-backend)
+11. [Fabriquer l'APK](#fabriquer-lapk)
+12. [Publier sur le Play Store](#publier-sur-le-play-store)
+13. [Faire la version iPhone](#faire-la-version-iphone)
+14. [Faire la version Windows](#faire-la-version-windows)
+15. [Faire la version Linux](#faire-la-version-linux)
+16. [Tu ne connais pas Rust ?](#tu-ne-connais-pas-rust-)
 
 ## Installer
 
@@ -33,6 +38,7 @@ cd mon-app
 p-rust run web        # dans le navigateur
 p-rust run android    # sur un téléphone branché ou un émulateur
 p-rust run windows    # dans une fenêtre, sur un PC
+p-rust run linux      # dans une fenêtre, sur Linux
 p-rust run ios        # dans le simulateur d'iPhone, sur un Mac
 ```
 
@@ -85,6 +91,35 @@ Après chaque message, P-Rust appelle `view` et met l'écran à jour. Pour chang
 l'état et choisis l'écran avec `match`. La liste des composants est dans
 [AGENTS.md](cli/modeles/depart/AGENTS.md#composants).
 
+## Choisir l'allure
+
+Deux fonctions de `impl App` changent toute l'application. `theme` donne les couleurs, `look` donne la forme :
+
+```rust
+fn theme(&self) -> Theme {
+    Theme {
+        light: Palette { background: Color(0xf4f6f3), surface: Color(0xffffff), text: Color(0x18231f), accent: Color(0x2f5d50), on_accent: Color(0xffffff) },
+        dark: Palette { background: Color(0x101614), surface: Color(0x19211e), text: Color(0xf1f5f2), accent: Color(0x8fd0b8), on_accent: Color(0x10211b) },
+        radius: 20,
+        font: Font::Sans,
+    }
+}
+
+fn look(&self) -> Look {
+    Look { pill: true, glass: true, outline: true, compact: true, ..Default::default() }
+}
+```
+
+| Réglage de `Look` | Effet |
+|---|---|
+| `pill` | boutons arrondis en pilule |
+| `glass` | menu qui flotte en bas de l'écran |
+| `outline` | fines bordures à la place des ombres |
+| `compact` | textes et espaces plus petits |
+| `system_font` | police du téléphone à la place de Figtree |
+| `dark` | `Some(true)` force le sombre, `Some(false)` le clair, `None` suit le téléphone |
+| `button` | couleurs des boutons principaux : `Some((fond, texte))` |
+
 ## Des onglets qu'on balaie
 
 `chips` devient une rangée d'onglets avec `lines`. Ajoute `swipe`, et la page se balaie vers la gauche ou la droite pour
@@ -100,11 +135,54 @@ screen("Accueil", [
 ])
 ```
 
-Le balayage envoie le message de l'onglet voisin, comme si on l'avait touché. Les rangées qui défilent et les cartes
-gardent leur propre geste. Mets `swipe` sur une seule rangée par écran.
+Le balayage envoie le message de l'onglet voisin, comme si on l'avait touché. Quand le doigt se pose sur une rangée qui
+défile, des photos à faire glisser ou une carte, c'est elle qui bouge, pas la page. Mets `swipe` sur une seule rangée par
+écran.
 
-L'exemple `exemples/vitrine` montre aussi les stories, les vidéos plein écran, les panneaux, le calendrier, les courbes
-et les messages avec réponse.
+## Faire un réseau social
+
+| Besoin | Code |
+|---|---|
+| Une publication posée à plat | `card([..]).flat()`, puis `divider()` |
+| Une photo qui réagit à une et deux touches | `photo_at(url).ratio(4.0, 5.0).on_click(msg).on_double(msg)` |
+| Plusieurs photos, avec « 1/3 » | `strip(0, [..]).paged()` |
+| Une vidéo qui se lance sans le son | `video(url).ratio(4.0, 5.0).quiet()` |
+| Un cœur avec son nombre | `icon_button(icone, "J'aime").plain().small().count("12").active(aime)` |
+| Des ronds de stories | `strip(74, [photo_at(url).size(60).round().ring(true), ..])` |
+| Une story plein écran | `screen("Story", [story(StoryPage { .. })])` |
+| Des vidéos plein écran | `reels([reel(url).with([..]).action(icone, "Plus", false, msg)])` |
+| Une galerie serrée | `grid([..]).columns(3).tight()` |
+| Des badges de couleur après un nom | `text(nom).badges([Color(0x1d8fe0)])` |
+| Une page de profil | `banner(Some(couverture), Some(photo), nom)` |
+| Un calendrier | `calendar("Janvier 2027", 4, jours).arrows(None, Some(msg))` |
+| Une courbe | `curve([3.0, 5.0, 9.0], "1 déc.", "31 déc.")` |
+| Une carte avec plusieurs points | `pin_map([pin(latitude, longitude, nom, choisi, msg)])` |
+| Charger la suite d'une liste | `loading().on_seen(Msg::Suite)` en dernier |
+| Tirer la page pour l'actualiser | `ecran.on_refresh(msg)` |
+| Un bouton rond qui flotte | `ecran.floating(Icon::Add, "Créer", msg)` |
+| Un panneau qui monte du bas | `ecran.sheet([..], Msg::Fermer)` |
+| Un petit message qui passe | `ecran.notice("Enregistré")`, puis `ctx.after(2500, Msg::Effacer)` |
+
+Dans une discussion, une `bubble` peut répondre à une autre, montrer son auteur et ouvrir un menu :
+
+```rust
+bubble("J'apporte les fleurs.", true)
+    .at(heure)
+    .status(3)                               // 1 envoyé, 2 reçu, 3 lu
+    .quote("Awa", "Devant la salle, à 14 h.")
+    .note("modifié")
+    .on_long(Msg::Menu)                      // garder le doigt dessus
+```
+
+Dans un groupe, `.from(nom, photo, premier, dernier)` montre le nom sur le premier message d'une suite et la photo à
+côté du dernier.
+
+L'exemple `exemples/vitrine` réunit tout cela dans une seule application. Pour la voir :
+
+```
+cd exemples/vitrine
+p-rust run web
+```
 
 ## Garder des données
 
@@ -191,8 +269,10 @@ Msg::Rappeler => ctx.notify(
 | Envoyer une photo au serveur | `Request::post(url).photo(&p)` |
 | Enregistrer un vocal | `ctx.record(Msg::Debut)`, puis `ctx.stop_recording(Msg::Vocal)` ou `ctx.cancel_recording()` |
 | Choisir une vidéo | `ctx.pick_video(Msg::Video)` |
-| Envoyer un vocal ou une vidéo | `Request::post(url).media(&m)` |
+| Choisir un document | `ctx.pick_file(Msg::Document)` : son nom est dans `media.name` |
+| Envoyer un vocal, une vidéo ou un document | `Request::post(url).media(&m)` |
 | Afficher un son, une vidéo, une photo en ligne | `audio(url, secondes)`, `video(url)`, `photo_at(url)` dans `view` |
+| Envoyer le fichier dans un formulaire | `Request::post(url).media(&m).form("file")` |
 | Afficher une carte | `map(latitude, longitude)` dans `view` |
 | Notification, maintenant ou plus tard | `ctx.notify(notification, Msg::Fait)` |
 | Position | `ctx.locate(Msg::Position)` |
@@ -213,7 +293,7 @@ L'utilisateur peut refuser : traite toujours le cas `Err`. Les photos n'ont pas 
 
 - L'appel et le SMS sont préparés : c'est l'utilisateur qui appuie pour appeler ou envoyer.
 - Sur Android, une notification prévue est perdue si le téléphone redémarre.
-- Les notifications envoyées par un serveur marchent sur le web, avec `ctx.subscribe_push` : regarde `exemples/discussion`. Dans les applications Android et iPhone, elles ne sont pas encore disponibles.
+- Les notifications envoyées par un serveur marchent sur le web, avec `ctx.subscribe_push` : regarde `exemples/discussion`. Dans les applications Android, iPhone et ordinateur, elles ne sont pas encore disponibles.
 - Dans le navigateur, certaines fonctions sont limitées. Sur iPhone, les notifications demandent d'ajouter la page à l'écran d'accueil.
 
 `p-rust new essai --modele telephone` crée une application qui montre toutes ces fonctions.
@@ -373,6 +453,7 @@ p-rust build linux    # fabrique le programme, dans target/p-rust/
 
 - Tu obtiens un seul fichier, de quelques mégaoctets. Chez la personne qui le reçoit, il faut `libwebkit2gtk-4.1-0`,
   déjà présent sur beaucoup de bureaux : `sudo apt install libwebkit2gtk-4.1-0`.
+- Sur grand écran, le menu passe sur le côté et les grilles prennent plus de colonnes.
 - Fabrique-le sur la version de Linux la plus ancienne que tu veux servir : il marchera aussi sur les plus récentes.
 - Les données restent dans `~/.local/share`, dans un dossier au nom de l'`id`.
 - Il n'y a pas encore de paquet `.deb`, ni d'icône ajoutée au menu.
