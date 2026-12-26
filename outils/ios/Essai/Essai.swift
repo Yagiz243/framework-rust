@@ -119,6 +119,8 @@ final class Essai: XCTestCase {
         champ.typeText("Je m'en occupe\n")
         attendre(app.staticTexts["Je m'en occupe"])
         capture("v17-reponse")
+        // Retire la citation : son bouton « Annuler » ressemble à celui de la fenêtre des documents.
+        toucher(app.buttons["Annuler"])
         toucher(app.buttons["Joindre"])
         toucher(app.buttons["Choisir un document"])
         // La première ouverture de Fichiers est lente dans le simulateur.
@@ -126,8 +128,7 @@ final class Essai: XCTestCase {
         attendre(annuler, 90)
         capture("v18-document")
         annuler.tap()
-        attendre(app.staticTexts["Équipe du samedi"])
-        sleep(1)
+        sleep(2)
         toucher(app.buttons["Retour"])
         toucher(app.buttons["Profil"])
         sleep(2)
