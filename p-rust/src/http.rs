@@ -10,11 +10,13 @@ pub struct Request {
     pub body: Option<String>,
     /// Photo envoyée à la place du corps.
     pub photo: Option<Photo>,
+    /// Le nom du champ, quand le fichier part dans un formulaire.
+    pub form: Option<&'static str>,
 }
 
 impl Request {
     fn new(method: &'static str, url: impl Into<String>) -> Self {
-        Request { method, url: url.into(), headers: Vec::new(), body: None, photo: None }
+        Request { method, url: url.into(), headers: Vec::new(), body: None, photo: None, form: None }
     }
 
     pub fn get(url: impl Into<String>) -> Self {
@@ -27,6 +29,10 @@ impl Request {
 
     pub fn put(url: impl Into<String>) -> Self {
         Self::new("PUT", url)
+    }
+
+    pub fn patch(url: impl Into<String>) -> Self {
+        Self::new("PATCH", url)
     }
 
     pub fn delete(url: impl Into<String>) -> Self {
@@ -47,6 +53,14 @@ impl Request {
     pub fn json(mut self, value: &impl Serialize) -> Self {
         self.body = Some(serde_json::to_string(value).expect("valeur impossible à écrire en JSON"));
         self.header("Content-Type", "application/json")
+    }
+
+    /// Envoie la photo ou le média dans un formulaire (`multipart/form-data`), sous ce nom de champ.
+    /// Beaucoup de serveurs Node ou PHP attendent les fichiers ainsi.
+    pub fn form(mut self, field: &'static str) -> Self {
+        self.form = Some(field);
+        self.headers.retain(|(name, _)| !name.eq_ignore_ascii_case("content-type"));
+        self
     }
 
     /// Envoie une photo, au format JPEG, comme corps de la requête.
@@ -70,6 +84,7 @@ impl Request {
             "headers": self.headers,
             "body": self.body,
             "photo": self.photo.as_ref().map(|p| &p.id),
+            "form": self.form,
         })
         .to_string()
     }

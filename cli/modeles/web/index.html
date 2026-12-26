@@ -354,8 +354,12 @@ const screen=act=>{
 
   // Internet : chaque requête préparée par Rust part une seule fois.
   // Sur un ordinateur, elle passe par la fenêtre.
-  const net=(q,body)=>{
-    const{url,method,headers}=q,signal=AbortSignal.timeout(q.photo?60000:15000);
+  const net=async(q,body)=>{
+    let{url,method,headers}=q;const signal=AbortSignal.timeout(q.photo?60000:15000);
+    if(q.form&&body){
+      const f=new FormData(),name=/[.]/.test(q.photo)?q.photo:q.photo+'.jpg';f.append(q.form,body,name);
+      // `Response` prépare le formulaire et son en-tête, à transmettre tels quels.
+      const r=new Response(f);headers=[...headers,['Content-Type',r.headers.get('content-type')]];body=await r.blob()}
     return window.PRUST?fetch('/internet',{method:'POST',headers:{'x-demande':encodeURIComponent(JSON.stringify({url,method,headers}))},body,signal})
       :fetch(url,{method,headers,body,signal})};
   const send=requests=>{
