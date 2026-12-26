@@ -192,6 +192,9 @@ svg.line,.icon svg.line,nav svg.line,.box svg.line,.menu svg.line,.chips svg.lin
 .card.flush .btn.small{padding:0 6px;color:var(--btn)}.card.flush .column{gap:1px}.card.flush .column>.row{gap:5px}.bar .top>p{margin-block:0;line-height:1.2}
 .card>.photo:not(:first-child),.card>.quiet,.card>.pages{margin-block:4px}.card>.pages{border-radius:calc(var(--r)*.72);overflow:hidden}.outline .card>:is(.photo,video,.quiet):not(:first-child){border-radius:calc(var(--r)*.72)}
 .card>.row>.btn.small.plain{padding:0 6px}.card>.row>.icon.plain{margin-right:-6px}.card>.row>.column{gap:0}
+.card.flat,.outline .card.flat{padding:0;border:0;background:none;box-shadow:none;border-radius:0;gap:8px}.outline .card.flat>:is(.photo,.quiet,.pages):not(:first-child){border-radius:var(--r);margin-block:2px 0}
+.compact .card.flat .heading{font-size:16px;line-height:1.3}.compact .card.flat .caption{line-height:1.35}.card.flat>.row>.btn.small.plain:first-child,.row.high .column>.row>.btn.small.plain:first-child{margin-left:-6px;padding:0 6px}.card.flat>.row>.icon.plain,.row.high .row>.icon.plain{margin-right:-10px}.page>.card.flat+.divider{margin-block:6px}
+.compact .page>.row.high .heading{font-size:15px;line-height:1.3}
 .chips.lines{gap:22px;padding-block:0;border-bottom:1px solid var(--line)}.chips.lines button,.outline .chips.lines button{background:none!important;box-shadow:none!important;border-radius:0;padding:0;min-height:46px;font-size:14.5px;font-weight:600;color:var(--soft)!important;border-bottom:2.5px solid transparent}
 .chips.lines button[aria-pressed=true]{color:var(--ink)!important;border-color:var(--btn)}
 .page>.chips.lines:first-child{position:sticky;top:0;z-index:3;background:var(--bg);margin-top:-10px}.glass .page>.chips.lines:first-child{top:calc(63px + env(safe-area-inset-top));margin-top:-14px}
@@ -621,7 +624,7 @@ const screen=act=>{
         e.onkeydown=v=>{if(v.target===e&&(v.key==='Enter'||v.key===' ')){v.preventDefault();click(e.w.click)}};
         return e},
       set(e,w){
-        e.className='card'+(w.primary?' primary':'')+(w.flush?' flush':'')+(w.click===null?'':' press');
+        e.className='card'+(w.primary?' primary':'')+(w.flush?' flush':'')+(w.flat?' flat':'')+(w.click===null?'':' press');
         if(w.click===null){e.removeAttribute('role');e.removeAttribute('tabindex')}else{e.role='button';e.tabIndex=0}
         children(e,w.children)}},
     tab:{

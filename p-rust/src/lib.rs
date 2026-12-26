@@ -941,6 +941,11 @@ impl<M> Widget<M> {
         self.extra(Extra::Flag("flush"))
     }
 
+    /// Carte sans fond ni cadre : elle garde son appui, et se pose à plat sur la page.
+    pub fn flat(self) -> Self {
+        self.extra(Extra::Flag("flat"))
+    }
+
     /// `chips` en onglets, avec un trait sous le choix. En premier dans un écran, ils restent en haut.
     pub fn lines(self) -> Self {
         self.extra(Extra::Flag("lines"))
