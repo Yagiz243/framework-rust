@@ -552,7 +552,10 @@ private fun Dock(footer: List<JSONObject>, allTabs: List<JSONObject>) {
                     Modifier.then(if (tabs.isEmpty()) Modifier.navigationBarsPadding() else Modifier)
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) { footer.forEach { Node(it) } }
+                ) {
+                    // Comptés depuis le bas : une ligne qui arrive au-dessus du champ ne ferme pas le clavier.
+                    footer.forEachIndexed { i, w -> key(footer.size - i) { Node(w) } }
+                }
             }
             if (tabs.isNotEmpty()) {
                 if (footer.isNotEmpty()) HorizontalDivider(color = colors.outlineVariant)
