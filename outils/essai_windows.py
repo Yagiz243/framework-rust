@@ -5,9 +5,6 @@ from playwright.sync_api import sync_playwright
 SORTIE = pathlib.Path("target/p-rust")
 CAPTURES = pathlib.Path("captures")
 CAPTURES.mkdir(exist_ok=True)
-# Seulement sur cette machine d'essai : ouvre le port de contrôle.
-cle = r"HKCU\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
-subprocess.run(["reg", "add", cle, "/v", "*", "/d", "--remote-debugging-port=9222", "/f"], check=True)
 
 
 def ecran(nom):
