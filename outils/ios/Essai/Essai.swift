@@ -121,10 +121,13 @@ final class Essai: XCTestCase {
         capture("v17-reponse")
         toucher(app.buttons["Joindre"])
         toucher(app.buttons["Choisir un document"])
-        sleep(4)
+        // La première ouverture de Fichiers est lente dans le simulateur.
+        let annuler = app.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Annuler'}")).firstMatch
+        attendre(annuler, 90)
         capture("v18-document")
-        let annuler = app.buttons["Cancel"]
-        if annuler.waitForExistence(timeout: 5) { annuler.tap() }
+        annuler.tap()
+        attendre(app.staticTexts["Équipe du samedi"])
+        sleep(1)
         toucher(app.buttons["Retour"])
         toucher(app.buttons["Profil"])
         sleep(2)

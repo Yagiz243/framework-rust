@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
-import android.util.Log
 import android.view.Surface as Screen
 import android.view.TextureView
 import androidx.compose.animation.core.Animatable
@@ -169,14 +168,12 @@ class Swipe(private val tabs: JSONObject?, private val slide: Animatable<Float, 
                 val speed = VelocityTracker()
                 var ours = false
                 var x = 0f
-                Log.i("PRust", "doigt posé ${down.position}")
                 while (true) {
                     // Les composants de la page ont déjà vu ce mouvement : s'ils l'ont pris, on le laisse.
                     val touch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                     val move = touch.position - down.position
                     if (!ours) {
                         if (touch.isConsumed && touch.positionChanged() || !touch.pressed) {
-                            Log.i("PRust", "laissé : pris=${touch.isConsumed} posé=${touch.pressed} $move")
                             return@awaitEachGesture
                         }
                         if (move.getDistance() < viewConfiguration.touchSlop) continue
@@ -198,13 +195,11 @@ class Swipe(private val tabs: JSONObject?, private val slide: Animatable<Float, 
     private fun finish(next: JSONObject?, x: Float, speed: Float) {
         val way = if (x < 0) 1 else -1
         val far = abs(x) > wide * 0.28f || speed * way < -900f && abs(x) > 20f
-        Log.i("PRust", "balayé de $x sur $wide, vitesse $speed, voisin ${next?.optString("label")}, assez=$far")
         scope.launch {
             if (next != null && far) {
                 slide.animateTo(-way * wide, tween(110))
                 Places.turn = way
                 slide.snapTo(way * wide)
-                Log.i("PRust", "onglet ${next.id("click")}")
                 Bridge.click(next.id("click"))
             }
             slide.animateTo(0f, tween(200))
