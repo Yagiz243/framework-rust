@@ -629,7 +629,7 @@ const screen=act=>{
         if(w.click===null){e.removeAttribute('role');e.removeAttribute('tabindex')}else{e.role='button';e.tabIndex=0}
         children(e,w.children)}},
     tab:{
-      make(){const e=el('button');e.onclick=()=>click(e.w.click);e.append(svg(),el('span'),el('b'));return e},
+      make(){const e=el('button');e.onclick=()=>{if(e.w.selected)scrollTo({top:0,behavior:'smooth'});click(e.w.click)};e.append(svg(),el('span'),el('b'));return e},
       set(e,w){
         const[s,t,n]=e.children;setIcon(s,w.icon);t.textContent=w.label;n.textContent=w.badge;n.hidden=!w.badge;
         w.selected?e.setAttribute('aria-current','page'):e.removeAttribute('aria-current')}},
