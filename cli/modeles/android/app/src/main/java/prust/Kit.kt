@@ -190,7 +190,8 @@ fun SmallButton(w: JSONObject, modifier: Modifier, shape: Shape) {
     }
     val border = !plain && !w.getBoolean("primary") && !w.on("solid")
     Box(
-        (if (small) modifier else modifier.fillMaxWidth())
+        // Sans fond, le texte s'aligne avec ce qui l'entoure.
+        (if (small) (if (plain) modifier.offset(x = (-6).dp) else modifier) else modifier.fillMaxWidth())
             .heightIn(min = if (small) 40.dp else 48.dp).clip(shape).background(fill)
             .then(if (border) Modifier.border(1.dp, colors.outline, shape) else Modifier)
             .clickable(enabled = click != null) { Bridge.click(click) }
@@ -627,7 +628,7 @@ fun Notice(text: String, modifier: Modifier) {
 
 /** Les onglets du bas, dans une barre arrondie qui flotte. */
 @Composable
-fun FloatingTabs(tabs: List<JSONObject>) {
+fun FloatingTabs(tabs: List<JSONObject>, again: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
         Modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 10.dp).fillMaxWidth().height(64.dp),
@@ -640,7 +641,11 @@ fun FloatingTabs(tabs: List<JSONObject>) {
                 val badge = t.getInt("badge")
                 val ink = if (here) colors.primary else colors.onSurfaceVariant
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(26.dp)).clickable { Bridge.click(t.id("click")) }
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(26.dp))
+                        .clickable {
+                            if (here) again()
+                            Bridge.click(t.id("click"))
+                        }
                         .semantics { selected = here },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 ) {

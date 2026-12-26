@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
@@ -335,13 +336,22 @@ private fun Screen(w: JSONObject, place: String) {
     w.optJSONObject("dialog")?.let { Question(it) }
     Sheet(w) { Node(it) }
     val round = w.nodes("floating").firstOrNull()
+    val scope = rememberCoroutineScope()
+    // Toucher l'onglet où l'on est déjà remonte en haut de la page.
+    val top: () -> Unit = {
+        scope.launch {
+            scroll.animateScrollTo(0)
+            if (list.firstVisibleItemIndex > 4) list.scrollToItem(4)
+            list.animateScrollToItem(0)
+        }
+    }
     val side = if (look.compact) 16.dp else 20.dp
     val gap = if (bubbles) 7.dp else if (look.compact) 14.dp else 16.dp
     Scaffold(
         containerColor = if (films != null) Color.Black else colors.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = { if (cover == null) TitleBar(w, back) },
-        bottomBar = { if (floating) FloatingTabs(tabs) else if (docked) Dock(footer, tabs) },
+        bottomBar = { if (floating) FloatingTabs(tabs, top) else if (docked) Dock(footer, tabs) },
         floatingActionButton = {
             if (round != null) {
                 FloatingActionButton(
@@ -360,9 +370,9 @@ private fun Screen(w: JSONObject, place: String) {
             val type = child.getString("type")
             val wide = type == "chips" || type == "strip" && !child.on("paged")
             val section = type == "text" && child.getString("style") == "heading"
-            val top = if (section) Modifier.padding(top = 8.dp) else Modifier
+            val above = if (section) Modifier.padding(top = 8.dp) else Modifier
             CompositionLocalProvider(LocalSide provides if (wide) side else 0.dp) {
-                Node(child, if (wide) top else top.padding(horizontal = side), section)
+                Node(child, if (wide) above else above.padding(horizontal = side), section)
             }
         }
         val page: @Composable () -> Unit = {
@@ -872,7 +882,7 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             val ink = if (primary) colors.onPrimaryContainer else if (bare) LocalContentColor.current else colors.onSurface
             val border = if (look.outline && !bare && !primary) BorderStroke(1.dp, colors.outlineVariant) else null
             val shadow = if (primary || bare || look.outline) 0.dp else 1.dp
-            val shape = if (bare) RoundedCornerShape(if (poster) radius.dp else 0.dp) else large
+            val shape = if (bare) RoundedCornerShape(0.dp) else large
             val heading = if (flat || flush) 160 else if (primary) 0 else 135
             val body: @Composable () -> Unit = {
                 Column(
