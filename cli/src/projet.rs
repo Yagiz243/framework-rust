@@ -16,6 +16,8 @@ pub struct Projet {
     pub nom: String,
     pub id: String,
     pub couleur: String,
+    /// L'icône de l'application : un PNG carré, de 512 pixels ou plus.
+    pub icone: Option<Vec<u8>>,
     pub description: String,
     pub version: String,
     pub code: u32,
@@ -58,6 +60,16 @@ impl Projet {
             nom: texte("nom", &nom_paquet),
             id: texte("id", ""),
             couleur: texte("couleur", "#2447D6"),
+            icone: match paquet["metadata"]["p-rust"]["icone"].as_str() {
+                None => None,
+                Some(chemin) => {
+                    let contenu = std::fs::read(manifeste.with_file_name(chemin)).map_err(|e| format!("icône « {chemin} » : {e}"))?;
+                    if !contenu.starts_with(b"\x89PNG") {
+                        return Err(format!("l'icône « {chemin} » doit être une image PNG."));
+                    }
+                    Some(contenu)
+                }
+            },
             description: texte("description", ""),
             bibliotheque: bibliotheque.replace('-', "_"),
             dossier: manifeste.parent().unwrap_or(Path::new(".")).to_path_buf(),

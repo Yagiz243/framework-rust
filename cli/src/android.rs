@@ -140,6 +140,15 @@ fn preparer(projet: &Projet, dossier: &Path) -> Resultat {
         };
         ecrire(&destination, &contenu)?;
     }
+    if let Some(icone) = &projet.icone {
+        // Android découpe l'icône en rond ou en carré arrondi : l'image reste au centre, sur la couleur de l'application.
+        let res = dossier.join("app/src/main/res");
+        ecrire(&res.join("drawable-nodpi/icon_image.png"), icone)?;
+        ecrire(
+            &res.join("drawable/icon_foreground.xml"),
+            b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<inset xmlns:android=\"http://schemas.android.com/apk/res/android\" android:drawable=\"@drawable/icon_image\" android:inset=\"12dp\" />\n",
+        )?;
+    }
     let ajouts = projet.dossier.join("android");
     if ajouts.is_dir() {
         copier(&ajouts, dossier)?;
