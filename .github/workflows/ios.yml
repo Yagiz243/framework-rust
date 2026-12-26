@@ -36,7 +36,7 @@ jobs:
           nohup /tmp/py/bin/python outils/ami.py > /tmp/ami.log 2>&1 &
       - name: Essai dans le simulateur
         run: |
-          nohup python3 -m http.server 3088 --directory exemples/vitrine/images > /tmp/images.log 2>&1 &
+          nohup python3 outils/images.py 3088 exemples/vitrine/images > /tmp/images.log 2>&1 &
           mkdir -p /tmp/captures-ios
           xcrun simctl location booted set -4.325,15.322
           xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100

@@ -276,15 +276,18 @@ struct PhotoBox: View {
                 once: w.id("click").map { id in { Bridge.shared.click(id) } },
                 twice: w.id("double").map { id in { bursts += 1; Bridge.shared.click(id) } }
             ))
-            .overlay { if w.flag("ring") { Circle().strokeBorder(theme.accent, lineWidth: 2.5).padding(-5) } }
+            .overlay { if w.flag("ring") { Circle().strokeBorder(theme.accent, lineWidth: 2.5).padding(-5).allowsHitTesting(false) } }
             .overlay(alignment: .topTrailing) { if w.has("heart") { heart } }
             .overlay(alignment: .bottomTrailing) {
                 if w.flag("plus") {
                     Icon(path: "~M5 12h14M12 5v14", size: 12).foregroundStyle(theme.onFill).frame(width: 17, height: 17)
-                        .background(theme.fill, in: Circle()).padding(2).background(theme.background, in: Circle()).offset(x: 3, y: 3)
+                        .background(theme.fill, in: Circle()).padding(2).background(theme.background, in: Circle()).offset(x: 3, y: 3).allowsHitTesting(false)
                 }
             }
-            .accessibilityElement(children: .contain)
+            .accessibilityElement(children: w.has("heart") ? .contain : .ignore)
+            .accessibilityLabel(w.has("fallback") ? w.text("fallback") : w.has("over") ? w.text("over") : "Photo")
+            .accessibilityAddTraits(w.id("click") == nil ? .isImage : [.isImage, .isButton])
+            .accessibilityAction { Bridge.shared.click(w.id("click")) }
     }
 
     @ViewBuilder private func frame(_ size: Double, @ViewBuilder _ content: () -> some View) -> some View {

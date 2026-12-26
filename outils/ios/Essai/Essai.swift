@@ -92,8 +92,9 @@ final class Essai: XCTestCase {
         toucher(app.buttons["Signaler"])
         attendre(app.staticTexts["Merci, c'est signalé"])
         capture("v10-avis")
-        app.images["Photo"].firstMatch.tap()
-        sleep(2)
+        // Le premier cercle, en haut à gauche.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.228)).tap()
+        attendre(app.buttons["Fermer"])
         capture("v11-story")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).tap()
         sleep(1)
