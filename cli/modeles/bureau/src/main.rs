@@ -21,7 +21,10 @@ fn main() {
     let boucle = EventLoopBuilder::<String>::with_user_event().build();
     let messages = boucle.create_proxy();
     let icone = Icon::from_rgba(include_bytes!(concat!(env!("OUT_DIR"), "/icone.rgba")).to_vec(), 64, 64).ok();
-    let fenetre = WindowBuilder::new()
+    let fenetre = WindowBuilder::new();
+    #[cfg(windows)]
+    let fenetre = tao::platform::windows::WindowBuilderExtWindows::with_taskbar_icon(fenetre, icone.clone());
+    let fenetre = fenetre
         .with_title(NOM)
         .with_window_icon(icone)
         .with_inner_size(LogicalSize::new(1080.0, 720.0))
@@ -31,7 +34,7 @@ fn main() {
 
     let mut contexte = WebContext::new(Some(dossier.join("page")));
     let page = WebViewBuilder::new_with_web_context(&mut contexte)
-        .with_initialization_script("window.PRUST=true;document.documentElement.classList.add('desk')")
+        .with_initialization_script("window.PRUST=true")
         .with_asynchronous_custom_protocol("prust".into(), |_, demande, reponse| {
             if demande.uri().path() == "/internet" {
                 std::thread::spawn(move || reponse.respond(internet(demande)));

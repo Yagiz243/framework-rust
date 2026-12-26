@@ -1,11 +1,13 @@
 """Utilise les .exe comme une personne : la fenêtre est pilotée par le port de contrôle de WebView2."""
-import os, pathlib, subprocess, sys, time
+import pathlib, subprocess, sys, time
 from playwright.sync_api import sync_playwright
 
 SORTIE = pathlib.Path("target/p-rust")
 CAPTURES = pathlib.Path("captures")
 CAPTURES.mkdir(exist_ok=True)
-os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--remote-debugging-port=9222"
+# Seulement sur cette machine d'essai : ouvre le port de contrôle.
+cle = r"HKCU\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+subprocess.run(["reg", "add", cle, "/v", "*", "/d", "--remote-debugging-port=9222", "/f"], check=True)
 
 
 def ecran(nom):
