@@ -42,7 +42,7 @@ pub fn pages(projet: &Projet, wasm: &str, dossier: &Path) -> Resultat {
     let nom = serde_json::Value::from(projet.nom.as_str()).to_string();
     let manifeste = MANIFESTE.replace("\"@@NOMJSON@@\"", &nom).replace("@@COULEUR@@", &projet.couleur);
     ecrire(&dossier.join("manifest.webmanifest"), manifeste.as_bytes())?;
-    ecrire(&dossier.join("icon.png"), &crate::ios::icone(&projet.couleur))?;
+    ecrire(&dossier.join("icon.png"), &projet.icone.clone().unwrap_or_else(|| crate::ios::icone(&projet.couleur)))?;
     // Le dossier `web/` de l'application passe par-dessus : son icône, par exemple.
     let ajouts = projet.dossier.join("web");
     if ajouts.is_dir() {

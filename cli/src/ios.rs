@@ -62,7 +62,7 @@ fn preparer(projet: &Projet, cibles: &[(&str, &str)]) -> Resultat<PathBuf> {
         };
         ecrire(&dossier.join(chemin), &contenu)?;
     }
-    ecrire(&dossier.join("App/Assets.xcassets/AppIcon.appiconset/icon.png"), &icone(&projet.couleur))?;
+    ecrire(&dossier.join("App/Assets.xcassets/AppIcon.appiconset/icon.png"), &projet.icone.clone().unwrap_or_else(|| icone(&projet.couleur)))?;
     let ajouts = projet.dossier.join("ios");
     if ajouts.is_dir() {
         copier(&ajouts, &dossier)?;

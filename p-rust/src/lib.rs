@@ -294,6 +294,12 @@ impl<M> Ctx<M> {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Color(pub u32);
 
+impl Color {
+    fn hex(self) -> String {
+        format!("#{:06x}", self.0 & 0xffffff)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Palette {
     pub background: Color,
@@ -325,6 +331,10 @@ pub struct Look {
     pub compact: bool,
     /// La police du téléphone à la place de Figtree.
     pub system_font: bool,
+    /// Force le mode sombre ou le mode clair. `None` suit le réglage du téléphone.
+    pub dark: Option<bool>,
+    /// Le fond et le texte des boutons principaux. `None` prend la couleur d'accent du thème.
+    pub button: Option<(Color, Color)>,
 }
 
 /// Le téléphone choisit `light` ou `dark` selon son réglage.
@@ -456,6 +466,8 @@ pub enum Widget<M> {
     SearchBar { label: String, detail: String, on_click: Option<M> },
     /// Des vidéos en plein écran, qu'on fait défiler du doigt.
     Reels(Vec<Reel<M>>),
+    /// Composant entièrement décrit par ses réglages.
+    Kind(&'static str),
     /// Composant avec un réglage de plus.
     With { extra: Extra<M>, child: Box<Widget<M>> },
     /// Composant qui arrive avec une animation.
@@ -804,6 +816,105 @@ pub fn reveal<M>(visible: bool, children: impl Into<Vec<Widget<M>>>) -> Widget<M
     Widget::Reveal { visible, children: children.into() }
 }
 
+/// Des composants les uns après les autres, qui passent à la ligne quand la place manque.
+pub fn wrap<M>(children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
+    Widget::Kind("wrap").extra(Extra::Nodes("children", children.into()))
+}
+
+/// Grande couverture d'un profil, d'un bord à l'autre, avec une photo ronde posée à cheval dessus.
+/// Sans photo, la première lettre de `name`.
+pub fn banner<M>(cover: Option<&str>, photo: Option<&str>, name: impl ToString) -> Widget<M> {
+    let banner = Widget::Kind("banner").extra(Extra::Text("name", name.to_string()));
+    let banner = if let Some(c) = cover { banner.extra(Extra::Text("cover", c.into())) } else { banner };
+    if let Some(p) = photo { banner.extra(Extra::Text("photo", p.into())) } else { banner }
+}
+
+/// De petites photos rondes qui se chevauchent, puis un texte : « avec Awa et 2 autres ».
+/// Chaque personne est donnée par sa photo et son nom.
+pub fn people<M>(people: impl IntoIterator<Item = (Option<String>, String)>, text: impl ToString) -> Widget<M> {
+    let face = |(photo, name): (Option<String>, String)| {
+        let face = Widget::Kind("face").extra(Extra::Text("name", name));
+        if let Some(p) = photo { face.extra(Extra::Text("photo", p)) } else { face }
+    };
+    let faces = people.into_iter().take(3).map(face).collect();
+    Widget::Kind("people").extra(Extra::Text("value", text.to_string())).extra(Extra::Nodes("children", faces))
+}
+
+/// L'aspect d'un jour de `calendar`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DayLook {
+    /// Mis en avant : le jour est libre.
+    Free,
+    /// Normal.
+    Plain,
+    /// Barré : on ne peut pas le choisir.
+    Closed,
+    /// Grisé, comme un jour passé.
+    Past,
+    Selected,
+}
+
+/// Un mois en grille. `offset` est le nombre de cases vides avant le 1er : 0 si le mois commence un lundi.
+/// Un jour sans message ne se touche pas.
+pub fn calendar<M>(title: impl ToString, offset: u8, days: impl IntoIterator<Item = (DayLook, Option<M>)>) -> Widget<M> {
+    let day = |(look, msg): (DayLook, Option<M>)| {
+        let name = match look {
+            DayLook::Free => "free",
+            DayLook::Plain => "plain",
+            DayLook::Closed => "closed",
+            DayLook::Past => "past",
+            DayLook::Selected => "selected",
+        };
+        let day = Widget::Kind("day").extra(Extra::Text("look", name.into()));
+        if let Some(msg) = msg { day.extra(Extra::Send("click", msg)) } else { day }
+    };
+    Widget::Kind("calendar")
+        .extra(Extra::Text("title", title.to_string()))
+        .extra(Extra::Number("offset", offset.into()))
+        .extra(Extra::Nodes("children", days.into_iter().map(day).collect()))
+}
+
+/// Une courbe, du plus ancien au plus récent. `from` et `to` s'écrivent aux deux bouts.
+pub fn curve<M>(values: impl IntoIterator<Item = f64>, from: impl ToString, to: impl ToString) -> Widget<M> {
+    let values: Vec<String> = values.into_iter().map(|v| if v.is_finite() { v } else { 0.0 }.to_string()).collect();
+    Widget::Kind("curve")
+        .extra(Extra::Text("values", values.join(" ")))
+        .extra(Extra::Text("from", from.to_string()))
+        .extra(Extra::Text("to", to.to_string()))
+}
+
+/// Une story, sur tout l'écran : la `index`-ième d'une suite de `count`. Seule dans un écran.
+/// Toucher à droite ou à gauche envoie `next` ou `previous`. La barre du haut se remplit en `seconds`.
+pub struct StoryPage<M> {
+    pub count: usize,
+    pub index: usize,
+    pub seconds: f64,
+    pub photo: Option<String>,
+    pub video: Option<String>,
+    pub text: String,
+    /// Le fond, quand il n'y a que du texte.
+    pub background: Color,
+    pub next: M,
+    pub previous: M,
+    pub top: Vec<Widget<M>>,
+    pub bottom: Vec<Widget<M>>,
+}
+
+pub fn story<M>(s: StoryPage<M>) -> Widget<M> {
+    let story = Widget::Kind("story")
+        .extra(Extra::Number("count", s.count as f64))
+        .extra(Extra::Number("index", s.index as f64))
+        .extra(Extra::Number("seconds", s.seconds))
+        .extra(Extra::Text("text", s.text))
+        .extra(Extra::Text("background", s.background.hex()))
+        .extra(Extra::Send("next", s.next))
+        .extra(Extra::Send("previous", s.previous))
+        .extra(Extra::Nodes("top", s.top))
+        .extra(Extra::Nodes("bottom", s.bottom));
+    let story = if let Some(p) = s.photo { story.extra(Extra::Text("photo", p)) } else { story };
+    if let Some(v) = s.video { story.extra(Extra::Text("video", v)) } else { story }
+}
+
 /// Un point de `pin_map`.
 pub struct Pin<M> {
     latitude: f64,
@@ -924,6 +1035,73 @@ impl<M> Widget<M> {
         if on { self.extra(Extra::Flag("verified")) } else { self }
     }
 
+    /// Plusieurs badges de couleur après un nom, quand il y a différentes sortes de comptes vérifiés.
+    pub fn badges(self, colors: impl IntoIterator<Item = Color>) -> Self {
+        let colors: Vec<String> = colors.into_iter().map(Color::hex).collect();
+        if colors.is_empty() { self } else { self.extra(Extra::Text("badges", colors.join(","))) }
+    }
+
+    /// La couleur d'un texte, d'une icône ou d'une étiquette.
+    pub fn tint(self, color: Color) -> Self {
+        self.extra(Extra::Text("tint", color.hex()))
+    }
+
+    /// Texte ou icône de la couleur d'accent du thème, en clair comme en sombre.
+    pub fn accent(self) -> Self {
+        self.extra(Extra::Flag("accent"))
+    }
+
+    /// `card` choisie parmi plusieurs : bordure et fond de la couleur d'accent.
+    pub fn chosen(self) -> Self {
+        self.extra(Extra::Flag("chosen"))
+    }
+
+    /// Ce que montre une photo absente : la première lettre de ce nom.
+    pub fn fallback(self, name: impl ToString) -> Self {
+        self.extra(Extra::Text("fallback", name.to_string()))
+    }
+
+    /// Un titre et un détail écrits en bas d'une photo.
+    pub fn overlay(self, title: impl ToString, detail: impl ToString) -> Self {
+        self.extra(Extra::Text("over", title.to_string())).extra(Extra::Text("over_detail", detail.to_string()))
+    }
+
+    /// Un petit « + » au coin d'une photo ronde, pour en ajouter une.
+    pub fn with_plus(self) -> Self {
+        self.extra(Extra::Flag("plus"))
+    }
+
+    /// Dans une ligne, garde la largeur de son contenu au lieu de prendre la place.
+    pub fn fit(self) -> Self {
+        self.extra(Extra::Flag("fit"))
+    }
+
+    /// Nombre de colonnes d'une `grid`.
+    pub fn columns(self, count: u8) -> Self {
+        self.extra(Extra::Number("columns", count.into()))
+    }
+
+    /// `grid` aux images presque collées, comme une galerie.
+    pub fn tight(self) -> Self {
+        self.extra(Extra::Flag("tight"))
+    }
+
+    /// Les flèches d'un `calendar`. Sans message, la flèche est éteinte.
+    pub fn arrows(self, previous: Option<M>, next: Option<M>) -> Self {
+        let calendar = if let Some(p) = previous { self.extra(Extra::Send("previous", p)) } else { self };
+        if let Some(n) = next { calendar.extra(Extra::Send("next", n)) } else { calendar }
+    }
+
+    /// `bubble` ou photo : envoie `msg` quand on garde le doigt dessus.
+    pub fn on_long(self, msg: M) -> Self {
+        self.extra(Extra::Send("long", msg))
+    }
+
+    /// Texte qu'on retrouve en petites capitales espacées, au-dessus d'un titre.
+    pub fn eyebrow(self) -> Self {
+        self.extra(Extra::Flag("eyebrow"))
+    }
+
     /// `row` dont les composants s'alignent en haut, comme un commentaire à côté de sa photo.
     pub fn top(self) -> Self {
         self.extra(Extra::Flag("top"))
@@ -1027,14 +1205,22 @@ impl<M> Widget<M> {
 }
 
 impl<M> Widget<M> {
-    /// Fait arriver ce composant avec une animation. À mettre en dernier.
+    /// Le composant lui-même, sous ses réglages : l'ordre des méthodes ne compte pas.
+    fn inner(&mut self) -> &mut Self {
+        match self {
+            Widget::With { child, .. } | Widget::Animated { child, .. } => child.inner(),
+            widget => widget,
+        }
+    }
+
+    /// Fait arriver ce composant avec une animation.
     pub fn animate(self, animation: Animation) -> Self {
         Widget::Animated { animation, child: Box::new(self) }
     }
 
     /// Écart entre deux valeurs d'un curseur.
     pub fn step(mut self, new: f64) -> Self {
-        if let Widget::Slider { step, .. } = &mut self {
+        if let Widget::Slider { step, .. } = self.inner() {
             *step = new;
         }
         self
@@ -1042,7 +1228,7 @@ impl<M> Widget<M> {
 
     /// Unité affichée après la valeur d'un curseur.
     pub fn unit(mut self, new: impl ToString) -> Self {
-        if let Widget::Slider { unit, .. } = &mut self {
+        if let Widget::Slider { unit, .. } = self.inner() {
             *unit = new.to_string();
         }
         self
@@ -1050,7 +1236,7 @@ impl<M> Widget<M> {
 
     /// Reçoit la nouvelle valeur d'un curseur.
     pub fn on_change(mut self, make: fn(f64) -> M) -> Self {
-        if let Widget::Slider { on_change, .. } = &mut self {
+        if let Widget::Slider { on_change, .. } = self.inner() {
             *on_change = Some(make);
         }
         self
@@ -1058,7 +1244,7 @@ impl<M> Widget<M> {
 
     /// Reçoit le numéro du choix dans un `select`.
     pub fn on_select(mut self, make: fn(usize) -> M) -> Self {
-        if let Widget::Select { on_select, .. } = &mut self {
+        if let Widget::Select { on_select, .. } = self.inner() {
             *on_select = Some(make);
         }
         self
@@ -1066,7 +1252,7 @@ impl<M> Widget<M> {
 
     /// Change le style d'un texte (sans effet sur les autres composants).
     pub fn style(mut self, new: Style) -> Self {
-        if let Widget::Text { style, .. } = &mut self {
+        if let Widget::Text { style, .. } = self.inner() {
             *style = new;
         }
         self
@@ -1074,7 +1260,7 @@ impl<M> Widget<M> {
 
     /// Centre un texte.
     pub fn center(mut self) -> Self {
-        if let Widget::Text { center, .. } = &mut self {
+        if let Widget::Text { center, .. } = self.inner() {
             *center = true;
         }
         self
@@ -1082,7 +1268,7 @@ impl<M> Widget<M> {
 
     /// Cache le texte d'un champ de saisie.
     pub fn password(mut self) -> Self {
-        if let Widget::TextField { password, .. } = &mut self {
+        if let Widget::TextField { password, .. } = self.inner() {
             *password = true;
         }
         self
@@ -1092,24 +1278,25 @@ impl<M> Widget<M> {
     pub fn placeholder(mut self, text: impl ToString) -> Self {
         if let Widget::TextField { placeholder, .. }
         | Widget::Select { placeholder, .. }
-        | Widget::DateField { placeholder, .. } = &mut self
+        | Widget::DateField { placeholder, .. } = self.inner()
         {
             *placeholder = text.to_string();
         }
         self
     }
 
-    /// Icône au début d'un champ de saisie.
+    /// Icône au début d'un champ de saisie, d'un bouton, d'un texte ou d'une étiquette.
     pub fn icon(mut self, new: Icon) -> Self {
-        if let Widget::TextField { icon, .. } = &mut self {
+        if let Widget::TextField { icon, .. } = self.inner() {
             *icon = Some(new);
+            return self;
         }
-        self
+        self.extra(Extra::Text("icon", new.path().into()))
     }
 
     /// Fond d'une illustration.
     pub fn background(mut self, color: Color) -> Self {
-        if let Widget::Picture { background, .. } = &mut self {
+        if let Widget::Picture { background, .. } = self.inner() {
             *background = Some(color);
         }
         self
@@ -1121,7 +1308,7 @@ impl<M> Widget<M> {
         | Widget::Photo { height, .. }
         | Widget::Video { height, .. }
         | Widget::Map { height, .. }
-        | Widget::PinMap { height, .. } = &mut self
+        | Widget::PinMap { height, .. } = self.inner()
         {
             *height = new;
         }
@@ -1130,21 +1317,21 @@ impl<M> Widget<M> {
 
     /// Illustration carrée de taille fixe, par exemple dans une ligne.
     pub fn size(mut self, new: u16) -> Self {
-        if let Widget::Picture { size, .. } | Widget::Photo { size, .. } = &mut self {
+        if let Widget::Picture { size, .. } | Widget::Photo { size, .. } = self.inner() {
             *size = Some(new);
         }
         self
     }
 
     pub fn on_less(mut self, msg: M) -> Self {
-        if let Widget::Stepper { on_less, .. } = &mut self {
+        if let Widget::Stepper { on_less, .. } = self.inner() {
             *on_less = Some(msg);
         }
         self
     }
 
     pub fn on_more(mut self, msg: M) -> Self {
-        if let Widget::Stepper { on_more, .. } = &mut self {
+        if let Widget::Stepper { on_more, .. } = self.inner() {
             *on_more = Some(msg);
         }
         self
@@ -1152,7 +1339,7 @@ impl<M> Widget<M> {
 
     /// Met en gras une ligne `pair`.
     pub fn strong(mut self) -> Self {
-        if let Widget::Pair { strong, .. } = &mut self {
+        if let Widget::Pair { strong, .. } = self.inner() {
             *strong = true;
         }
         self
@@ -1160,7 +1347,7 @@ impl<M> Widget<M> {
 
     /// Phrase sous le titre d'un écran.
     pub fn subtitle(mut self, text: impl ToString) -> Self {
-        if let Widget::Screen { subtitle, .. } = &mut self {
+        if let Widget::Screen { subtitle, .. } = self.inner() {
             *subtitle = text.to_string();
         }
         self
@@ -1168,7 +1355,7 @@ impl<M> Widget<M> {
 
     /// Grande couverture illustrée à la place de la barre de titre.
     pub fn cover(mut self, art: Art) -> Self {
-        if let Widget::Screen { cover, .. } = &mut self {
+        if let Widget::Screen { cover, .. } = self.inner() {
             *cover = Some(art);
         }
         self
@@ -1176,7 +1363,7 @@ impl<M> Widget<M> {
 
     /// Bouton à droite du titre d'un écran. `label` sert aux lecteurs d'écran.
     pub fn action(mut self, icon: Icon, label: impl ToString, msg: M) -> Self {
-        if let Widget::Screen { action, .. } = &mut self {
+        if let Widget::Screen { action, .. } = self.inner() {
             *action = Some(Action { icon, label: label.to_string(), on_click: msg });
         }
         self
@@ -1184,7 +1371,7 @@ impl<M> Widget<M> {
 
     /// Zone qui reste visible en bas d'un écran.
     pub fn footer(mut self, new: impl Into<Vec<Widget<M>>>) -> Self {
-        if let Widget::Screen { footer, .. } = &mut self {
+        if let Widget::Screen { footer, .. } = self.inner() {
             *footer = new.into();
         }
         self
@@ -1192,7 +1379,7 @@ impl<M> Widget<M> {
 
     /// Heure d'un message (secondes depuis 1970).
     pub fn at(mut self, time: i64) -> Self {
-        if let Widget::Bubble { at, .. } = &mut self {
+        if let Widget::Bubble { at, .. } = self.inner() {
             *at = Some(time);
         }
         self
@@ -1200,7 +1387,7 @@ impl<M> Widget<M> {
 
     /// Ajoute une photo, un son ou autre chose dans un message.
     pub fn with(mut self, new: impl Into<Vec<Widget<M>>>) -> Self {
-        if let Widget::Bubble { children, .. } = &mut self {
+        if let Widget::Bubble { children, .. } = self.inner() {
             *children = new.into();
         }
         self
@@ -1208,7 +1395,7 @@ impl<M> Widget<M> {
 
     /// Coches d'un message : 1 envoyé, 2 reçu, 3 lu.
     pub fn status(mut self, new: u8) -> Self {
-        if let Widget::Bubble { status, .. } = &mut self {
+        if let Widget::Bubble { status, .. } = self.inner() {
             *status = new;
         }
         self
@@ -1216,7 +1403,7 @@ impl<M> Widget<M> {
 
     /// Montre la photo entière, sans la couper.
     pub fn whole(mut self) -> Self {
-        if let Widget::Photo { whole, .. } = &mut self {
+        if let Widget::Photo { whole, .. } = self.inner() {
             *whole = true;
         }
         self
@@ -1224,7 +1411,7 @@ impl<M> Widget<M> {
 
     /// L'écran s'ouvre en bas et suit les nouveaux éléments, comme une conversation.
     pub fn stick_to_bottom(mut self) -> Self {
-        if let Widget::Screen { stick, .. } = &mut self {
+        if let Widget::Screen { stick, .. } = self.inner() {
             *stick = true;
         }
         self
@@ -1232,7 +1419,7 @@ impl<M> Widget<M> {
 
     /// Pose une question par-dessus l'écran.
     pub fn dialog(mut self, new: Dialog<M>) -> Self {
-        if let Widget::Screen { dialog, .. } = &mut self {
+        if let Widget::Screen { dialog, .. } = self.inner() {
             *dialog = Some(new);
         }
         self
@@ -1240,7 +1427,7 @@ impl<M> Widget<M> {
 
     /// Barre de navigation en bas d'un écran.
     pub fn tabs(mut self, new: impl Into<Vec<Tab<M>>>) -> Self {
-        if let Widget::Screen { tabs, .. } = &mut self {
+        if let Widget::Screen { tabs, .. } = self.inner() {
             *tabs = new.into();
         }
         self
@@ -1249,7 +1436,7 @@ impl<M> Widget<M> {
     /// Met un bouton ou une carte en avant.
     pub fn primary(mut self) -> Self {
         if let Widget::Button { primary, .. } | Widget::Card { primary, .. }
-        | Widget::IconButton { primary, .. } = &mut self
+        | Widget::IconButton { primary, .. } = self.inner()
         {
             *primary = true;
         }
@@ -1265,17 +1452,18 @@ impl<M> Widget<M> {
         | Widget::Photo { on_click, .. }
         | Widget::Map { on_click, .. }
         | Widget::SearchBar { on_click, .. }
-        | Widget::IconButton { on_click, .. } = &mut self {
+        | Widget::IconButton { on_click, .. } = self.inner() {
             *on_click = Some(msg);
+            return self;
         }
-        self
+        self.extra(Extra::Send("click", msg))
     }
 
     /// Message envoyé quand on touche une case à cocher ou un interrupteur.
     pub fn on_toggle(mut self, msg: M) -> Self {
         if let Widget::Item { on_toggle, .. }
         | Widget::Switch { on_toggle, .. }
-        | Widget::Checkbox { on_toggle, .. } = &mut self
+        | Widget::Checkbox { on_toggle, .. } = self.inner()
         {
             *on_toggle = Some(msg);
         }
@@ -1284,7 +1472,7 @@ impl<M> Widget<M> {
 
     /// Fabrique un message avec le texte saisi, ou la date choisie, par exemple `Msg::Saisir`.
     pub fn on_input(mut self, make: fn(String) -> M) -> Self {
-        if let Widget::TextField { on_input, .. } | Widget::DateField { on_input, .. } = &mut self {
+        if let Widget::TextField { on_input, .. } | Widget::DateField { on_input, .. } = self.inner() {
             *on_input = Some(make);
         }
         self
@@ -1292,7 +1480,7 @@ impl<M> Widget<M> {
 
     /// Message envoyé avec la touche Entrée du clavier.
     pub fn on_submit(mut self, msg: M) -> Self {
-        if let Widget::TextField { on_submit, .. } = &mut self {
+        if let Widget::TextField { on_submit, .. } = self.inner() {
             *on_submit = Some(msg);
         }
         self
@@ -1300,7 +1488,7 @@ impl<M> Widget<M> {
 
     /// Champ de saisie sur plusieurs lignes.
     pub fn multiline(mut self) -> Self {
-        if let Widget::TextField { multiline, .. } = &mut self {
+        if let Widget::TextField { multiline, .. } = self.inner() {
             *multiline = true;
         }
         self
@@ -1308,7 +1496,7 @@ impl<M> Widget<M> {
 
     /// Affiche le bouton de retour d'un écran.
     pub fn on_back(mut self, msg: M) -> Self {
-        if let Widget::Screen { on_back, .. } = &mut self {
+        if let Widget::Screen { on_back, .. } = self.inner() {
             *on_back = Some(msg);
         }
         self
@@ -1849,6 +2037,7 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             }
             out.push(']');
         }
+        Widget::Kind(kind) => write_type(kind, out),
         // Écrits au début de cette fonction.
         Widget::Animated { .. } | Widget::With { .. } => {}
     }
@@ -1871,6 +2060,12 @@ fn write_theme(theme: &Theme, look: &Look, out: &mut String) {
     ];
     for (name, on) in looks {
         write_bool(name, on, out);
+    }
+    if let Some(dark) = look.dark {
+        write_bool("night", dark, out);
+    }
+    if let Some((fill, on)) = look.button {
+        out.push_str(&format!(",\"fill\":\"#{:06x}\",\"on_fill\":\"#{:06x}\"", fill.0, on.0));
     }
     for (name, p) in [("light", &theme.light), ("dark", &theme.dark)] {
         out.push_str(&format!(
