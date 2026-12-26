@@ -11,7 +11,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.ScrollState
@@ -97,7 +100,7 @@ class MainActivity : ComponentActivity() {
 /** L'identifiant d'une action, ou null si Rust n'en a pas donné. */
 fun JSONObject.id(name: String): Int? = if (!has(name) || isNull(name)) null else getInt(name)
 
-private fun hex(value: String) = Color(android.graphics.Color.parseColor(value))
+fun hex(value: String) = Color(android.graphics.Color.parseColor(value))
 
 fun JSONObject.nodes(name: String = "children"): List<JSONObject> {
     val array = optJSONArray(name) ?: return emptyList()
@@ -109,6 +112,7 @@ private fun JSONObject.fixed() = when (getString("type")) {
     "stepper", "tag", "avatar", "icon_button", "time" -> true
     "picture", "photo" -> getInt("size") > 0
     "button" -> on("small")
+    "text" -> on("fit")
     else -> false
 }
 
@@ -129,7 +133,7 @@ private val Figtree = FontFamily(
 
 @Composable
 private fun RustTheme(theme: JSONObject, content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val dark = if (theme.has("night")) theme.getBoolean("night") else isSystemInDarkTheme()
     val c = theme.getJSONObject(if (dark) "dark" else "light")
     fun color(name: String) = hex(c.getString(name))
     val text = color("text")
@@ -299,7 +303,7 @@ private fun leave(back: Int?) {
     Bridge.click(back)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun Screen(w: JSONObject, place: String) {
     val colors = MaterialTheme.colorScheme
@@ -335,6 +339,15 @@ private fun Screen(w: JSONObject, place: String) {
     BackHandler(enabled = back != null) { leave(back) }
     w.optJSONObject("dialog")?.let { Question(it) }
     Sheet(w) { Node(it) }
+    val tale = children.firstOrNull { it.getString("type") == "story" }
+    if (tale != null) {
+        SystemBars(Color.Black, Color.Black)
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            StoryView(tale, w.has("sheet")) { Node(it) }
+            Notice(w.optString("notice"), Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp, start = 16.dp, end = 16.dp))
+        }
+        return
+    }
     val round = w.nodes("floating").firstOrNull()
     val scope = rememberCoroutineScope()
     // Toucher l'onglet où l'on est déjà remonte en haut de la page.
@@ -355,8 +368,8 @@ private fun Screen(w: JSONObject, place: String) {
         floatingActionButton = {
             if (round != null) {
                 FloatingActionButton(
-                    { Bridge.click(round.id("click")) }, Modifier.size(60.dp).semantics { contentDescription = round.getString("label") },
-                    shape = CircleShape, containerColor = colors.primary, contentColor = colors.onPrimary,
+                    { Bridge.click(round.id("click")) }, (if (floating) Modifier.offset(y = 6.dp) else Modifier).size(62.dp).semantics { contentDescription = round.getString("label") },
+                    shape = CircleShape, containerColor = fill(), contentColor = onFill(),
                 ) { Icon(icon(round.getString("icon")), null, Modifier.size(27.dp)) }
             }
         },
@@ -368,24 +381,31 @@ private fun Screen(w: JSONObject, place: String) {
         /** Chaque morceau de la page, avec sa marge. Les rangées qui défilent vont jusqu'au bord. */
         val piece: @Composable (JSONObject) -> Unit = { child ->
             val type = child.getString("type")
-            val wide = type == "chips" || type == "strip" && !child.on("paged")
+            val wide = type == "chips" || type == "banner" || type == "strip" && !child.on("paged") || type == "grid" && child.on("tight")
             val section = type == "text" && child.getString("style") == "heading"
             val above = if (section) Modifier.padding(top = 8.dp) else Modifier
             CompositionLocalProvider(LocalSide provides if (wide) side else 0.dp) {
                 Node(child, if (wide) above else above.padding(horizontal = side), section)
             }
         }
+        // Des onglets soulignés restent en haut pendant que la page défile.
+        val sticky = { child: JSONObject -> child.getString("type") == "chips" && child.on("lines") }
+        val above = if (children.firstOrNull()?.let { it.getString("type") == "banner" || sticky(it) } == true) 0.dp else 10.dp
         val page: @Composable () -> Unit = {
             when {
                 films != null -> Column(frame) {
-                    children.filter { it !== films }.forEach { Chips(it, Modifier.padding(vertical = 10.dp), night = true) }
+                    children.filter { it !== films }.forEach { Chips(it, if (it.on("lines")) Modifier else Modifier.padding(vertical = 10.dp), night = true) }
                     Reels(films, place, under, Modifier.fillMaxWidth().weight(1f)) { Node(it) }
                 }
-                cover == null && !w.getBoolean("stick") && children.any { heavy(it) } -> LazyColumn(
+                cover == null && !w.getBoolean("stick") && children.any { heavy(it) || sticky(it) } -> LazyColumn(
                     frame.then(entering), list,
-                    contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp + under + if (round != null) 50.dp else 0.dp),
+                    contentPadding = PaddingValues(top = above, bottom = 28.dp + under + if (round != null) 50.dp else 0.dp),
                     verticalArrangement = Arrangement.spacedBy(gap),
-                ) { items(children.size) { i -> children.getOrNull(i)?.let { piece(it) } } }
+                ) {
+                    children.forEach { child ->
+                        if (sticky(child)) stickyHeader { Box(Modifier.background(colors.background)) { piece(child) } } else item { piece(child) }
+                    }
+                }
                 else -> Column(frame.verticalScroll(scroll)) {
                     if (cover != null) Cover(w, cover)
                     val body = Modifier.fillMaxWidth().then(entering)
@@ -395,7 +415,7 @@ private fun Screen(w: JSONObject, place: String) {
                                 .background(colors.background, RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
                                 .padding(top = 28.dp)
                         } else {
-                            body.padding(top = 10.dp, bottom = 28.dp + under + if (round != null) 50.dp else 0.dp)
+                            body.padding(top = above, bottom = 28.dp + under + if (round != null) 50.dp else 0.dp)
                         },
                         verticalArrangement = Arrangement.spacedBy(gap),
                     ) { children.forEach { piece(it) } }
@@ -482,6 +502,7 @@ private fun TitleBar(w: JSONObject, back: Int?) {
             ) {
                 CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
                     if (header.isNotEmpty()) {
+                        if (back != null) RoundButton(BACK, "Retour") { leave(back) }
                         header.forEach {
                             if (it.getString("type") == "text") {
                                 Text(it.getString("value"), Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -570,7 +591,7 @@ private fun Dock(footer: List<JSONObject>, allTabs: List<JSONObject>) {
                             icon = {
                                 BadgedBox({
                                     if (badge > 0) {
-                                        val dark = isSystemInDarkTheme()
+                                        val dark = colors.background.luminance() < 0.5f
                                         Badge(
                                             containerColor = hex(if (dark) "#ff8b78" else "#d43c2a"),
                                             contentColor = hex(if (dark) "#3a0a04" else "#ffffff"),
@@ -595,6 +616,7 @@ private fun Dock(footer: List<JSONObject>, allTabs: List<JSONObject>) {
 
 // Composants
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = false, gap: Dp? = null) {
     val modifier = place.then(entering(w))
@@ -628,6 +650,18 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             }
         }
 
+        "wrap" -> FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            w.nodes().forEach { Node(it, Modifier.align(Alignment.CenterVertically)) }
+        }
+
+        "banner" -> Banner(w, modifier)
+
+        "people" -> People(w, modifier)
+
+        "calendar" -> MonthBox(w, modifier)
+
+        "curve" -> Curve(w, modifier)
+
         "strip" -> Strip(w, modifier) { child, place -> Node(child, place, gap = 6.dp) }
 
         "search_bar" -> SearchBar(w, modifier)
@@ -638,11 +672,17 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             w.nodes().forEach { Node(it) }
         }
 
-        "grid" -> Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            w.nodes().chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    pair.forEach { Node(it, Modifier.weight(1f)) }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+        "grid" -> {
+            val columns = w.optInt("columns", 2)
+            val space = if (w.on("tight")) 2.dp else 14.dp
+            CompositionLocalProvider(LocalTight provides w.on("tight")) {
+                Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(space)) {
+                    w.nodes().chunked(columns).forEach { line ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(space)) {
+                            line.forEach { Node(it, Modifier.weight(1f)) }
+                            repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
                 }
             }
         }
@@ -673,11 +713,25 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             }
         }
 
-        "tag" -> Text(
-            w.getString("label"),
-            modifier.background(colors.primary.copy(alpha = 0.13f), CircleShape).padding(horizontal = 11.dp, vertical = 4.dp),
-            style = style("small").copy(fontSize = 13.sp),
-        )
+        "tag" -> {
+            val tint = if (w.has("tint")) hex(w.getString("tint")) else null
+            // Une étiquette de couleur garde un fond clair, en sombre aussi.
+            val box = if (tint == null) modifier.background(colors.primary.copy(alpha = 0.13f), CircleShape) else {
+                modifier.background(tint.copy(alpha = 0.09f).compositeOver(Color.White), CircleShape).border(1.dp, tint.copy(alpha = 0.35f), CircleShape)
+            }
+            Row(
+                box.padding(horizontal = 11.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val ink = tint ?: LocalContentColor.current
+                val mark = w.optString("icon")
+                if (mark.isNotEmpty()) Icon(icon(mark), null, Modifier.size(14.dp), tint = ink)
+                Text(
+                    w.getString("label"), color = ink, style = style("small").copy(fontSize = if (tint == null) 13.sp else 12.sp), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
 
         "icon_button" -> IconButtonBox(w, modifier)
 
@@ -685,11 +739,14 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             val mine = w.getBoolean("mine")
             val at = w.getLong("at")
             Box(modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+                val long = w.id("long")
+                val shape = RoundedCornerShape(18.dp, 18.dp, if (mine) 5.dp else 18.dp, if (mine) 18.dp else 5.dp)
+                val press = if (long == null) Modifier else Modifier.clip(shape).combinedClickable(onLongClick = { Bridge.click(long) }) {}
                 Surface(
-                    Modifier.fillMaxWidth(0.82f).wrapContentWidth(if (mine) Alignment.End else Alignment.Start),
-                    shape = RoundedCornerShape(18.dp, 18.dp, if (mine) 5.dp else 18.dp, if (mine) 18.dp else 5.dp),
-                    color = if (mine) colors.primary else colors.surface,
-                    contentColor = if (mine) colors.onPrimary else colors.onSurface,
+                    Modifier.fillMaxWidth(0.82f).wrapContentWidth(if (mine) Alignment.End else Alignment.Start).then(press),
+                    shape = shape,
+                    color = if (mine) fill() else colors.surface,
+                    contentColor = if (mine) onFill() else colors.onSurface,
                 ) {
                     Column(Modifier.padding(start = 13.dp, end = 13.dp, top = 9.dp, bottom = 7.dp), horizontalAlignment = Alignment.End) {
                         val inside = w.nodes()
@@ -702,7 +759,7 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
                         if (at > 0) {
                             val status = w.getInt("status")
                             // Coches lues : bleu clair sur une bulle foncée, bleu vif sur une bulle claire.
-                            val read = hex(if (colors.onPrimary.luminance() > 0.5f) "#8fdcff" else "#0b45d8")
+                            val read = hex(if (onFill().luminance() > 0.5f) "#8fdcff" else "#0b45d8")
                             val ticks = buildAnnotatedString {
                                 append(clock(at))
                                 if (status > 0) append(" ")
@@ -740,11 +797,11 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             }
         }
 
-        "photo" -> PhotoBox(w, modifier, (if (look.outline) radius.toFloat() else radius * 0.72f).dp)
+        "photo" -> PhotoBox(w, modifier, (if (LocalTight.current) 0f else if (look.outline) radius.toFloat() else radius * 0.72f).dp)
 
         "audio" -> AudioView(w, modifier)
         "video" -> if (w.on("quiet")) {
-            QuietVideo(w, modifier, (if (look.outline) radius.toFloat() else radius * 0.72f).dp)
+            QuietVideo(w, modifier, (if (LocalTight.current) 0f else if (look.outline) radius.toFloat() else radius * 0.72f).dp)
         } else {
             VideoBox(w, modifier.clip(RoundedCornerShape((radius * 0.72f).dp)))
         }
@@ -759,6 +816,8 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             }
             val shape = if (look.pill) CircleShape else medium
             val label: @Composable RowScope.() -> Unit = {
+                val mark = w.optString("icon")
+                if (mark.isNotEmpty()) Icon(icon(mark), null, Modifier.padding(end = 8.dp).size(18.dp))
                 Text(w.getString("label"), style = style("button"), textAlign = TextAlign.Center)
             }
             val padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
@@ -766,8 +825,10 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
                 Button(
                     { Bridge.click(click) }, size, enabled = click != null, shape = shape, contentPadding = padding,
                     colors = ButtonDefaults.buttonColors(
-                        disabledContainerColor = colors.primary.copy(alpha = 0.4f),
-                        disabledContentColor = colors.onPrimary.copy(alpha = 0.8f),
+                        containerColor = fill(),
+                        contentColor = onFill(),
+                        disabledContainerColor = fill().copy(alpha = 0.4f),
+                        disabledContentColor = onFill().copy(alpha = 0.8f),
                     ),
                     content = label,
                 )
@@ -825,13 +886,23 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
 
         "menu_item" -> {
             val click = w.id("click")
-            Surface({ Bridge.click(click) }, modifier.fillMaxWidth(), enabled = click != null, shape = medium, color = colors.surface) {
+            val framed = look.outline && !LocalInSheet.current
+            Surface(
+                { Bridge.click(click) }, modifier.fillMaxWidth(), enabled = click != null, shape = medium, color = colors.surface,
+                border = if (framed) BorderStroke(1.dp, colors.outlineVariant) else null,
+            ) {
                 Row(
-                    Modifier.heightIn(min = 60.dp).padding(horizontal = 16.dp),
+                    Modifier.heightIn(min = 60.dp).padding(horizontal = if (framed) 14.dp else 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(icon(w.getString("icon")), null, Modifier.size(23.dp))
+                    if (framed) {
+                        Box(Modifier.size(38.dp).background(tinted(), CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(icon(w.getString("icon")), null, Modifier.size(19.dp), tint = colors.primary)
+                        }
+                    } else {
+                        Icon(icon(w.getString("icon")), null, Modifier.size(23.dp))
+                    }
                     Text(w.getString("label"), Modifier.weight(1f), style = style("label"))
                     Text(w.getString("detail"), color = colors.onSurfaceVariant)
                     Icon(icon(NEXT), null, tint = colors.onSurfaceVariant)
@@ -842,7 +913,7 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
         "switch" -> {
             val toggle = w.id("toggle")
             val checked = w.getBoolean("checked")
-            Surface(modifier.fillMaxWidth(), shape = medium, color = colors.surface) {
+            Surface(modifier.fillMaxWidth(), shape = medium, color = colors.surface, border = if (look.outline) BorderStroke(1.dp, colors.outlineVariant) else null) {
                 Row(
                     Modifier.toggleable(checked, enabled = toggle != null, role = Role.Switch) { Bridge.click(toggle) }
                         .heightIn(min = 60.dp).padding(horizontal = 16.dp),
@@ -852,6 +923,8 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
                     Switch(
                         checked, null, enabled = toggle != null,
                         colors = SwitchDefaults.colors(
+                            checkedTrackColor = fill(),
+                            checkedThumbColor = onFill(),
                             uncheckedThumbColor = colors.onSurfaceVariant,
                             uncheckedBorderColor = colors.onSurfaceVariant,
                             uncheckedTrackColor = colors.surface,
@@ -880,11 +953,12 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             val flat = w.on("flat")
             val flush = w.on("flush")
             // Une carte qui commence par une image n'a pas de cadre : l'image suffit.
-            val poster = look.outline && !primary && !flush && children.firstOrNull()?.getString("type") in listOf("photo", "video")
+            val poster = look.outline && !primary && !flush && children.firstOrNull().let { it?.getString("type") in listOf("photo", "video") && it?.on("round") != true }
             val bare = flat || poster
-            val color = if (bare) Color.Transparent else if (primary) colors.primaryContainer else colors.surface
+            val chosen = w.on("chosen")
+            val color = if (bare) Color.Transparent else if (chosen) tinted(0.1f) else if (primary) colors.primaryContainer else colors.surface
             val ink = if (primary) colors.onPrimaryContainer else if (bare) LocalContentColor.current else colors.onSurface
-            val border = if (look.outline && !bare && !primary) BorderStroke(1.dp, colors.outlineVariant) else null
+            val border = if (chosen) BorderStroke(1.dp, colors.primary) else if (look.outline && !bare && !primary) BorderStroke(1.dp, colors.outlineVariant) else null
             val shadow = if (primary || bare || look.outline) 0.dp else 1.dp
             val shape = if (bare) RoundedCornerShape(0.dp) else large
             val heading = if (flat || flush) 160 else if (primary) 0 else 135
