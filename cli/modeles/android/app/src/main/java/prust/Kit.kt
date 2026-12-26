@@ -331,7 +331,9 @@ fun SearchBar(w: JSONObject, modifier: Modifier) {
 }
 
 @Composable
-fun Words(w: JSONObject, modifier: Modifier, base: TextStyle, ink: Color) {
+fun Words(w: JSONObject, place: Modifier, base: TextStyle, ink: Color) {
+    val click = w.id("click")
+    val modifier = if (click == null) place else place.clickable { Bridge.click(click) }
     val color = if (w.has("tint")) hex(w.getString("tint")) else if (w.on("accent")) MaterialTheme.colorScheme.primary else ink
     val type = when {
         w.on("eyebrow") -> base.copy(fontSize = 11.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.09.em)
@@ -677,8 +679,13 @@ fun Reels(w: JSONObject, place: String, bottom: Dp, modifier: Modifier, words: @
                     reel.nodes("actions").forEach { a ->
                         ReelButton(a.getString("icon"), a.getString("label"), a.on("active")) { Bridge.click(a.id("click")) }
                     }
-                    ReelButton(if (muted) MUTE else LOUD, if (muted) "Son" else "Muet", false) { muted = !muted }
                 }
+                // Le son, en haut : loin des gestes du pouce.
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(12.dp).size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
+                        .clickable { muted = !muted }.semantics { contentDescription = if (muted) "Mettre le son" else "Couper le son" },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(icon(if (muted) MUTE else LOUD), null, Modifier.size(22.dp), tint = Color.White) }
             }
         }
     }
