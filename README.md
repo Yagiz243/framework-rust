@@ -2,8 +2,8 @@
 
 ![P-Rust : des applications mobiles écrites en Rust](docs/logo/p-rust-banniere.png)
 
-Des applications mobiles écrites en Rust, du bouton jusqu'aux données. P-Rust les affiche avec
-Jetpack Compose sur Android, SwiftUI sur iPhone, et dans une page web pour les essayer partout.
+Des applications écrites en Rust, du bouton jusqu'aux données. P-Rust les affiche avec
+Jetpack Compose sur Android, SwiftUI sur iPhone, dans une fenêtre sur Windows, et dans une page web pour les essayer partout.
 
 ```
 cargo install --git https://github.com/Yagiz243/framework-rust p-rust-cli
@@ -19,13 +19,13 @@ pas encore sur beaucoup de vrais téléphones.
 
 ## Essayer les exemples
 
-| Application | Web | Android |
-|---|---|---|
-| Wenze, un marché | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/wenze.html) | [wenze.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/wenze.apk) |
-| Mes tâches | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/taches.html) | [taches.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/taches.apk) |
-| Compteur | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/index.html) | [compteur.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/compteur.apk) |
-| Voyage, un formulaire | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/formulaire.html) | [formulaire.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/formulaire.apk) |
-| Téléphone, toutes les fonctions | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/telephone.html) | [telephone.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/telephone.apk) |
+| Application | Web | Android | Windows |
+|---|---|---|---|
+| Wenze, un marché | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/wenze.html) | [wenze.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/wenze.apk) | [Wenze.exe](https://github.com/Yagiz243/framework-rust/releases/download/essai/Wenze.exe) |
+| Mes tâches | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/taches.html) | [taches.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/taches.apk) | |
+| Compteur | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/index.html) | [compteur.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/compteur.apk) | |
+| Voyage, un formulaire | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/formulaire.html) | [formulaire.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/formulaire.apk) | [Voyage.exe](https://github.com/Yagiz243/framework-rust/releases/download/essai/Voyage.exe) |
+| Téléphone, toutes les fonctions | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/telephone.html) | [telephone.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/telephone.apk) | |
 
 Ce sont des démonstrations : les produits et les prix sont inventés, et rien n'est payé.
 Deux autres exemples ont un vrai serveur en Rust et se lancent sur ton ordinateur : `exemples/carnet` garde des notes, et
@@ -44,12 +44,12 @@ Les numéros ne sont pas vérifiés par SMS : c'est une démonstration, pas enco
 ## Le dépôt
 
 - `p-rust/` : le framework
-- `cli/` : l'outil `p-rust`, avec les afficheurs web, Android et iOS
+- `cli/` : l'outil `p-rust`, avec les afficheurs web, Android, iOS et Windows
 - `exemples/` : les applications
 - `docs/` : les pages web construites par `outils/pages.sh`
 
 `cargo test --workspace` lance les tests. À chaque envoi, GitHub Actions fabrique les applications et les essaie dans un
-émulateur Android et un simulateur d'iPhone.
+émulateur Android, un simulateur d'iPhone et un vrai Windows.
 
 ## Licence
 

@@ -32,6 +32,7 @@ p-rust new mon-app
 cd mon-app
 p-rust run web        # dans le navigateur
 p-rust run android    # sur un téléphone branché ou un émulateur
+p-rust run windows    # dans une fenêtre, sur un PC
 p-rust run ios        # dans le simulateur d'iPhone, sur un Mac
 ```
 
@@ -311,6 +312,29 @@ jobs:
 
 Cela donne une capture d'écran, pas une application à installer : pour cela, il faut la signature d'Apple.
 Dans un dépôt privé, ces machines consomment vite les minutes gratuites de GitHub.
+
+## Faire la version Windows
+
+Il faut un PC sous Windows 10 ou 11, avec Rust et les
+[Build Tools pour Visual Studio](https://visualstudio.microsoft.com/fr/visual-cpp-build-tools/) (coche
+« Développement Desktop en C++ »). `p-rust doctor` dit s'il manque quelque chose. Puis :
+
+```
+p-rust build windows
+```
+
+Tu obtiens un seul fichier `.exe`, de quelques mégaoctets, à partager tel quel.
+
+- Le code Rust de l'application tourne directement dans Windows : elle peut lire des fichiers et utiliser toutes les
+  bibliothèques Rust. Entoure ce code de `#[cfg(windows)]` si l'application existe aussi sur téléphone.
+- Sur grand écran, le menu passe sur le côté et les grilles prennent plus de colonnes.
+- Les données restent dans `%LOCALAPPDATA%`, dans un dossier au nom de l'`id`.
+- L'écran est dessiné par WebView2, déjà présent dans Windows 11 et dans presque tous les Windows 10.
+- Sans signature payante, Windows affiche un avertissement au premier lancement : « Informations complémentaires »,
+  puis « Exécuter quand même ».
+
+Sans PC, GitHub peut fabriquer le `.exe` : copie `.github/workflows/windows.yml` du dépôt et garde les premières étapes.
+`p-rust build desktop` fabrique aussi une application pour Linux ou Mac, sur ces ordinateurs. Celle de Mac n'est pas encore essayée.
 
 ## Tu ne connais pas Rust ?
 
