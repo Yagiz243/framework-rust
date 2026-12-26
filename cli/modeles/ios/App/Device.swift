@@ -39,8 +39,17 @@ final class Device: NSObject {
 
     private func reply(_ id: Int, _ status: Int, _ body: Data = Data()) { Bridge.shared.reply(id, status, body) }
 
-    func handle(_ request: Node) {
-        guard let id = request.id("id") else { return }
+    /// Un panneau qui se ferme emporterait la fenêtre ouverte par-dessus : on attend qu'il soit parti.
+    private func waits(_ request: Node, _ tries: Int) -> Bool {
+        guard ["take_photo", "pick_photo", "pick_video", "pick_file", "share"].contains(request.text("kind")), tries < 25,
+              Bridge.shared.state.node("root")?.has("sheet") != true, Device.root?.presentedViewController != nil
+        else { return false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.handle(request, tries + 1) }
+        return true
+    }
+
+    func handle(_ request: Node, _ tries: Int = 0) {
+        guard let id = request.id("id"), !waits(request, tries) else { return }
         switch request.text("kind") {
         case "http": fetch(id, request)
         case "wait":
@@ -53,6 +62,7 @@ final class Device: NSObject {
         case "take_photo": takePhoto(id)
         case "pick_photo": pickPhoto(id)
         case "pick_video": pickPhoto(id, video: true)
+        case "pick_file": pickFile(id)
         case "record": record(id)
         case "stop_record":
             guard let recorder else { return reply(id, unavailable) }
@@ -86,9 +96,14 @@ final class Device: NSObject {
         }
     }
 
+    static var window: UIWindow? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow
+    }
+
+    private static var root: UIViewController? { window?.rootViewController }
+
     private static var top: UIViewController? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        var controller = scenes.first?.keyWindow?.rootViewController
+        var controller = root
         while let next = controller?.presentedViewController { controller = next }
         return controller
     }
@@ -121,8 +136,8 @@ final class Device: NSObject {
         }
         if let name = w.fields["photo"] as? String {
             guard let file = Device.photo(name), let data = try? Data(contentsOf: file) else { return reply(id, 0) }
-            request.httpBody = data
-            request.timeoutInterval = 60
+            request.timeoutInterval = 300
+            if let field = w.fields["form"] as? String { request.form(field, w.text("file_name"), data) } else { request.httpBody = data }
         } else if let body = w.fields["body"] as? String {
             request.httpBody = Data(body.utf8)
         }
@@ -252,6 +267,13 @@ final class Device: NSObject {
         present(picker, for: id)
     }
 
+    private func pickFile(_ id: Int) {
+        guard photoRequest == nil else { return reply(id, cancelled) }
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
+        picker.delegate = self
+        present(picker, for: id)
+    }
+
     private func present(_ picker: UIViewController, for id: Int) {
         guard let top = Device.top else { return reply(id, unavailable) }
         photoRequest = id
@@ -369,6 +391,36 @@ extension Device: PHPickerViewControllerDelegate, UIImagePickerControllerDelegat
 
     /// La fenêtre a été tirée vers le bas.
     func presentationControllerDidDismiss(_ controller: UIPresentationController) { finish(499) }
+}
+
+extension Device: UIDocumentPickerDelegate {
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(499) }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let file = urls.first else { return finish(499) }
+        let end = file.pathExtension.lowercased(), simple = (3...4).contains(end.count) && end.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        let name = UUID().uuidString.lowercased() + "." + (simple ? end : "bin")
+        guard let target = Device.photo(name), (try? FileManager.default.copyItem(at: file, to: target)) != nil else { return finish(503) }
+        let mime = UTType(filenameExtension: end)?.preferredMIMEType ?? "application/octet-stream"
+        let values: [String: Any] = ["id": name, "mime": mime, "seconds": 0, "name": file.lastPathComponent]
+        finish(200, (try? JSONSerialization.data(withJSONObject: values)) ?? Data())
+    }
+}
+
+private extension URLRequest {
+    /// Le fichier part dans un formulaire, comme depuis une page web.
+    mutating func form(_ field: String, _ title: String, _ data: Data) {
+        let type = value(forHTTPHeaderField: "Content-Type") ?? "image/jpeg"
+        let ends = [("image/", "jpg"), ("audio/", "m4a"), ("video/quicktime", "mov"), ("video/webm", "webm"), ("video/", "mp4")]
+        let clean = title.map { ["\r", "\n", "\r\n", "\"", "\\"].contains($0) ? " " : $0 }
+        let name = clean.isEmpty ? "fichier." + (ends.first { type.hasPrefix($0.0) }?.1 ?? "bin") : String(clean)
+        let line = "PRust" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        var body = Data("--\(line)\r\nContent-Disposition: form-data; name=\"\(field)\"; filename=\"\(name)\"\r\nContent-Type: \(type)\r\n\r\n".utf8)
+        body.append(data)
+        body.append(Data("\r\n--\(line)--\r\n".utf8))
+        setValue("multipart/form-data; boundary=\(line)", forHTTPHeaderField: "Content-Type")
+        httpBody = body
+    }
 }
 
 extension Device: CLLocationManagerDelegate {

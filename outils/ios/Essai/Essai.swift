@@ -36,6 +36,107 @@ final class Essai: XCTestCase {
         if non.waitForExistence(timeout: 3) { non.tap() }
     }
 
+    /// Balaie le milieu de la page : 1 vers la suivante, -1 vers la précédente.
+    private func balayer(_ app: XCUIApplication, _ vers: Int, _ hauteur: Double = 0.55) {
+        let droite = app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: hauteur))
+        let gauche = app.coordinate(withNormalizedOffset: CGVector(dx: 0.14, dy: hauteur))
+        (vers > 0 ? droite : gauche).press(forDuration: 0.02, thenDragTo: vers > 0 ? gauche : droite, withVelocity: .fast, thenHoldForDuration: 0)
+        sleep(1)
+    }
+
+    private func choisi(_ app: XCUIApplication, _ nom: String, _ ligne: UInt = #line) {
+        if !app.buttons[nom].firstMatch.isSelected {
+            capture("echec-\(ligne)")
+            XCTFail("l'onglet \(nom) devrait être choisi", line: ligne)
+        }
+    }
+
+    func test0Vitrine() {
+        let app = lancer("framework.rust.vitrine")
+        attendre(app.buttons["Fil"])
+        sleep(3)
+        capture("v01-fil")
+        balayer(app, 1)
+        choisi(app, "Vidéos")
+        sleep(3)
+        capture("v02-videos")
+        app.swipeUp()
+        sleep(2)
+        capture("v03-videos-suivante")
+        balayer(app, 1)
+        choisi(app, "Galerie")
+        capture("v04-galerie")
+        balayer(app, 1)
+        choisi(app, "Agenda")
+        capture("v05-agenda")
+        balayer(app, 1)
+        choisi(app, "Agenda")
+        for _ in 0..<3 { balayer(app, -1) }
+        choisi(app, "Fil")
+        // Les cercles gardent leur propre geste.
+        balayer(app, 1, 0.21)
+        choisi(app, "Fil")
+        balayer(app, -1, 0.21)
+        app.swipeUp()
+        sleep(2)
+        capture("v06-fil-video")
+        app.swipeUp()
+        sleep(1)
+        capture("v07-fil-suite")
+        toucher(app.buttons["Accueil"])
+        sleep(1)
+        capture("v08-remonte")
+        toucher(app.buttons["Créer"])
+        attendre(app.buttons["Répondre"])
+        capture("v09-panneau")
+        toucher(app.buttons["Signaler"])
+        attendre(app.staticTexts["Merci, c'est signalé"])
+        capture("v10-avis")
+        app.images["Photo"].firstMatch.tap()
+        sleep(2)
+        capture("v11-story")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).tap()
+        sleep(1)
+        capture("v12-story-suivante")
+        toucher(app.buttons["Fermer"])
+        toucher(app.buttons["Carte"])
+        sleep(5)
+        capture("v13-carte")
+        toucher(app.buttons["Messages"])
+        sleep(1)
+        capture("v14-messages")
+        toucher(app.staticTexts["Awa Décor"])
+        attendre(app.staticTexts["Équipe du samedi"])
+        capture("v15-discussion")
+        app.staticTexts["Et la musique ?"].firstMatch.press(forDuration: 0.8)
+        attendre(app.buttons["Répondre"])
+        capture("v16-menu-message")
+        toucher(app.buttons["Répondre"])
+        attendre(app.staticTexts["Réponse à Awa"])
+        let champ = app.textFields["Message"]
+        toucher(champ)
+        champ.typeText("Je m'en occupe\n")
+        attendre(app.staticTexts["Je m'en occupe"])
+        capture("v17-reponse")
+        toucher(app.buttons["Joindre"])
+        toucher(app.buttons["Choisir un document"])
+        sleep(4)
+        capture("v18-document")
+        let annuler = app.buttons["Cancel"]
+        if annuler.waitForExistence(timeout: 5) { annuler.tap() }
+        toucher(app.buttons["Retour"])
+        toucher(app.buttons["Profil"])
+        sleep(2)
+        capture("v19-profil")
+        app.swipeUp()
+        app.swipeUp()
+        sleep(1)
+        capture("v20-profil-bas")
+        toucher(app.buttons["Supprimer la page"])
+        attendre(app.alerts["Supprimer la page ?"])
+        app.alerts.buttons["Annuler"].tap()
+    }
+
     func test1Compteur() {
         let app = lancer("framework.rust.compteur")
         toucher(app.buttons["Ajouter"])

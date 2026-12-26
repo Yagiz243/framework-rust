@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Transforme un tracé SVG en tracé SwiftUI. Comprend M L H V C S A Z, en majuscules et minuscules.
+/// Transforme un tracé SVG en tracé SwiftUI. Comprend M L H V C S Q A Z, en majuscules et minuscules.
 enum Drawing {
     @MainActor private static var known: [String: Path] = [:]
 
@@ -52,9 +52,13 @@ enum Drawing {
                 path.addCurve(to: end, control1: first, control2: second)
                 here = end
                 after = second
+            case "Q":
+                let middle = point(), end = point()
+                path.addQuadCurve(to: end, control: middle)
+                here = end
             case "A":
                 let rx = reader.number(), ry = reader.number(), turn = reader.number()
-                let large = reader.number() != 0, sweep = reader.number() != 0
+                let large = reader.flag(), sweep = reader.flag()
                 let end = point()
                 arc(&path, from: here, to: end, rx: rx, ry: ry, turn: turn, large: large, sweep: sweep)
                 here = end
@@ -125,6 +129,14 @@ enum Drawing {
             return text[at - 1]
         }
 
+        /// Les deux 0 ou 1 d'un arc peuvent être collés à la suite.
+        mutating func flag() -> Bool {
+            skip()
+            guard at < text.count else { return false }
+            at += 1
+            return text[at - 1] == "1"
+        }
+
         mutating func number() -> CGFloat {
             skip()
             let start = at
@@ -143,11 +155,15 @@ enum Drawing {
 struct Icon: View {
     let path: String
     var size: CGFloat = 23
+    var filled = false
 
     var body: some View {
+        // Un « ~ » devant : l'icône est dessinée au trait.
+        let line = path.hasPrefix("~"), shape = Drawing.path(line ? String(path.dropFirst()) : path)
         Canvas { context, area in
             context.scaleBy(x: area.width / 24, y: area.height / 24)
-            context.fill(Drawing.path(path), with: .foreground)
+            if !line || filled { context.fill(shape, with: .foreground) }
+            if line { context.stroke(shape, with: .foreground, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)) }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
@@ -188,6 +204,10 @@ struct Theme {
     var radius: CGFloat = 20
     var font = "sans"
     var dark = false
+    /// Les allures choisies par l'application, avec `look`.
+    var pill = false, glass = false, outline = false, compact = false, system = false
+    /// Le fond des boutons principaux, et ce qu'on écrit dessus.
+    var fill = Color.black, onFill = Color.white
 
     init() {}
 
@@ -203,6 +223,13 @@ struct Theme {
         radius = node.number("radius")
         font = node.text("font")
         self.dark = dark
+        pill = node.flag("pill")
+        glass = node.flag("glass")
+        outline = node.flag("outline")
+        compact = node.flag("compact")
+        system = node.flag("system_font")
+        fill = node.has("fill") ? Color(hex: node.text("fill")) : accent
+        onFill = node.has("on_fill") ? Color(hex: node.text("on_fill")) : onAccent
     }
 
     var line: Color { ink.opacity(0.14) }
@@ -215,8 +242,48 @@ struct Theme {
     /// Grands aplats : la couleur vive fatigue les yeux en mode sombre.
     var hero: some View { ZStack { dark ? background : accent; dark ? accent.opacity(0.24) : Color.clear } }
 
+    /// L'accent, très clair, posé sur le fond des cartes.
+    func tinted(_ part: Double = 0.13) -> Color {
+        Color(UIColor(surface).mixed(with: UIColor(accent), part))
+    }
+
+    /// La taille et la graisse d'un style. Les titres dépendent de l'endroit : `heading` vaut 150 pour 15 points.
+    func measure(_ name: String, _ heading: Int = 0) -> (CGFloat, Font.Weight) {
+        if compact, !["display", "brand", "strong"].contains(name) {
+            switch name {
+            case "title": return (24, .bold)
+            case "section": return (19, .bold)
+            case "heading": return (heading == 0 ? 19 : CGFloat(heading) / 10, .bold)
+            case "button": return (15, .bold)
+            case "label": return (15, .semibold)
+            case "small", "error": return (14, .semibold)
+            case "caption": return (13, .regular)
+            default: return (15, .regular)
+            }
+        }
+        switch name {
+        case "display": return (150, .heavy)
+        case "title": return (28, .heavy)
+        case "section": return (20, .bold)
+        case "heading": return (18, .bold)
+        case "strong": return (19, .heavy)
+        case "button": return (16, .bold)
+        case "label": return (16, .semibold)
+        case "small": return (14, .semibold)
+        case "caption": return (14, .regular)
+        case "error": return (15, .semibold)
+        default: return (16, .regular)
+        }
+    }
+
+    func style(_ name: String) -> Font {
+        let (size, weight) = measure(name)
+        return type(size, weight)
+    }
+
     func type(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         switch font {
+        case _ where system && font == "sans": return .system(size: size, weight: weight)
         case "serif": return .system(size: size, weight: weight, design: .serif)
         case "mono": return .system(size: size, weight: weight, design: .monospaced)
         default:
@@ -232,11 +299,45 @@ struct Theme {
     }
 }
 
+extension UIColor {
+    func mixed(with other: UIColor, _ part: Double) -> UIColor {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, x: CGFloat = 0, r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0
+        getRed(&r, green: &g, blue: &b, alpha: &x)
+        other.getRed(&r2, green: &g2, blue: &b2, alpha: &x)
+        let part = CGFloat(part)
+        return UIColor(red: r + (r2 - r) * part, green: g + (g2 - g) * part, blue: b + (b2 - b) * part, alpha: 1)
+    }
+}
+
+private struct TightKey: EnvironmentKey { static let defaultValue = false }
+private struct PanelKey: EnvironmentKey { static let defaultValue = false }
+private struct HeadingKey: EnvironmentKey { static let defaultValue = 0 }
+private struct SideKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 private struct ThemeKey: EnvironmentKey { static let defaultValue = Theme() }
 private struct InScreenKey: EnvironmentKey { static let defaultValue = false }
 private struct InkKey: EnvironmentKey { static let defaultValue: Color? = nil }
 
 extension EnvironmentValues {
+    /// Vrai dans une grille serrée, où les images n'ont pas de coins arrondis.
+    var tight: Bool {
+        get { self[TightKey.self] }
+        set { self[TightKey.self] = newValue }
+    }
+    /// Vrai dans le panneau qui monte du bas : les lignes n'y ont pas de cadre.
+    var inPanel: Bool {
+        get { self[PanelKey.self] }
+        set { self[PanelKey.self] = newValue }
+    }
+    /// La taille des titres à cet endroit, ou 0 pour la taille normale.
+    var heading: Int {
+        get { self[HeadingKey.self] }
+        set { self[HeadingKey.self] = newValue }
+    }
+    /// La marge de la page, que les rangées qui défilent traversent.
+    var side: CGFloat {
+        get { self[SideKey.self] }
+        set { self[SideKey.self] = newValue }
+    }
     var theme: Theme {
         get { self[ThemeKey.self] }
         set { self[ThemeKey.self] = newValue }

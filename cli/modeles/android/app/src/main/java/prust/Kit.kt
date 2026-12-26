@@ -160,14 +160,20 @@ class Swipe(private val tabs: JSONObject?, private val slide: Animatable<Float, 
     fun gesture(): Modifier {
         if (tabs == null) return Modifier
         val now by rememberUpdatedState(tabs)
+        // Compté tout de suite : l'image, elle, peut avoir un peu de retard sur le doigt.
+        val moved = remember { floatArrayOf(0f) }
         val state = rememberDraggableState { dx ->
-            val next = neighbour(now, if (slide.value + dx < 0) 1 else -1)
-            scope.launch { slide.snapTo(slide.value + if (next == null) dx / 4 else dx) }
+            val next = neighbour(now, if (moved[0] + dx < 0) 1 else -1)
+            moved[0] += if (next == null) dx / 4 else dx
+            val x = moved[0]
+            scope.launch { slide.snapTo(x) }
         }
         return Modifier.draggable(state, Orientation.Horizontal, onDragStopped = { speed ->
-            val way = if (slide.value < 0) 1 else -1
+            val x = moved[0]
+            moved[0] = 0f
+            val way = if (x < 0) 1 else -1
             val next = neighbour(now, way)
-            val far = abs(slide.value) > wide * 0.28f || speed * way < -900f && abs(slide.value) > 20f
+            val far = abs(x) > wide * 0.28f || speed * way < -900f && abs(x) > 20f
             scope.launch {
                 if (next != null && far) {
                     slide.animateTo(-way * wide, tween(110))

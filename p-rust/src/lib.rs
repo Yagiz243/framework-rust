@@ -90,7 +90,7 @@ pub trait App: Default {
     /// Appelé une fois au démarrage, après `load`.
     fn start(&mut self, _ctx: &mut Ctx<Self::Msg>) {}
 
-    /// La page passe à l'arrière-plan (`false`) ou revient à l'écran (`true`). Sur le web seulement.
+    /// La page passe à l'arrière-plan (`false`) ou revient à l'écran (`true`). Sur le web et sur iPhone.
     fn visible(&mut self, _visible: bool, _ctx: &mut Ctx<Self::Msg>) {}
 }
 

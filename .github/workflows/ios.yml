@@ -18,7 +18,8 @@ jobs:
       - name: Installer les applications dans le simulateur
         run: |
           p-rust new premiere-app --framework p-rust
-          for app in exemples/compteur exemples/taches exemples/boutique exemples/telephone exemples/formulaire exemples/discussion/app premiere-app; do
+          export VITRINE=http://localhost:3088
+          for app in exemples/vitrine exemples/compteur exemples/taches exemples/boutique exemples/telephone exemples/formulaire exemples/discussion/app premiere-app; do
             (cd "$app" && p-rust run ios)
           done
       - name: Projet Xcode pour un vrai iPhone
@@ -35,6 +36,7 @@ jobs:
           nohup /tmp/py/bin/python outils/ami.py > /tmp/ami.log 2>&1 &
       - name: Essai dans le simulateur
         run: |
+          nohup python3 -m http.server 3088 --directory exemples/vitrine/images > /tmp/images.log 2>&1 &
           mkdir -p /tmp/captures-ios
           xcrun simctl location booted set -4.325,15.322
           xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100

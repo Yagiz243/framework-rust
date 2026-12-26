@@ -10,6 +10,7 @@ const uint8_t *ui_saved_ptr(void);
 uintptr_t ui_saved_len(void);
 void ui_load(void);
 void ui_start(void);
+void ui_visible(uint32_t visible);
 void ui_take_requests(void);
 const uint8_t *ui_requests_ptr(void);
 uintptr_t ui_requests_len(void);

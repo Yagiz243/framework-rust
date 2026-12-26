@@ -6,12 +6,21 @@ struct NodeView: View {
     let w: Node
     var section = false
     var gap: CGFloat?
+    /// Vrai pour une carte qui prend toute la hauteur de sa ligne.
+    var fills = false
     @Environment(\.theme) private var theme
     @Environment(\.inScreen) private var inScreen
     @Environment(\.cardInk) private var cardInk
+    @Environment(\.heading) private var heading
+    @Environment(\.tight) private var tight
+    @Environment(\.inPanel) private var inPanel
+    @Environment(\.side) private var side
 
     private var ink: Color { cardInk ?? theme.ink }
 
+    /// L'arrondi des images.
+    private var corner: CGFloat { tight ? 0 : theme.outline ? theme.radius : theme.radius * 0.72 }
+    private var pill: AnyShape { theme.pill ? AnyShape(Capsule()) : AnyShape(medium) }
     private var large: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius) }
     private var medium: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius * 0.8) }
     private var small: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius * 0.72) }
@@ -29,59 +38,62 @@ struct NodeView: View {
         case "column":
             VStack(alignment: inScreen ? .leading : .center, spacing: gap ?? (inScreen ? 16 : 20)) { items(w.nodes()) }
                 .frame(maxWidth: .infinity, alignment: inScreen ? .leading : .center)
+                // Sous une photo ronde, dans une carte, le nom reprend sa taille.
+                .environment(\.heading, heading == 135 ? 0 : heading)
         case "row": row
+        case "wrap":
+            let children = w.nodes()
+            Flow { ForEach(children.indices, id: \.self) { NodeView(w: children[$0]) } }
+        case "banner": Banner(w: w)
+        case "people": People(w: w)
+        case "calendar": MonthBox(w: w)
+        case "curve": Curve(w: w)
+        case "strip": Strip(w: w, side: side)
+        case "search_bar": SearchBar(w: w)
+        case "pin_map": PinMap(w: w).clipShape(small)
         case "list":
             VStack(spacing: 10) { items(w.nodes()) }
         case "grid":
-            let children = w.nodes()
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: 2), spacing: 14) { items(children) }
+            GridBox(w: w)
         case "divider":
             theme.line.frame(height: 1)
         case "loading":
-            ProgressView().controlSize(.large).frame(maxWidth: .infinity).padding(14).accessibilityLabel("Chargement")
-        case "text": label
+            Waiting(seen: w.id("seen"))
+        case "text": Words(w: w, section: section)
         case "pair":
             let strong = w.flag("strong")
             HStack(spacing: 16) {
                 Text(w.text("label")).opacity(strong ? 1 : 0.78).frame(maxWidth: .infinity, alignment: .leading)
                 Text(w.text("value"))
             }
-            .font(theme.type(strong ? 19 : 16, strong ? .heavy : .regular))
+            .font(theme.style(strong ? "strong" : "body"))
         case "tag":
-            Text(w.text("label")).font(theme.type(13, .semibold)).lineLimit(1).fixedSize()
-                .padding(.horizontal, 11).padding(.vertical, 5)
-                .background(theme.accent.opacity(0.13), in: Capsule())
+            let tint = w.has("tint") ? UIColor(Color(hex: w.text("tint"))) : nil
+            HStack(spacing: 5) {
+                if !w.text("icon").isEmpty { Icon(path: w.text("icon"), size: 14) }
+                Text(w.text("label")).font(theme.type(tint == nil ? 13 : 12, .semibold)).lineLimit(1)
+            }
+            .foregroundStyle(tint.map { Color($0) } ?? ink).padding(.horizontal, 11).padding(.vertical, 5)
+            // Une étiquette de couleur garde un fond clair, en sombre aussi.
+            .background(tint.map { Color(UIColor.white.mixed(with: $0, 0.09)) } ?? theme.accent.opacity(0.13), in: Capsule())
+            .overlay { if let tint { Capsule().strokeBorder(Color(tint).opacity(0.35)) } }
+            .fixedSize()
         case "avatar":
-            Text(w.text("label")).font(theme.type(23, .heavy)).foregroundStyle(theme.onAccent)
-                .frame(width: 64, height: 64).background(theme.accent, in: Circle()).accessibilityHidden(true)
+            let little = w.flag("small")
+            Text(w.text("label")).font(theme.type(little ? 15 : 23, .heavy)).foregroundStyle(theme.onAccent)
+                .frame(width: little ? 40 : 64, height: little ? 40 : 64).background(theme.accent, in: Circle()).accessibilityHidden(true)
         case "time":
             Text(clock(w.number("at"))).font(theme.type(13)).opacity(0.7).fixedSize()
         case "bubble": bubble
         case "picture": picture
-        case "photo":
-            let size = w.number("size")
-            PhotoView(name: w.text("photo"), whole: w.flag("whole"))
-                .frame(maxWidth: size > 0 ? size : .infinity)
-                .frame(height: size > 0 ? size : w.number("height"))
-                .background(w.flag("whole") ? Color.clear : theme.surface).clipShape(small).contentShape(small)
-                .onTapGesture { Bridge.shared.click(w.id("click")) }
+        case "photo": PhotoBox(w: w, radius: corner)
         case "audio": AudioView(src: w.text("src"), seconds: w.number("seconds"))
+        case "video" where w.flag("quiet"): QuietVideo(w: w, radius: corner)
         case "video": VideoBox(src: w.text("src")).frame(height: w.number("height")).clipShape(small)
         case "map": map
         case "button": button
-        case "icon_button":
-            let primary = w.flag("primary"), click = w.id("click")
-            Button { Bridge.shared.click(click) } label: {
-                Icon(path: w.text("icon")).frame(width: 48, height: 48)
-                    .foregroundStyle(primary ? theme.onAccent : theme.ink)
-                    .background(primary ? theme.accent : theme.ink.opacity(0.07), in: Circle())
-            }
-            .buttonStyle(Press()).disabled(click == nil).opacity(click == nil ? 0.45 : 1).accessibilityLabel(w.text("label"))
-        case "chips":
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) { ForEach(Array(w.nodes().enumerated()), id: \.offset) { chip($0.element) } }.padding(.horizontal, 20)
-            }
-            .padding(.horizontal, -20)
+        case "icon_button": IconButtonBox(w: w)
+        case "chips": Chips(w: w, side: side)
         case "stepper": stepper
         case "text_field": FieldView(w: w)
         case "item": item
@@ -90,8 +102,9 @@ struct NodeView: View {
             Toggle(isOn: Binding(get: { w.flag("checked") }, set: { if $0 != w.flag("checked") { Bridge.shared.click(w.id("toggle")) } })) {
                 Text(w.text("label")).font(theme.type(16, .semibold))
             }
-            .disabled(w.id("toggle") == nil)
+            .disabled(w.id("toggle") == nil).tint(theme.fill)
             .padding(.horizontal, 16).frame(minHeight: 60).background(theme.surface, in: medium)
+            .overlay { if theme.outline { medium.strokeBorder(theme.line) } }
         case "checkbox": CheckLine(w: w)
         case "slider": SliderBox(w: w)
         case "select": SelectField(w: w)
@@ -108,51 +121,47 @@ struct NodeView: View {
     }
 
     private var row: some View {
-        let children = w.nodes()
-        return HStack(spacing: 12) {
+        let children = w.nodes(), top = w.flag("top")
+        return HStack(alignment: top ? .top : .center, spacing: theme.compact ? 10 : 12) {
             ForEach(children.indices, id: \.self) { i in
                 if children[i].fixed {
                     NodeView(w: children[i])
                 } else {
-                    NodeView(w: children[i], gap: gap ?? 2).frame(maxWidth: .infinity)
+                    NodeView(w: children[i], gap: gap ?? 2).frame(minWidth: 0, maxWidth: .infinity)
                 }
             }
         }
-    }
-
-    private var label: some View {
-        let name = w.text("style"), center = w.flag("center")
-        let font: Font
-        switch name {
-        case "display": font = theme.type(150, .heavy)
-        case "title": font = theme.type(28, .heavy)
-        case "heading": font = theme.type(section ? 20 : 18, .bold)
-        case "caption": font = theme.type(14)
-        case "error": font = theme.type(15, .semibold)
-        default: font = theme.type(16)
-        }
-        return Text(w.text("value")).font(font)
-            .minimumScaleFactor(name == "display" ? 0.4 : 1).lineLimit(name == "display" ? 1 : nil)
-            .opacity(name == "caption" ? 0.74 : 1)
-            .foregroundStyle(name == "error" ? theme.error : ink)
-            .multilineTextAlignment(center || !inScreen ? .center : .leading)
-            .fixedSize(horizontal: false, vertical: name != "display")
-            .frame(maxWidth: center || inScreen ? .infinity : nil, alignment: center ? .center : .leading)
-            .accessibilityAddTraits(name == "heading" || name == "title" ? .isHeader : [])
+        .environment(\.heading, top ? 150 : heading)
     }
 
     private var bubble: some View {
-        let mine = w.flag("mine"), at = w.number("at")
-        return VStack(alignment: .trailing, spacing: 2) {
-            let inside = w.nodes(), status = min(3, Int(w.number("status")))
+        let mine = w.flag("mine"), at = w.number("at"), sender = w.text("sender"), quote = w.text("quote"), faded = w.flag("faded")
+        let ink = mine ? theme.onFill : theme.ink, mark = mine ? ink : theme.accent
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: 18, bottomLeadingRadius: mine ? 18 : 5, bottomTrailingRadius: mine ? 5 : 18, topTrailingRadius: 18
+        )
+        let inside = w.nodes(), status = min(3, Int(w.number("status")))
+        let words = VStack(alignment: .leading, spacing: 2) {
+            if !sender.isEmpty, !w.flag("sender_hidden") { Text(sender).font(theme.type(12, .bold)).foregroundStyle(theme.accent).lineLimit(1) }
+            if !quote.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(w.text("quote_name")).font(theme.type(11.5, .bold)).foregroundStyle(mark).lineLimit(1)
+                    Text(quote).font(theme.type(12.5)).opacity(0.8).lineLimit(2)
+                }
+                .padding(.leading, 12).padding(.trailing, 9).padding(.vertical, 5)
+                .background(ink.opacity(0.1)).overlay(alignment: .leading) { mark.frame(width: 3) }
+                .clipShape(RoundedRectangle(cornerRadius: 9)).padding(.bottom, 4)
+            }
             if !inside.isEmpty { VStack(spacing: 6) { items(inside) }.frame(width: 250).padding(.bottom, 4) }
-            if !w.text("text").isEmpty { Text(w.text("text")).frame(alignment: .leading) }
+            if !w.text("text").isEmpty { Text(w.text("text")).italic(faded).opacity(faded ? 0.65 : 1) }
+        }
+        let body = VStack(alignment: .trailing, spacing: 2) {
+            words
             if at > 0 {
                 HStack(spacing: 4) {
-                    Text(clock(at)).opacity(0.78)
+                    Text((w.has("note") ? w.text("note") + " · " : "") + clock(at)).opacity(0.78)
                     if status > 0 {
-                        Text(status > 1 ? "✓✓" : "✓")
-                            .foregroundStyle(status == 3 ? theme.read : (mine ? theme.onAccent : theme.ink))
+                        Text(status > 1 ? "✓✓" : "✓").foregroundStyle(status == 3 ? theme.read : ink)
                             .accessibilityLabel(["", "Envoyé", "Reçu", "Lu"][status])
                     }
                 }
@@ -160,16 +169,29 @@ struct NodeView: View {
             }
         }
         .padding(EdgeInsets(top: 9, leading: 13, bottom: 7, trailing: 13))
-        .foregroundStyle(mine ? theme.onAccent : theme.ink)
-        .environment(\.cardInk, mine ? theme.onAccent : theme.ink)
-        .background(
-            mine ? theme.accent : theme.surface,
-            in: UnevenRoundedRectangle(
-                topLeadingRadius: 18, bottomLeadingRadius: mine ? 18 : 5, bottomTrailingRadius: mine ? 5 : 18, topTrailingRadius: 18
-            )
-        )
-        .frame(maxWidth: 300, alignment: mine ? .trailing : .leading)
-        .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+        .foregroundStyle(ink).environment(\.cardInk, ink)
+        .background(mine ? theme.fill : theme.surface, in: shape)
+        .overlay { if w.flag("highlight") { shape.strokeBorder(mine ? theme.ink : theme.accent, lineWidth: 2) } }
+        .contentShape(shape)
+        return HStack(alignment: .bottom, spacing: 6) {
+            if w.has("sender") {
+                // La photo se montre à côté du dernier message d'affilée.
+                if w.flag("sender_last") { Face(photo: w.text("sender_photo"), name: sender, size: 28) } else { Color.clear.frame(width: 28, height: 1) }
+            }
+            Group {
+                if let long = w.id("long") {
+                    body.onLongPressGesture(minimumDuration: 0.4) {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        Bridge.shared.click(long)
+                    }
+                    .accessibilityAction(named: "Options") { Bridge.shared.click(long) }
+                } else {
+                    body
+                }
+            }
+            .frame(maxWidth: 300, alignment: mine ? .trailing : .leading)
+            .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+        }
     }
 
     private var map: some View {
@@ -191,29 +213,32 @@ struct NodeView: View {
             if size > 0 { art.frame(width: size, height: size) } else { art.frame(maxWidth: .infinity).frame(height: w.number("height")) }
         }
         .background(tint.isEmpty ? Color.clear : Color(hex: tint), in: small)
+        .overlay {
+            if !w.text("stamp").isEmpty {
+                let side = (size > 0 ? size : w.number("height")) * 0.2
+                PhotoView(name: w.text("stamp"), whole: true).frame(width: side, height: side).padding(4).background(.white, in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
     }
 
-    private var button: some View {
+    @ViewBuilder private var button: some View {
+        if w.flag("small") || w.flag("plain") || w.flag("solid") { SmallButton(w: w) } else { wide }
+    }
+
+    private var wide: some View {
         let click = w.id("click"), primary = w.flag("primary")
         return Button { Bridge.shared.click(click) } label: {
-            Text(w.text("label")).font(theme.type(16, .bold)).multilineTextAlignment(.center)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .frame(maxWidth: .infinity, minHeight: 54)
-                .foregroundStyle(primary ? theme.onAccent : ink)
-                .background { if primary { medium.fill(theme.accent) } else { medium.strokeBorder(ink.opacity(0.28), lineWidth: 1.5) } }
+            HStack(spacing: 8) {
+                if !w.text("icon").isEmpty { Icon(path: w.text("icon"), size: 18) }
+                Text(w.text("label")).font(theme.style("button")).multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .foregroundStyle(primary ? theme.onFill : ink)
+            .background { if primary { pill.fill(theme.fill) } }
+            .overlay { if !primary { pill.stroke(ink.opacity(0.28), lineWidth: 1.5).padding(0.75) } }
         }
         .buttonStyle(Press()).disabled(click == nil).opacity(click == nil ? 0.45 : 1)
-    }
-
-    private func chip(_ c: Node) -> some View {
-        let selected = c.flag("selected")
-        return Button { Bridge.shared.click(c.id("click")) } label: {
-            Text(c.text("label")).font(theme.type(15, .semibold)).padding(.horizontal, 18).frame(height: 44)
-                .foregroundStyle(selected ? theme.onAccent : theme.ink)
-                .background(selected ? theme.accent : theme.surface, in: Capsule())
-                .overlay { if !selected { Capsule().strokeBorder(theme.line) } }
-        }
-        .buttonStyle(Press()).accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var stepper: some View {
@@ -247,31 +272,99 @@ struct NodeView: View {
     }
 
     private var menuItem: some View {
-        Button { Bridge.shared.click(w.id("click")) } label: {
+        let framed = theme.outline && !inPanel
+        return Button { Bridge.shared.click(w.id("click")) } label: {
             HStack(spacing: 14) {
-                Icon(path: w.text("icon"))
-                Text(w.text("label")).font(theme.type(16, .semibold)).frame(maxWidth: .infinity, alignment: .leading)
+                if framed {
+                    Icon(path: w.text("icon"), size: 19).foregroundStyle(theme.accent).frame(width: 38, height: 38).background(theme.tinted(), in: Circle())
+                } else {
+                    Icon(path: w.text("icon"))
+                }
+                Text(w.text("label")).font(theme.style("label")).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 Text(w.text("detail")).foregroundStyle(theme.soft)
                 Icon(path: nextPath).foregroundStyle(theme.soft)
             }
-            .padding(.horizontal, 16).frame(minHeight: 60).background(theme.surface, in: medium)
+            .padding(.horizontal, framed ? 14 : 16).frame(minHeight: 60).background(theme.surface, in: medium)
+            .overlay { if framed { medium.strokeBorder(theme.line) } }
         }
         .buttonStyle(Press()).disabled(w.id("click") == nil).accessibilityLabel(w.text("label"))
     }
 
     @ViewBuilder private var card: some View {
-        let click = w.id("click"), primary = w.flag("primary")
-        let body = VStack(alignment: .leading, spacing: 8) { items(w.nodes(), gap: primary ? 10 : nil) }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(primary ? 20 : 12)
-            .foregroundStyle(primary ? theme.onHero : theme.ink)
-            .environment(\.cardInk, primary ? theme.onHero : nil)
-            .background { if primary { theme.hero.clipShape(large) } else { large.fill(theme.surface).shadow(color: .black.opacity(0.06), radius: 8, y: 3) } }
-        if let click {
-            Button { Bridge.shared.click(click) } label: { body }.buttonStyle(Press())
+        let click = w.id("click"), children = w.nodes()
+        if let click, children.contains(where: \.touchable) {
+            // Les boutons à l'intérieur gardent leur propre geste.
+            cardBody(children).contentShape(Rectangle()).onTapGesture { Bridge.shared.click(click) }
+        } else if let click {
+            Button { Bridge.shared.click(click) } label: { cardBody(children) }.buttonStyle(Press())
         } else {
-            body
+            cardBody(children)
         }
+    }
+
+    private func cardBody(_ children: [Node]) -> some View {
+        let primary = w.flag("primary"), flat = w.flag("flat"), flush = w.flag("flush"), chosen = w.flag("chosen")
+        // Une carte qui commence par une image n'a pas de cadre : l'image suffit.
+        let image = children.first.map { ["photo", "video"].contains($0.type) && !$0.flag("round") } ?? false
+        let poster = theme.outline && !primary && !flush && image, bare = flat || poster
+        let words: Color? = primary ? theme.onHero : bare ? cardInk : nil
+        let border: Color? = chosen ? theme.accent : theme.outline && !bare && !primary ? theme.line : nil
+        return VStack(alignment: .leading, spacing: flat ? 9 : poster ? 3 : theme.compact ? 6 : 8) {
+            ForEach(children.indices, id: \.self) { i in
+                let edge = !flush || ["photo", "video", "strip"].contains(children[i].type)
+                NodeView(w: children[i], gap: primary ? 10 : nil).padding(.horizontal, edge ? 0 : 14).padding(.vertical, edge ? 0 : 6)
+            }
+        }
+        .environment(\.heading, flat || flush ? 160 : primary ? 0 : 135).environment(\.side, 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(bare || flush ? 0 : primary ? 20 : 12)
+        .frame(maxHeight: fills ? .infinity : nil, alignment: .top)
+        .foregroundStyle(words ?? theme.ink).environment(\.cardInk, words)
+        .background {
+            if primary {
+                theme.hero.clipShape(large)
+            } else if !bare {
+                large.fill(chosen ? theme.tinted(0.1) : theme.surface).shadow(color: .black.opacity(theme.outline ? 0 : 0.06), radius: 8, y: 3)
+            }
+        }
+        .overlay { if let border { large.strokeBorder(border) } }
+        .clipShape(AnyShape(flush ? AnyShape(large) : AnyShape(Rectangle().inset(by: -20))))
+    }
+}
+
+/// Une grille. Des cartes de texte côte à côte ont la même hauteur.
+struct GridBox: View {
+    let w: Node
+
+    var body: some View {
+        let children = w.nodes(), count = w.has("columns") ? max(1, Int(w.number("columns"))) : 2, tight = w.flag("tight"), space: CGFloat = tight ? 2 : 14
+        VStack(spacing: space) {
+            ForEach(Array(stride(from: 0, to: children.count, by: count)), id: \.self) { start in
+                let line = Array(children[start..<min(start + count, children.count)])
+                let even = line.allSatisfy { $0.type == "card" && $0.nodes().allSatisfy { $0.type == "text" } }
+                HStack(alignment: .top, spacing: space) {
+                    ForEach(line.indices, id: \.self) { NodeView(w: line[$0], fills: even).frame(minWidth: 0, maxWidth: .infinity) }
+                    ForEach(0..<(count - line.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity).frame(height: 1) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .environment(\.tight, tight)
+    }
+}
+
+/// L'attente en bas d'une liste : apparaître suffit à demander la suite.
+struct Waiting: View {
+    let seen: Int?
+    @State private var asked = false
+
+    var body: some View {
+        ProgressView().controlSize(.large).frame(maxWidth: .infinity).padding(14).accessibilityLabel("Chargement")
+            .modifier(Seen(part: 0.1) { now in
+                guard now, !asked, let seen else { return }
+                asked = true
+                DispatchQueue.main.async { Bridge.shared.click(seen) }
+            })
     }
 }
 
@@ -325,18 +418,31 @@ struct PhotoView: View {
     let name: String
     var whole = false
     @State private var image: UIImage?
+    @State private var shown = ""
+    private static let kept: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 120_000_000
+        return cache
+    }()
 
     var body: some View {
+        let ready = shown == name ? image : Self.kept.object(forKey: name as NSString)
         Color.clear
-            .overlay { if let image { Image(uiImage: image).resizable().aspectRatio(contentMode: whole ? .fit : .fill) } }
+            .overlay { if let ready { Image(uiImage: ready).resizable().aspectRatio(contentMode: whole ? .fit : .fill) } }
             .task(id: name) {
+                if let known = Self.kept.object(forKey: name as NSString) { return keep(known) }
                 guard let source = Device.source(name) else { return }
-                if source.isFileURL {
-                    image = await Task.detached { UIImage(contentsOfFile: source.path) }.value
-                } else if let data = try? await URLSession.shared.data(from: source).0 {
-                    image = UIImage(data: data)
-                }
+                var data: Data?
+                if source.isFileURL { data = try? Data(contentsOf: source) } else { data = try? await URLSession.shared.data(from: source).0 }
+                guard let data, let new = await UIImage(data: data)?.byPreparingForDisplay(), !Task.isCancelled else { return }
+                Self.kept.setObject(new, forKey: name as NSString, cost: Int(new.size.width * new.size.height * 4))
+                keep(new)
             }
             .accessibilityElement().accessibilityLabel("Photo").accessibilityAddTraits(.isImage)
+    }
+
+    private func keep(_ new: UIImage) {
+        image = new
+        shown = name
     }
 }

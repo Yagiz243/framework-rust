@@ -12,6 +12,17 @@ struct Node {
     func node(_ key: String) -> Node? { (fields[key] as? [String: Any]).map(Node.init) }
     func nodes(_ key: String = "children") -> [Node] { (fields[key] as? [[String: Any]] ?? []).map(Node.init) }
 
+    func has(_ key: String) -> Bool { fields[key].map { !($0 is NSNull) } ?? false }
+
+    /// Vrai si on peut toucher quelque chose à l'intérieur.
+    var touchable: Bool {
+        ["click", "double", "heart", "toggle", "input", "select", "change", "less", "more"].contains { id($0) != nil }
+            || ["audio", "video", "strip", "reveal"].contains(type) || nodes().contains { $0.touchable }
+    }
+
+    /// Une publication : sa photo, double-touchée, dit qu'il peut y en avoir beaucoup.
+    var heavy: Bool { has("double") || has("seen") || type != "strip" && nodes().contains { $0.heavy } }
+
     var type: String { text("type") }
 
     /// Vrai pour ce qui garde sa taille dans une ligne.
@@ -19,6 +30,8 @@ struct Node {
         switch type {
         case "stepper", "tag", "avatar", "icon_button", "time": return true
         case "picture", "photo": return number("size") > 0
+        case "button": return flag("small")
+        case "text": return flag("fit")
         default: return false
         }
     }
@@ -41,8 +54,23 @@ final class Bridge: ObservableObject {
         refresh()
     }
 
-    func click(_ id: Int?) {
-        guard let id else { return }
+    /// Pendant un balayage, lever le doigt sur un bouton ne le touche pas.
+    var swiped = Date.distantPast
+
+    /// Revient en arrière : l'écran précédent retrouve l'endroit qu'on lisait.
+    func leave(_ back: Int? = nil) {
+        Places.back = true
+        click(back ?? state.node("root")?.id("back"))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { Places.back = false }
+    }
+
+    func visible(_ on: Bool) {
+        ui_visible(on ? 1 : 0)
+        refresh()
+    }
+
+    func click(_ id: Int?, sure: Bool = false) {
+        guard let id, sure || Date().timeIntervalSince(swiped) > 0.15 else { return }
         ui_click(UInt(id))
         refresh()
     }
