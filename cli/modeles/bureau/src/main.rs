@@ -20,6 +20,9 @@ fn main() {
 
     let boucle = EventLoopBuilder::<String>::with_user_event().build();
     let messages = boucle.create_proxy();
+    #[cfg(target_os = "macos")]
+    menu();
+    essai(boucle.create_proxy());
     let icone = Icon::from_rgba(include_bytes!(concat!(env!("OUT_DIR"), "/icone.rgba")).to_vec(), 64, 64).ok();
     let fenetre = WindowBuilder::new();
     #[cfg(windows)]
@@ -79,6 +82,9 @@ fn main() {
     let page = match page {
         Ok(page) => page,
         Err(erreur) => {
+            if !cfg!(windows) {
+                return dire(&format!("{NOM} ne peut pas s'afficher sur cet ordinateur.\n\n{erreur}"));
+            }
             dire(&format!(
                 "Il manque WebView2, le moteur d'affichage de Microsoft. Sa page va s'ouvrir : installe-le, puis relance {NOM}.\n\n{erreur}"
             ));
@@ -95,11 +101,78 @@ fn main() {
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *suite = ControlFlow::Exit,
             Event::UserEvent(message) => {
                 let Ok(message) = serde_json::from_str::<Value>(&message) else { return };
+                if let (Some(_), Some(geste)) = (option_env!("P_RUST_ESSAI"), message["essai"].as_str()) {
+                    let _ = page.evaluate_script(geste);
+                    return;
+                }
                 let _ = page.evaluate_script(&appliquer(&message, &etat, &mut garde));
             }
             _ => {}
         }
     })
+}
+
+/// Pour les essais automatiques seulement : un robot dépose ici ce que la page doit faire.
+fn essai(messages: tao::event_loop::EventLoopProxy<String>) {
+    let Some(fichier) = option_env!("P_RUST_ESSAI") else { return };
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            if let Ok(geste) = std::fs::read_to_string(fichier) {
+                let _ = std::fs::remove_file(fichier);
+                let _ = messages.send_event(serde_json::json!({ "essai": geste }).to_string());
+            }
+        }
+    });
+}
+
+/// Le menu en haut de l'écran. Sur Mac, copier, coller et quitter au clavier passent par lui.
+#[cfg(target_os = "macos")]
+fn menu() {
+    use muda::{Menu, PredefinedMenuItem as Choix, Submenu};
+    let creer = || -> muda::Result<Menu> {
+        let application = Submenu::with_items(
+            NOM,
+            true,
+            &[
+                &Choix::about(Some(&format!("À propos de {NOM}")), None),
+                &Choix::separator(),
+                &Choix::hide(Some(&format!("Masquer {NOM}"))),
+                &Choix::hide_others(Some("Masquer les autres")),
+                &Choix::show_all(Some("Tout afficher")),
+                &Choix::separator(),
+                &Choix::quit(Some(&format!("Quitter {NOM}"))),
+            ],
+        )?;
+        let edition = Submenu::with_items(
+            "Édition",
+            true,
+            &[
+                &Choix::undo(Some("Annuler")),
+                &Choix::redo(Some("Rétablir")),
+                &Choix::separator(),
+                &Choix::cut(Some("Couper")),
+                &Choix::copy(Some("Copier")),
+                &Choix::paste(Some("Coller")),
+                &Choix::select_all(Some("Tout sélectionner")),
+            ],
+        )?;
+        let fenetre = Submenu::with_items(
+            "Fenêtre",
+            true,
+            &[
+                &Choix::minimize(Some("Réduire")),
+                &Choix::fullscreen(Some("Plein écran")),
+                &Choix::close_window(Some("Fermer")),
+            ],
+        )?;
+        Menu::with_items(&[&application, &edition, &fenetre])
+    };
+    if let Ok(menu) = creer() {
+        menu.init_for_nsapp();
+        // Il sert tant que l'application est ouverte.
+        std::mem::forget(menu);
+    }
 }
 
 /// Transmet une action de la page à l'application, et rend le nouvel écran à dessiner.
@@ -233,6 +306,10 @@ fn dossier() -> PathBuf {
 /// Un message important, même sans fenêtre.
 fn dire(texte: &str) {
     eprintln!("{texte}");
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("osascript")
+        .args(["-e", "on run argv", "-e", "display alert (item 1 of argv) message (item 2 of argv)", "-e", "end run", NOM, texte])
+        .status();
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};

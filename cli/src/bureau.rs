@@ -16,13 +16,17 @@ pub fn systeme(nom: &str) -> Resultat {
     if nom == "linux" && !cfg!(target_os = "linux") {
         return Err("La version Linux se fabrique sur un ordinateur sous Linux. Sans Linux, GitHub peut le faire (voir le guide).".into());
     }
+    if nom == "mac" && !cfg!(target_os = "macos") {
+        return Err("Apple ne permet de fabriquer une application Mac que sur un Mac. Sans Mac, GitHub peut le faire (voir le guide).".into());
+    }
     if nom == "windows" && !cfg!(windows) {
         return Err("il faut un ordinateur sous Windows pour fabriquer un .exe. Sans PC, GitHub peut le faire (voir le guide).".into());
     }
     Ok(())
 }
 
-pub fn construire() -> Resultat<PathBuf> {
+/// `partager` : sur Mac, fabrique aussi pour l'autre sorte de processeur, et un `.zip`.
+pub fn construire(partager: bool) -> Resultat<PathBuf> {
     let projet = Projet::lire()?;
     let dossier = projet.sortie().join("bureau").join(&projet.paquet);
     let page = dossier.join("page");
@@ -57,6 +61,9 @@ pub fn construire() -> Resultat<PathBuf> {
 
     // Un seul dossier de compilation : la deuxième application se fabrique bien plus vite.
     let cible = projet.sortie().join("bureau-cible");
+    if cfg!(target_os = "macos") {
+        return mac(&projet, &dossier, &cible, partager);
+    }
     executer(
         Command::new("cargo").args(["build", "--release", "--target-dir"]).arg(&cible).current_dir(&dossier),
     )?;
@@ -68,9 +75,98 @@ pub fn construire() -> Resultat<PathBuf> {
     Ok(fini)
 }
 
+const PROCESSEURS: [&str; 2] = ["aarch64-apple-darwin", "x86_64-apple-darwin"];
+
+/// Le dossier `.app` d'un Mac. Pour le partager, il contient le programme des Mac Apple et celui des Mac Intel.
+fn mac(projet: &Projet, dossier: &Path, cible: &Path, partager: bool) -> Resultat<PathBuf> {
+    let ici = if cfg!(target_arch = "aarch64") { PROCESSEURS[0] } else { PROCESSEURS[1] };
+    let voulus = if partager { PROCESSEURS.to_vec() } else { vec![ici] };
+    let mut programmes = Vec::new();
+    for processeur in voulus {
+        crate::outils::cible(processeur)?;
+        println!("Compilation pour {processeur}…");
+        executer(
+            Command::new("cargo")
+                .args(["build", "--release", "--target", processeur, "--target-dir"])
+                .arg(cible)
+                .current_dir(dossier)
+                .env("MACOSX_DEPLOYMENT_TARGET", "11.0"),
+        )?;
+        programmes.push(cible.join(processeur).join("release/bureau"));
+    }
+    let nom = nom_de_fichier(&projet.nom);
+    let app = projet.sortie().join(format!("{nom}.app"));
+    if app.exists() {
+        std::fs::remove_dir_all(&app).map_err(|e| format!("impossible de remplacer {} : {e}", app.display()))?;
+    }
+    let contenu = app.join("Contents");
+    ecrire(&contenu.join("Info.plist"), fiche_mac(projet).as_bytes())?;
+    for sous in ["MacOS", "Resources"] {
+        std::fs::create_dir_all(contenu.join(sous)).map_err(|e| e.to_string())?;
+    }
+    executer(Command::new("lipo").arg("-create").args(&programmes).arg("-output").arg(contenu.join("MacOS").join(&projet.paquet)))?;
+
+    // Une icône de Mac réunit le même dessin en plusieurs tailles.
+    let tailles = dossier.join("icone.iconset");
+    std::fs::create_dir_all(&tailles).map_err(|e| e.to_string())?;
+    for cote in [16, 32, 128, 256, 512] {
+        for (suffixe, pixels) in [("", cote), ("@2x", cote * 2)] {
+            crate::outils::lire(
+                Command::new("sips")
+                    .args(["-z", &pixels.to_string(), &pixels.to_string()])
+                    .arg(dossier.join("icone-mac.png"))
+                    .arg("--out")
+                    .arg(tailles.join(format!("icon_{cote}x{cote}{suffixe}.png"))),
+            )?;
+        }
+    }
+    executer(Command::new("iconutil").args(["-c", "icns", "-o"]).arg(contenu.join("Resources/icone.icns")).arg(&tailles))?;
+    // Sans compte Apple : cette signature suffit pour ouvrir l'application sur ce Mac.
+    executer(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&app))?;
+    if partager {
+        let zip = projet.sortie().join(format!("{nom}-mac.zip"));
+        let _ = std::fs::remove_file(&zip);
+        executer(Command::new("ditto").args(["-c", "-k", "--keepParent"]).arg(&app).arg(&zip))?;
+        println!("À partager : {}", zip.display());
+    }
+    Ok(app)
+}
+
+/// La fiche d'identité d'une application de Mac.
+fn fiche_mac(projet: &Projet) -> String {
+    let propre = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let version = projet.version.split(['-', '+']).next().unwrap_or("0.1.0");
+    let lignes = [
+        ("CFBundleName", projet.nom.clone()),
+        ("CFBundleDisplayName", projet.nom.clone()),
+        ("CFBundleIdentifier", projet.id.replace('_', "-")),
+        ("CFBundleExecutable", projet.paquet.clone()),
+        ("CFBundleIconFile", "icone".into()),
+        ("CFBundlePackageType", "APPL".into()),
+        ("CFBundleInfoDictionaryVersion", "6.0".into()),
+        ("CFBundleDevelopmentRegion", "fr".into()),
+        ("CFBundleShortVersionString", version.into()),
+        ("CFBundleVersion", projet.code.to_string()),
+        ("LSMinimumSystemVersion", "11.0".into()),
+        ("NSCameraUsageDescription", "Pour prendre une photo dans l'application.".into()),
+        ("NSMicrophoneUsageDescription", "Pour enregistrer un son dans l'application.".into()),
+    ];
+    let lignes: String = lignes.iter().map(|(cle, valeur)| format!("\t<key>{cle}</key>\n\t<string>{}</string>\n", propre(valeur))).collect();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
+         \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n{lignes}\
+         \t<key>NSHighResolutionCapable</key>\n\t<true/>\n\
+         \t<key>NSAppTransportSecurity</key>\n\t<dict>\n\t\t<key>NSAllowsLocalNetworking</key>\n\t\t<true/>\n\t</dict>\n\
+         </dict>\n</plist>\n"
+    )
+}
+
 pub fn lancer() -> Resultat {
-    let programme = construire()?;
+    let programme = construire(false)?;
     println!("\n{} s'ouvre. Ferme sa fenêtre pour revenir ici.", programme.display());
+    if cfg!(target_os = "macos") {
+        return executer(Command::new("open").args(["-W", "-n"]).arg(programme));
+    }
     executer(&mut Command::new(programme))
 }
 
@@ -101,5 +197,28 @@ mod tests {
     fn nomme_le_fichier() {
         assert_eq!(nom_de_fichier("Mes tâches : 2/3 ?"), "Mes tâches  23");
         assert_eq!(nom_de_fichier("???"), "application");
+    }
+
+    #[test]
+    fn ecrit_la_fiche_mac() {
+        let projet = Projet {
+            paquet: "mes-notes".into(),
+            bibliotheque: "mes_notes".into(),
+            dossier: PathBuf::new(),
+            cible: PathBuf::new(),
+            nom: "Notes & idées".into(),
+            id: "com.exemple.mes_notes".into(),
+            couleur: "#000000".into(),
+            icone: None,
+            description: String::new(),
+            version: "1.2.3-beta".into(),
+            code: 10203,
+            permissions: String::new(),
+            declarations: Vec::new(),
+        };
+        let fiche = fiche_mac(&projet);
+        assert!(fiche.contains("<key>CFBundleName</key>\n\t<string>Notes &amp; idées</string>"));
+        assert!(fiche.contains("<string>com.exemple.mes-notes</string>") && fiche.contains("<string>1.2.3</string>"));
+        assert_eq!(fiche.matches("<dict>").count(), fiche.matches("</dict>").count());
     }
 }

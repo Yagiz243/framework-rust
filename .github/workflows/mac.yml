@@ -1,0 +1,63 @@
+name: Mac
+on:
+  push:
+    paths: [p-rust/**, cli/src/bureau.rs, cli/modeles/bureau/**, cli/modeles/web/**, exemples/vitrine/**, outils/essai_mac.py, .github/workflows/mac.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  app:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: mac-${{ hashFiles('cli/modeles/bureau/Cargo.toml', 'Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: mac-${{ hashFiles('cli/modeles/bureau/Cargo.toml', 'Cargo.lock') }}-
+      - name: Installer l'outil p-rust
+        run: cargo install --path cli
+      - name: Fabriquer les applications à partager
+        run: |
+          for app in vitrine boutique; do (cd exemples/$app && p-rust build mac); done
+          mkdir -p mac && cp target/p-rust/*-mac.zip mac/ && ls -la mac
+          app="target/p-rust/Vitrine.app"
+          lipo -archs "$app/Contents/MacOS/vitrine" | grep x86_64 | grep arm64
+          plutil -lint "$app/Contents/Info.plist"
+          codesign --verify --deep --strict "$app"
+      - name: Les utiliser
+        env:
+          P_RUST_ESSAI: /tmp/p-rust-essai.js
+          VITRINE: http://localhost:3088
+        run: |
+          for app in taches vitrine; do (cd exemples/$app && p-rust build mac); done
+          python3 outils/images.py 3088 exemples/vitrine/images > /tmp/images.log 2>&1 &
+          python3 outils/essai_mac.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captures, path: captures, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: mac }
+  captures:
+    needs: app
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: captures, path: images }
+      - run: |
+          git config user.name essai; git config user.email essai@users.noreply.github.com
+          git checkout -q --orphan captures-mac; git rm -rfq --cached .; git add -f images; git commit -qm "Captures de ${{ github.sha }}"; git push -qf origin captures-mac
+  publier:
+    needs: app
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: mac }
+      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: gh release upload essai Vitrine-mac.zip Wenze-mac.zip --clobber
