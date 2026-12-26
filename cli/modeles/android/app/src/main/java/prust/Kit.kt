@@ -704,7 +704,8 @@ fun Sheet(w: JSONObject, item: @Composable (JSONObject) -> Unit) {
     if (!w.has("sheet")) return
     val colors = MaterialTheme.colorScheme
     val close by rememberUpdatedState(w.id("sheet_close"))
-    ModalBottomSheet({ Bridge.click(close) }, containerColor = colors.surface, contentColor = colors.onSurface) {
+    val whole = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet({ Bridge.click(close) }, sheetState = whole, containerColor = colors.surface, contentColor = colors.onSurface) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -728,6 +729,9 @@ fun FloatingTabs(tabs: List<JSONObject>, again: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     // Au plus près des trois boutons d'Android ; avec les gestes, la barre descend un peu dans leur marge.
     val below = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(Modifier.fillMaxWidth()) {
+    // Derrière les trois boutons, un fond plein : la page ne passe pas dessous.
+    if (below > 32.dp) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(below).background(colors.background))
     Surface(
         Modifier.padding(start = 14.dp, end = 14.dp, bottom = if (below > 32.dp) below + 3.dp else maxOf(below - 10.dp, 8.dp)).fillMaxWidth().height(62.dp),
         shape = RoundedCornerShape(32.dp), color = colors.surface.copy(alpha = 0.95f), shadowElevation = 10.dp,
@@ -755,6 +759,7 @@ fun FloatingTabs(tabs: List<JSONObject>, again: () -> Unit) {
                 }
             }
         }
+    }
     }
 }
 

@@ -678,8 +678,10 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             CompositionLocalProvider(LocalTight provides w.on("tight")) {
                 Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(space)) {
                     w.nodes().chunked(columns).forEach { line ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(space)) {
-                            line.forEach { Node(it, Modifier.weight(1f)) }
+                        // Des cartes de texte côte à côte ont la même hauteur.
+                        val even = line.all { c -> c.getString("type") == "card" && c.nodes().all { it.getString("type") == "text" } }
+                        Row(if (even) Modifier.height(IntrinsicSize.Max) else Modifier, horizontalArrangement = Arrangement.spacedBy(space)) {
+                            line.forEach { Node(it, if (even) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f)) }
                             repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
