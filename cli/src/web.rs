@@ -22,12 +22,18 @@ pub fn construire() -> Resultat<PathBuf> {
     let sortie = projet.compiler("wasm32-unknown-unknown", &[])?;
     let module = sortie.join(format!("{}.wasm", projet.bibliotheque));
     let wasm = std::fs::read(&module).map_err(|e| format!("{} : {e}", module.display()))?;
+    let dossier = projet.sortie().join("web").join(&projet.paquet);
+    pages(&projet, &base64(&wasm), &dossier)?;
+    Ok(dossier)
+}
+
+/// Écrit la page et ce qui l'accompagne. Sans `wasm`, le code Rust tourne ailleurs : dans une fenêtre.
+pub fn pages(projet: &Projet, wasm: &str, dossier: &Path) -> Resultat {
     let page = PAGE
         .replace("@@TITRE@@", &html(&projet.nom))
         .replace("@@RESUME@@", &html(&projet.description))
         .replace("@@APP@@", &projet.id)
-        .replace("@@WASM@@", &base64(&wasm));
-    let dossier = projet.sortie().join("web").join(&projet.paquet);
+        .replace("@@WASM@@", wasm);
     ecrire(&dossier.join("index.html"), page.as_bytes())?;
     for (nom, contenu) in POLICES {
         ecrire(&dossier.join("fonts").join(nom), contenu)?;
@@ -40,9 +46,9 @@ pub fn construire() -> Resultat<PathBuf> {
     // Le dossier `web/` de l'application passe par-dessus : son icône, par exemple.
     let ajouts = projet.dossier.join("web");
     if ajouts.is_dir() {
-        copier(&ajouts, &dossier)?;
+        copier(&ajouts, dossier)?;
     }
-    Ok(dossier)
+    Ok(())
 }
 
 pub fn lancer() -> Resultat {
