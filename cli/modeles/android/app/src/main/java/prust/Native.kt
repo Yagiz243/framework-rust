@@ -104,6 +104,8 @@ object Bridge {
             network.execute {
                 val (status, body) = try {
                     fetch(request)
+                } catch (e: OutOfMemoryError) {
+                    Pair(0, "fichier trop lourd".toByteArray())
                 } catch (e: Exception) {
                     // La raison, pour aider à comprendre.
                     Pair(0, Network.describe(e).toByteArray())
@@ -114,18 +116,30 @@ object Bridge {
     }
 
     private fun fetch(request: JSONObject): Pair<Int, ByteArray> {
-        val headers = request.getJSONArray("headers")
-        val body = when {
-            !request.isNull("photo") -> photoFile(context!!, request.getString("photo")).readBytes()
-            !request.isNull("body") -> request.getString("body").toByteArray()
-            else -> null
+        val list = request.getJSONArray("headers")
+        var headers = List(list.length()) { list.getJSONArray(it).run { getString(0) to getString(1) } }
+        val method = request.getString("method")
+        val url = request.getString("url")
+        if (request.isNull("photo")) {
+            val body = if (request.isNull("body")) null else request.getString("body").toByteArray()
+            return Network.call(Demand(method, url, headers, body)).let { Pair(it.status, it.body) }
         }
-        val answer = Network.call(
-            Demand(
-                request.getString("method"), request.getString("url"),
-                List(headers.length()) { headers.getJSONArray(it).run { getString(0) to getString(1) } }, body,
-            ),
-        )
+        val file = photoFile(context!!, request.getString("photo"))
+        if (request.isNull("form")) return Network.call(Demand(method, url, headers, file = file)).let { Pair(it.status, it.body) }
+        // Le fichier part dans un formulaire, comme depuis une page web.
+        val type = headers.firstOrNull { it.first.equals("Content-Type", true) }?.second ?: "image/jpeg"
+        val end = when {
+            type.startsWith("image/") -> "jpg"
+            type.startsWith("audio/") -> "m4a"
+            type.contains("quicktime") -> "mov"
+            type.contains("webm") -> "webm"
+            else -> "mp4"
+        }
+        val line = "PRust" + java.util.UUID.randomUUID().toString().replace("-", "")
+        headers = headers.filterNot { it.first.equals("Content-Type", true) } + ("Content-Type" to "multipart/form-data; boundary=$line")
+        val before = "--$line\r\nContent-Disposition: form-data; name=\"${request.getString("form")}\"; filename=\"fichier.$end\"\r\n" +
+            "Content-Type: $type\r\n\r\n"
+        val answer = Network.call(Demand(method, url, headers, null, file, before.toByteArray(), "\r\n--$line--\r\n".toByteArray()))
         return Pair(answer.status, answer.body)
     }
 
