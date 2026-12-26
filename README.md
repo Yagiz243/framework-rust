@@ -39,14 +39,14 @@ Pas encore là : les notifications envoyées par un serveur dans les application
 
 ## Essayer les exemples
 
-| Application | Web | Android | Windows |
-|---|---|---|---|
-| Wenze, un marché | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/wenze.html) | [wenze.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/wenze.apk) | [Wenze.exe](https://github.com/Yagiz243/framework-rust/releases/download/essai/Wenze.exe) |
-| Mes tâches | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/taches.html) | [taches.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/taches.apk) | |
-| Compteur | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/index.html) | [compteur.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/compteur.apk) | |
-| Voyage, un formulaire | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/formulaire.html) | [formulaire.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/formulaire.apk) | [Voyage.exe](https://github.com/Yagiz243/framework-rust/releases/download/essai/Voyage.exe) |
-| Vitrine, un réseau social | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/vitrine.html) | | |
-| Téléphone, toutes les fonctions | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/telephone.html) | [telephone.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/telephone.apk) | |
+| Application | Web | Android | Windows | Mac |
+|---|---|---|---|---|
+| Wenze, un marché | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/wenze.html) | [wenze.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/wenze.apk) | [Wenze.exe](https://github.com/Yagiz243/framework-rust/releases/download/essai/Wenze.exe) | [Wenze-mac.zip](https://github.com/Yagiz243/framework-rust/releases/download/essai/Wenze-mac.zip) |
+| Mes tâches | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/taches.html) | [taches.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/taches.apk) | | |
+| Compteur | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/index.html) | [compteur.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/compteur.apk) | | |
+| Voyage, un formulaire | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/formulaire.html) | [formulaire.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/formulaire.apk) | [Voyage.exe](https://github.com/Yagiz243/framework-rust/releases/download/essai/Voyage.exe) | |
+| Vitrine, un réseau social | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/vitrine.html) | | | [Vitrine-mac.zip](https://github.com/Yagiz243/framework-rust/releases/download/essai/Vitrine-mac.zip) |
+| Téléphone, toutes les fonctions | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/telephone.html) | [telephone.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/telephone.apk) | | |
 
 Ce sont des démonstrations : les produits et les prix sont inventés, et rien n'est payé.
 Deux autres exemples ont un vrai serveur en Rust et se lancent sur ton ordinateur : `exemples/carnet` garde des notes, et
