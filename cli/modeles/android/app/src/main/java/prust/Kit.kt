@@ -236,11 +236,12 @@ fun Chips(w: JSONObject, modifier: Modifier, night: Boolean = false) {
     val side = if (night) 16.dp else LocalSide.current
     val scroll = rememberScrollState()
     // L'onglet choisi reste visible.
-    var start by remember { mutableIntStateOf(0) }
-    var end by remember { mutableIntStateOf(0) }
+    val spots = remember { mutableStateMapOf<Int, IntRange>() }
+    val chosen = spots[w.nodes().indexOfFirst { it.getBoolean("selected") }]
     if (lines) {
-        LaunchedEffect(start, end, scroll.viewportSize) {
-            if (scroll.viewportSize == 0 || end == 0) return@LaunchedEffect
+        LaunchedEffect(chosen, scroll.viewportSize) {
+            if (scroll.viewportSize == 0 || chosen == null) return@LaunchedEffect
+            val (start, end) = chosen.first to chosen.last
             if (end > scroll.value + scroll.viewportSize || start < scroll.value) {
                 scroll.animateScrollTo(((start + end - scroll.viewportSize) / 2).coerceAtLeast(0))
             }
@@ -253,16 +254,14 @@ fun Chips(w: JSONObject, modifier: Modifier, night: Boolean = false) {
             .horizontalScroll(scroll).padding(horizontal = side),
         horizontalArrangement = Arrangement.spacedBy(if (lines) 22.dp else 8.dp),
     ) {
-        w.nodes().forEach { c ->
+        w.nodes().forEachIndexed { place, c ->
             val selected = c.getBoolean("selected")
             if (lines) {
                 Column(
                     Modifier.width(IntrinsicSize.Max)
                         .onGloballyPositioned {
-                            if (selected) {
-                                start = it.positionInParent().x.toInt()
-                                end = start + it.size.width
-                            }
+                            val start = it.positionInParent().x.toInt()
+                            spots[place] = start..start + it.size.width
                         }
                         .clickable { Bridge.click(c.id("click")) },
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -274,7 +273,7 @@ fun Chips(w: JSONObject, modifier: Modifier, night: Boolean = false) {
                     )
                     Box(Modifier.fillMaxWidth().height(2.5.dp).background(if (selected) colors.primary else Color.Transparent))
                 }
-                return@forEach
+                return@forEachIndexed
             }
             val soft = look.outline && !night
             val fill = when {

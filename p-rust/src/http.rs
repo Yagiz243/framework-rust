@@ -12,11 +12,13 @@ pub struct Request {
     pub photo: Option<Photo>,
     /// Le nom du champ, quand le fichier part dans un formulaire.
     pub form: Option<&'static str>,
+    /// Le nom du fichier dans ce formulaire. Vide : un nom est choisi.
+    pub file_name: String,
 }
 
 impl Request {
     fn new(method: &'static str, url: impl Into<String>) -> Self {
-        Request { method, url: url.into(), headers: Vec::new(), body: None, photo: None, form: None }
+        Request { method, url: url.into(), headers: Vec::new(), body: None, photo: None, form: None, file_name: String::new() }
     }
 
     pub fn get(url: impl Into<String>) -> Self {
@@ -69,9 +71,10 @@ impl Request {
         self.header("Content-Type", "image/jpeg")
     }
 
-    /// Envoie un son ou une vidéo comme corps de la requête.
+    /// Envoie un son, une vidéo ou un document comme corps de la requête.
     pub fn media(mut self, media: &Media) -> Self {
         self.photo = Some(Photo { id: media.id.clone() });
+        self.file_name = media.name.clone();
         self.header("Content-Type", &media.mime)
     }
 
@@ -85,6 +88,7 @@ impl Request {
             "body": self.body,
             "photo": self.photo.as_ref().map(|p| &p.id),
             "form": self.form,
+            "file_name": self.file_name,
         })
         .to_string()
     }

@@ -11,7 +11,7 @@ pub struct Photo {
     pub id: String,
 }
 
-/// Un son enregistré ou une vidéo choisie, gardé par l'application.
+/// Un son enregistré, une vidéo ou un document choisi, gardé par l'application.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Media {
     pub id: String,
@@ -20,6 +20,9 @@ pub struct Media {
     /// Durée d'un son enregistré, en secondes.
     #[serde(default)]
     pub seconds: u32,
+    /// Le nom d'un document, comme `devis.pdf`. Vide pour le reste.
+    #[serde(default)]
+    pub name: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -58,6 +61,7 @@ pub enum Device {
     TakePhoto,
     PickPhoto,
     PickVideo,
+    PickFile,
     /// Commence à enregistrer le micro.
     Record,
     StopRecord,
@@ -85,6 +89,7 @@ impl Device {
             Device::TakePhoto => json!({ "kind": "take_photo" }),
             Device::PickPhoto => json!({ "kind": "pick_photo" }),
             Device::PickVideo => json!({ "kind": "pick_video" }),
+            Device::PickFile => json!({ "kind": "pick_file" }),
             Device::Record => json!({ "kind": "record" }),
             Device::StopRecord => json!({ "kind": "stop_record" }),
             Device::CancelRecord => json!({ "kind": "cancel_record" }),
