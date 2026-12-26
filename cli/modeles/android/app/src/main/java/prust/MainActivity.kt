@@ -748,6 +748,7 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
         } else {
             VideoBox(w, modifier.clip(RoundedCornerShape((radius * 0.72f).dp)))
         }
+        "pin_map" -> PinMap(w, modifier.clip(RoundedCornerShape((radius * 0.72f).dp)))
         "map" -> MapBox(w, modifier.clip(RoundedCornerShape((radius * 0.72f).dp)))
 
         "button" -> {

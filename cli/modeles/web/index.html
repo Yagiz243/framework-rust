@@ -115,6 +115,10 @@ dialog p+p{margin:8px 0 20px}
 .bubble .photo,.bubble video,.bubble .map{border-radius:13px}
 .photo.whole{object-fit:contain;background:none}.photo.press{cursor:pointer}
 video{display:block;width:100%;background:#000;border-radius:calc(var(--r)*.72)}
+.pins{position:relative;overflow:hidden;width:100%;border-radius:calc(var(--r)*.72);background:#dfe8e4;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.pins img{position:absolute;max-width:none;pointer-events:none}.pins .pin{position:absolute;transform:translate(-50%,-100%);display:grid;justify-items:center;z-index:1}.pins .pin i{width:24px;height:24px;border:4px solid #fff;border-radius:50%;background:var(--btn);box-shadow:0 2px 8px rgb(0 0 0/.35)}
+.pins .pin b{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:3px;padding:3px 9px;border-radius:99px;background:#fff;color:#1c1c1c;font-size:11px;box-shadow:0 1px 5px rgb(0 0 0/.25)}.pins .pin.on{z-index:2}.pins .pin.on b{background:#1c1c1c;color:#fff}.pins .pin.on i{width:30px;height:30px}
+.pins .zoom{position:absolute;right:10px;top:10px;z-index:3;display:grid;gap:8px}.pins .zoom button{width:42px;height:42px;border-radius:50%;background:#fff;color:#1c1c1c;font-size:22px;box-shadow:0 1px 6px rgb(0 0 0/.25)}.pins small{position:absolute;right:0;bottom:0;z-index:3;padding:1px 5px;background:rgb(255 255 255/.8);color:#333;font-size:10px}
 .map{position:relative;overflow:hidden;width:100%;border-radius:calc(var(--r)*.72);background:#dfe8e4}.map iframe{width:100%;height:calc(100% + 26px);border:0}.map button{position:absolute;inset:0;width:100%}
 .audio{display:flex;align-items:center;gap:9px;width:100%;padding:3px 4px}.audio button{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:50%;background:color-mix(in srgb,currentColor 16%,transparent)}.audio svg{width:24px;height:24px;fill:currentColor}
 .audio input{flex:1;min-width:40px;height:24px;margin:0;accent-color:currentColor}.audio small,.bubble .audio small{flex:none;min-width:32px;font-size:13px;font-variant-numeric:tabular-nums}
@@ -280,7 +284,7 @@ const inside=async()=>{
     click:id=>x.ui_click(id),input:(id,s)=>{write(s);x.ui_input(id)},visible:id=>x.ui_visible(id),
     response:(id,s,status)=>{write(s);x.ui_response(id,status)},draw(){}};
   const show=screen((op,...a)=>{
-    ops[op](...a);save();x.ui_take_requests();
+    x.ui_clock(Date.now()/1000);ops[op](...a);save();x.ui_take_requests();
     const p=x.ui_ptr(),n=x.ui_len(),q=x.ui_requests_ptr(),m=x.ui_requests_len();
     show(JSON.parse(text(p,n)),JSON.parse(text(q,m)))})};
 
@@ -496,6 +500,36 @@ const screen=act=>{
       set(e,w){
         const a=w.latitude,o=w.longitude,u=`https://www.openstreetmap.org/export/embed.html?bbox=${o-.006}%2C${a-.004}%2C${o+.006}%2C${a+.004}&layer=mapnik&marker=${a}%2C${o}`;
         e.style.height=w.height+'px';if(e.firstChild.k!==u){e.firstChild.k=u;e.firstChild.src=u}e.lastChild.hidden=w.click===null}},
+    pin_map:{
+      make(){
+        const e=el('div','pins'),land=el('div'),marks=el('div'),z=el('div','zoom'),plus=el('button'),less=el('button'),c=el('small');
+        plus.textContent='+';plus.ariaLabel='Agrandir';less.textContent='−';less.ariaLabel='Réduire';z.append(plus,less);c.textContent='© OpenStreetMap';e.append(land,marks,z,c);
+        const S=256,v=e.v={x:.5427,y:.5121,z:11},tiles=new Map(),spot=p=>{const a=Math.min(85,Math.max(-85,p.latitude))*Math.PI/180;return[(p.longitude+180)/360,(1-Math.log(Math.tan(a)+1/Math.cos(a))/Math.PI)/2]};
+        const place=e.place=()=>{
+          const w=e.clientWidth,h=e.clientHeight,k=S*2**v.z,n=Math.round(v.z),side=k/2**n,m=2**n,seen=new Set();if(!w)return;
+          for(let i=Math.floor((v.x*k-w/2)/side);i<=(v.x*k+w/2)/side;i++)for(let j=Math.floor((v.y*k-h/2)/side);j<=(v.y*k+h/2)/side;j++){
+            if(j<0||j>=m)continue;const c=((i%m)+m)%m,key=n+'/'+c+'/'+j;seen.add(key);
+            let t=tiles.get(key);if(!t){t=el('img');t.alt='';t.src='https://tile.openstreetmap.org/'+key+'.png';tiles.set(key,t);land.append(t)}
+            t.style.cssText=`width:${side+.5}px;height:${side+.5}px;left:${w/2+i*side-v.x*k}px;top:${h/2+j*side-v.y*k}px`}
+          for(const[key,t]of tiles)if(!seen.has(key)){t.remove();tiles.delete(key)}
+          (e.w?.pins??[]).forEach((p,i)=>{const[x,y]=spot(p),b=marks.children[i];if(b){b.style.left=w/2+(x-v.x)*k+'px';b.style.top=h/2+(y-v.y)*k+'px'}})};
+        e.fit=()=>{
+          const a=e.w.pins.map(spot);if(!a.length||!e.clientWidth)return;e.done=true;const X=a.map(p=>p[0]),Y=a.map(p=>p[1]),l=Math.min(...X),r=Math.max(...X),t=Math.min(...Y),b=Math.max(...Y);
+          v.x=(l+r)/2;v.y=(t+b)/2;v.z=Math.max(3,Math.min(14,Math.log2(Math.min((e.clientWidth-90)/(r-l||1e-9),(e.clientHeight-120)/(b-t||1e-9))/S)));place()};
+        const zoom=(d,px=e.clientWidth/2,py=e.clientHeight/2)=>{const o=S*2**v.z,z=Math.max(3,Math.min(18,v.z+d)),k=S*2**z,dx=px-e.clientWidth/2,dy=py-e.clientHeight/2;v.x+=dx/o-dx/k;v.y+=dy/o-dy/k;v.z=z;place()};
+        plus.onclick=()=>zoom(1);less.onclick=()=>zoom(-1);
+        e.onwheel=t=>{t.preventDefault();const b=e.getBoundingClientRect();zoom(-t.deltaY/300,t.clientX-b.left,t.clientY-b.top)};
+        const fingers=new Map();
+        e.onpointerdown=t=>{if(t.target.closest('button'))return;e.setPointerCapture(t.pointerId);fingers.set(t.pointerId,[t.clientX,t.clientY])};
+        e.onpointermove=t=>{
+          const f=fingers.get(t.pointerId);if(!f)return;const k=S*2**v.z,other=[...fingers].find(([i])=>i!==t.pointerId)?.[1],share=other?.5:1,b=e.getBoundingClientRect();
+          v.x-=(t.clientX-f[0])*share/k;v.y-=(t.clientY-f[1])*share/k;
+          const d=other&&Math.hypot(f[0]-other[0],f[1]-other[1]),g=other&&Math.hypot(t.clientX-other[0],t.clientY-other[1]);fingers.set(t.pointerId,[t.clientX,t.clientY]);
+          d&&g?zoom(Math.log2(g/d),(t.clientX+other[0])/2-b.left,(t.clientY+other[1])/2-b.top):place()};
+        e.onpointerup=e.onpointercancel=t=>fingers.delete(t.pointerId);
+        new ResizeObserver(()=>{if(!e.done&&e.w)e.fit();place()}).observe(e);return e},
+      set(e,w){e.w=w;e.style.height=w.height+'px';children(e.children[1],w.pins);if(!e.done)e.fit();e.place()}},
+    pin:{make(){const e=el('button','pin');e.append(el('b'),el('i'));e.onclick=()=>click(e.w.click);return e},set(e,w){e.firstChild.textContent=w.label;e.classList.toggle('on',w.selected)}},
     time:{make:()=>el('small','time fixed'),set(e,w){e.textContent=clock(w.at)}},
     avatar:{make(){const e=el('div','avatar fixed');e.ariaHidden='true';return e},set(e,w){e.textContent=w.label;e.classList.toggle('small',!!w.small)}},
     picture:{

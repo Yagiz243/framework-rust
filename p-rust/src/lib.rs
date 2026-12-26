@@ -407,6 +407,8 @@ pub enum Widget<M> {
     Video { src: String, height: u16 },
     /// Carte centrée sur un lieu.
     Map { latitude: f64, longitude: f64, height: u16, on_click: Option<M> },
+    /// Carte avec plusieurs points, qu'on déplace du doigt.
+    PinMap { pins: Vec<Pin<M>>, height: u16 },
     /// Boutons de filtre, sur une ligne qui défile.
     Chips(Vec<Chip<M>>),
     /// Quantité avec moins et plus. Garde sa taille dans une ligne.
@@ -802,6 +804,38 @@ pub fn reveal<M>(visible: bool, children: impl Into<Vec<Widget<M>>>) -> Widget<M
     Widget::Reveal { visible, children: children.into() }
 }
 
+/// Un point de `pin_map`.
+pub struct Pin<M> {
+    latitude: f64,
+    longitude: f64,
+    label: String,
+    selected: bool,
+    on_click: M,
+}
+
+/// Un point sur la carte, avec un nom. `selected` le met en avant.
+pub fn pin<M>(latitude: f64, longitude: f64, label: impl ToString, selected: bool, msg: M) -> Pin<M> {
+    Pin { latitude, longitude, label: label.to_string(), selected, on_click: msg }
+}
+
+/// Une carte qu'on déplace et qu'on agrandit du doigt, avec plusieurs points.
+/// Elle s'ouvre assez large pour tous les montrer. Il faut Internet.
+pub fn pin_map<M>(pins: impl Into<Vec<Pin<M>>>) -> Widget<M> {
+    Widget::PinMap { pins: pins.into(), height: 420 }
+}
+
+/// L'heure qu'il est, en secondes depuis 1970, comme `time` et `bubble` l'attendent.
+pub fn now() -> i64 {
+    #[cfg(target_arch = "wasm32")]
+    return CLOCK.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(target_arch = "wasm32"))]
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
+/// Dans un navigateur, c'est la page qui donne l'heure.
+#[doc(hidden)]
+pub static CLOCK: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
 /// Une vidéo de `reels`.
 pub struct Reel<M> {
     src: String,
@@ -1086,7 +1120,8 @@ impl<M> Widget<M> {
         if let Widget::Picture { height, .. }
         | Widget::Photo { height, .. }
         | Widget::Video { height, .. }
-        | Widget::Map { height, .. } = &mut self
+        | Widget::Map { height, .. }
+        | Widget::PinMap { height, .. } = &mut self
         {
             *height = new;
         }
@@ -1625,6 +1660,23 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             }
             write_handler("click", on_click.map(Handler::Send), out, handlers);
         }
+        Widget::PinMap { pins, height } => {
+            write_type("pin_map", out);
+            write_number("height", height.into(), out);
+            write_key("pins", out);
+            out.push('[');
+            for (i, pin) in pins.into_iter().enumerate() {
+                out.push_str(if i > 0 { ",{" } else { "{" });
+                write_type("pin", out);
+                write_number("latitude", pin.latitude, out);
+                write_number("longitude", pin.longitude, out);
+                write_text("label", &pin.label, out);
+                write_bool("selected", pin.selected, out);
+                write_handler("click", Some(Handler::Send(pin.on_click)), out, handlers);
+                out.push('}');
+            }
+            out.push(']');
+        }
         Widget::Photo { id, height, size, whole, on_click } => {
             write_type("photo", out);
             write_bool("whole", whole, out);
@@ -1928,6 +1980,10 @@ macro_rules! export_app {
         #[unsafe(no_mangle)]
         pub extern "C" fn ui_len() -> usize {
             RUNTIME.with(|r| r.borrow().json().len())
+        }
+        #[unsafe(no_mangle)]
+        pub extern "C" fn ui_clock(seconds: f64) {
+            $crate::CLOCK.store(seconds as i64, std::sync::atomic::Ordering::Relaxed)
         }
         #[unsafe(no_mangle)]
         pub extern "C" fn ui_click(id: usize) {
