@@ -85,6 +85,27 @@ Après chaque message, P-Rust appelle `view` et met l'écran à jour. Pour chang
 l'état et choisis l'écran avec `match`. La liste des composants est dans
 [AGENTS.md](cli/modeles/depart/AGENTS.md#composants).
 
+## Des onglets qu'on balaie
+
+`chips` devient une rangée d'onglets avec `lines`. Ajoute `swipe`, et la page se balaie vers la gauche ou la droite pour
+passer à l'onglet voisin, sur le web, Android et iPhone :
+
+```rust
+screen("Accueil", [
+    chips([
+        chip("Fil", self.onglet == 0, Msg::Onglet(0)),
+        chip("Vidéos", self.onglet == 1, Msg::Onglet(1)),
+    ]).lines().swipe(),
+    // le contenu de l'onglet choisi
+])
+```
+
+Le balayage envoie le message de l'onglet voisin, comme si on l'avait touché. Les rangées qui défilent et les cartes
+gardent leur propre geste. Mets `swipe` sur une seule rangée par écran.
+
+L'exemple `exemples/vitrine` montre aussi les stories, les vidéos plein écran, les panneaux, le calendrier, les courbes
+et les messages avec réponse.
+
 ## Garder des données
 
 Ajoute deux fonctions à `impl App`. P-Rust enregistre ce texte sur le téléphone et le rend au démarrage :

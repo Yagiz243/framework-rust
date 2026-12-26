@@ -192,7 +192,9 @@ impl Vitrine {
             }
         }
         let tete = vec![text("Vitrine"), icon_button(Icon::Bell, "Notifications").plain().dot(3).on_click(Msg::Avis("Rien de neuf"))];
-        screen("Accueil", corps).header(tete).floating(Icon::Add, "Créer", Msg::Options(true)).on_refresh(Msg::Rafraichir)
+        let ecran = screen("Accueil", corps).header(tete).on_refresh(Msg::Rafraichir);
+        // Dans les vidéos, le bouton rond cacherait les actions.
+        if self.onglet == 1 { ecran } else { ecran.floating(Icon::Add, "Créer", Msg::Options(true)) }
     }
 
     fn publication(&self, n: usize) -> Widget<Msg> {
