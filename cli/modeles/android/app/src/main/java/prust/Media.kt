@@ -3,7 +3,10 @@ package prust
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.media.MediaPlayer
+import android.os.Build
+import android.util.Base64
 import android.util.LruCache
 import android.view.Gravity
 import android.widget.FrameLayout
@@ -28,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import java.nio.ByteBuffer
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
@@ -40,8 +44,31 @@ import org.json.JSONObject
 
 private fun remote(src: String) = "://" in src
 
-private val images = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+/** Le plus grand côté utile à l'écran : une photo de douze millions de points n'y gagne rien. */
+private const val SIDE = 1440
+
+private val images = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 5).toInt()) {
     override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+}
+
+private fun decode(bytes: ByteArray): Bitmap? {
+    if (Build.VERSION.SDK_INT >= 28) {
+        // Tient compte du sens dans lequel la photo a été prise.
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+            val large = maxOf(info.size.width, info.size.height)
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            if (large > SIDE) {
+                val k = SIDE.toFloat() / large
+                decoder.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1))
+            }
+        }
+    }
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    options.inJustDecodeBounds = false
+    options.inSampleSize = 1
+    while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > SIDE * 1.4) options.inSampleSize *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }
 
 /** Une photo gardée par l'application, ou prise sur Internet. */
@@ -51,13 +78,15 @@ fun Photo(src: String, whole: Boolean, modifier: Modifier) {
     val image by produceState(images.get(src), src) {
         value = images.get(src) ?: withContext(Dispatchers.IO) {
             try {
-                if (remote(src)) {
-                    val agent = "P-Rust/0.1 (${context.packageName}; +https://github.com/Yagiz243/framework-rust)"
-                    val body = Network.call(Demand("GET", src, listOf("User-Agent" to agent))).body
-                    BitmapFactory.decodeByteArray(body, 0, body.size)
-                } else {
-                    BitmapFactory.decodeFile(photoFile(context, src).path)
+                val bytes = when {
+                    src.startsWith("data:") -> Base64.decode(src.substringAfter(','), Base64.DEFAULT)
+                    remote(src) -> Network.photo(context, src)
+                    else -> photoFile(context, src).readBytes()
                 }
+                decode(bytes)
+            } catch (e: OutOfMemoryError) {
+                images.evictAll()
+                null
             } catch (e: Exception) {
                 null
             }
@@ -73,7 +102,7 @@ fun Photo(src: String, whole: Boolean, modifier: Modifier) {
     }
 }
 
-private suspend fun playable(context: Context, src: String): String =
+suspend fun playable(context: Context, src: String): String =
     if (!remote(src)) {
         photoFile(context, src).path
     } else {

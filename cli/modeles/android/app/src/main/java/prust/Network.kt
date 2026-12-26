@@ -9,14 +9,34 @@ import java.util.concurrent.TimeUnit
 import okhttp3.Call
 import okhttp3.EventListener
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.dnsoverhttps.DnsOverHttps
+import okio.BufferedSink
+import okio.source
 
 /** Une demande, écrite de la même façon pour tous les chemins. */
-class Demand(val method: String, val url: String, val headers: List<Pair<String, String>> = emptyList(), val body: ByteArray? = null)
+class Demand(
+    val method: String, val url: String, val headers: List<Pair<String, String>> = emptyList(), private val content: ByteArray? = null,
+    /** Un fichier à envoyer, avec ce qu'un formulaire écrit avant et après lui. Il est lu au fur et à mesure. */
+    val file: File? = null, val before: ByteArray = ByteArray(0), val after: ByteArray = ByteArray(0),
+) {
+    val body: ByteArray? get() = file?.let { before + it.readBytes() + after } ?: content
+
+    fun stream(type: MediaType?): RequestBody? = if (file == null) content?.toRequestBody(type) else object : RequestBody() {
+        override fun contentType() = type
+        override fun contentLength() = before.size + file.length() + after.size
+        override fun writeTo(sink: BufferedSink) {
+            sink.write(before)
+            file.source().use { sink.writeAll(it) }
+            sink.write(after)
+        }
+    }
+}
 
 class Answer(val status: Int, val body: ByteArray)
 
@@ -84,17 +104,40 @@ object Network {
         val builder = Request.Builder().url(demand.url)
         for ((name, value) in demand.headers) builder.header(name, value)
         val type = demand.headers.firstOrNull { it.first.equals("Content-Type", true) }?.second?.toMediaTypeOrNull()
-        val body = demand.body?.toRequestBody(type)
-            ?: if (demand.method == "POST" || demand.method == "PUT") ByteArray(0).toRequestBody(null) else null
+        val body = demand.stream(type)
+            ?: if (demand.method in listOf("POST", "PUT", "PATCH")) ByteArray(0).toRequestBody(null) else null
         val call = client.newBuilder().eventListener(sent).build().newCall(builder.method(demand.method, body).build())
         return call.execute().use { Answer(it.code, it.body?.bytes() ?: ByteArray(0)) }
+    }
+
+    private fun name(src: String) = MessageDigest.getInstance("SHA-256").digest(src.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    /** Une photo d'Internet, gardée sur le téléphone : la revoir ne coûte plus de connexion. */
+    fun photo(context: Context, src: String): ByteArray {
+        val folder = File(context.cacheDir, "photos").apply { mkdirs() }
+        val file = File(folder, name(src))
+        if (file.exists()) {
+            file.setLastModified(System.currentTimeMillis())
+            return file.readBytes()
+        }
+        val agent = "P-Rust/0.1 (${context.packageName}; +https://github.com/Yagiz243/framework-rust)"
+        val answer = call(Demand("GET", src, listOf("User-Agent" to agent)))
+        if (answer.status != 200) throw IOException("photo : ${answer.status}")
+        val part = File(file.path + ".${System.nanoTime()}")
+        part.writeBytes(answer.body)
+        part.renameTo(file)
+        // Au-delà de 120 Mo, les plus anciennes s'en vont.
+        val all = folder.listFiles().orEmpty()
+        if (all.size % 20 == 0 && all.sumOf { it.length() } > 120_000_000L) {
+            all.sortedBy { it.lastModified() }.take(all.size / 3).forEach { it.delete() }
+        }
+        return answer.body
     }
 
     /** Un son ou une vidéo : lu directement, ou rapporté d'abord si le site demande un autre chemin. */
     fun media(context: Context, src: String): String {
         if (path(src) == 0) return src
-        val name = MessageDigest.getInstance("SHA-256").digest(src.toByteArray()).joinToString("") { "%02x".format(it) }
-        val file = File(File(context.cacheDir, "media").apply { mkdirs() }, name)
+        val file = File(File(context.cacheDir, "media").apply { mkdirs() }, name(src))
         if (!file.exists()) {
             val answer = call(Demand("GET", src))
             if (answer.status != 200) return src

@@ -13,8 +13,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -24,12 +26,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -54,12 +59,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
@@ -87,12 +94,12 @@ class MainActivity : ComponentActivity() {
 // Lecture de la description envoyée par Rust
 
 /** L'identifiant d'une action, ou null si Rust n'en a pas donné. */
-fun JSONObject.id(name: String): Int? = if (isNull(name)) null else getInt(name)
+fun JSONObject.id(name: String): Int? = if (!has(name) || isNull(name)) null else getInt(name)
 
 private fun hex(value: String) = Color(android.graphics.Color.parseColor(value))
 
-private fun JSONObject.nodes(name: String = "children"): List<JSONObject> {
-    val array = getJSONArray(name)
+fun JSONObject.nodes(name: String = "children"): List<JSONObject> {
+    val array = optJSONArray(name) ?: return emptyList()
     return List(array.length()) { array.getJSONObject(it) }
 }
 
@@ -100,12 +107,13 @@ private fun JSONObject.nodes(name: String = "children"): List<JSONObject> {
 private fun JSONObject.fixed() = when (getString("type")) {
     "stepper", "tag", "avatar", "icon_button", "time" -> true
     "picture", "photo" -> getInt("size") > 0
+    "button" -> on("small")
     else -> false
 }
 
 // Thème
 
-private val LocalRadius = staticCompositionLocalOf { 20 }
+val LocalRadius = staticCompositionLocalOf { 20 }
 private val LocalFont = staticCompositionLocalOf<FontFamily> { FontFamily.Default }
 
 /** Dans un écran, les colonnes s'alignent à gauche ; sinon elles sont centrées. */
@@ -144,9 +152,11 @@ private fun RustTheme(theme: JSONObject, content: @Composable () -> Unit) {
     val font = when (theme.getString("font")) {
         "serif" -> FontFamily.Serif
         "mono" -> FontFamily.Monospace
-        else -> Figtree
+        else -> if (theme.optBoolean("system_font")) FontFamily.Default else Figtree
     }
-    CompositionLocalProvider(LocalRadius provides theme.getInt("radius"), LocalFont provides font) {
+    CompositionLocalProvider(
+        LocalRadius provides theme.getInt("radius"), LocalFont provides font, LocalLook provides Look(theme),
+    ) {
         MaterialTheme(colorScheme = colors) {
             ProvideTextStyle(style("body"), content)
         }
@@ -158,7 +168,20 @@ fun style(name: String): TextStyle {
     fun make(size: Int, line: Int, weight: FontWeight, spacing: Double = 0.0) = TextStyle(
         fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = spacing.em,
     )
-    val base = when (name) {
+    val small = LocalLook.current.compact
+    val heading = LocalHeading.current
+    val base = if (small && name !in listOf("display", "brand", "strong")) when (name) {
+        "title" -> make(24, 29, FontWeight.Bold, -0.01)
+        "section" -> make(19, 24, FontWeight.Bold, -0.01)
+        "heading" -> if (heading == 0) make(19, 24, FontWeight.Bold, -0.01) else TextStyle(
+            fontSize = (heading / 10f).sp, lineHeight = (heading / 10f * 1.32f).sp, fontWeight = FontWeight.Bold,
+        )
+        "button", "label" -> make(15, 21, if (name == "button") FontWeight.Bold else FontWeight.SemiBold)
+        "small" -> make(14, 19, FontWeight.SemiBold)
+        "caption" -> make(13, 18, FontWeight.Normal)
+        "error" -> make(14, 20, FontWeight.SemiBold)
+        else -> make(15, 21, FontWeight.Normal)
+    } else when (name) {
         "display" -> make(150, 155, FontWeight.ExtraBold, -0.05)
         "brand" -> make(42, 46, FontWeight.ExtraBold, -0.03)
         "title" -> make(28, 33, FontWeight.ExtraBold, -0.02)
@@ -191,9 +214,19 @@ private fun SystemBars(top: Color, bottom: Color) {
 // Dessins
 
 @Composable
-fun icon(path: String): ImageVector = remember(path) {
+fun icon(path: String, filled: Boolean = false): ImageVector = remember(path, filled) {
     ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
-        .addPath(addPathNodes(path), fill = SolidColor(Color.Black)).build()
+        .run {
+            // Un « ~ » devant : l'icône est dessinée au trait.
+            if (path.startsWith("~")) {
+                addPath(
+                    addPathNodes(path.drop(1)), fill = if (filled) SolidColor(Color.Black) else null, stroke = SolidColor(Color.Black),
+                    strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+                )
+            } else {
+                addPath(addPathNodes(path), fill = SolidColor(Color.Black))
+            }
+        }.build()
 }
 
 @Composable
@@ -225,7 +258,11 @@ private const val LESS = "M19 13H5v-2h14z"
 
 @Composable
 private fun RoundButton(path: String, label: String, onClick: () -> Unit) {
-    Surface(onClick, Modifier.size(48.dp).semantics { contentDescription = label }, shape = CircleShape, color = MaterialTheme.colorScheme.surface) {
+    val border = if (LocalLook.current.pill) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null
+    Surface(
+        onClick, Modifier.size(if (border != null) 44.dp else 48.dp).semantics { contentDescription = label },
+        shape = CircleShape, color = MaterialTheme.colorScheme.surface, border = border,
+    ) {
         Box(contentAlignment = Alignment.Center) { Icon(icon(path), null, Modifier.size(23.dp)) }
     }
 }
@@ -237,9 +274,11 @@ private fun Root(w: JSONObject) {
     val colors = MaterialTheme.colorScheme
     if (w.getString("type") == "screen") {
         // Un nouvel écran repart du haut et arrive avec une petite animation.
-        key(w.getString("title"), w.has("cover")) {
-            CompositionLocalProvider(LocalInScreen provides true) { Screen(w) }
+        val place = Places.of(w)
+        key(place, w.has("cover")) {
+            CompositionLocalProvider(LocalInScreen provides true) { Screen(w, place) }
         }
+        SideEffect { Places.back = false }
         return
     }
     SystemBars(colors.background, colors.background)
@@ -250,22 +289,38 @@ private fun Root(w: JSONObject) {
     }
 }
 
+/** Une publication : sa photo, double-touchée, dit qu'il peut y en avoir beaucoup. */
+private fun heavy(w: JSONObject): Boolean = w.has("double") || w.has("seen") ||
+    w.getString("type") != "strip" && w.nodes().any { heavy(it) }
+
+private fun leave(back: Int?) {
+    Places.back = true
+    Bridge.click(back)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Screen(w: JSONObject) {
+private fun Screen(w: JSONObject, place: String) {
     val colors = MaterialTheme.colorScheme
+    val look = LocalLook.current
     val back = w.id("back")
     val cover = w.optJSONObject("cover")
     val footer = w.nodes("footer")
     val tabs = w.nodes("tabs")
     val docked = footer.isNotEmpty() || tabs.isNotEmpty()
-    val scroll = rememberScrollState()
+    // Des onglets qui flottent : la page passe dessous.
+    val floating = look.glass && tabs.isNotEmpty() && footer.isEmpty()
+    val children = w.nodes()
+    val films = children.firstOrNull { it.getString("type") == "reels" }
+    val scroll = remember { Places.state(Places.scrolls, place) { ScrollState(0) } }
+    val list = remember { Places.state(Places.lists, place) { LazyListState() } }
     if (w.getBoolean("stick")) {
         // En bas à l'ouverture, puis à chaque nouvel élément et quand le clavier s'ouvre.
-        val count = w.nodes().size
+        val count = children.size
         val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
         LaunchedEffect(count, scroll.maxValue, keyboard > 0) { scroll.scrollTo(scroll.maxValue) }
     }
-    val bubbles = w.nodes().any { it.getString("type") == "bubble" }
+    val bubbles = children.any { it.getString("type") == "bubble" }
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(280)) }
     val entering = Modifier.graphicsLayer {
@@ -274,38 +329,101 @@ private fun Screen(w: JSONObject) {
     }
     SystemBars(
         if (cover != null) colors.primaryContainer else colors.background,
-        if (docked) colors.surface else colors.background,
+        if (films != null) Color.Black else if (docked) colors.surface else colors.background,
     )
-    BackHandler(enabled = back != null) { Bridge.click(back) }
+    BackHandler(enabled = back != null) { leave(back) }
     w.optJSONObject("dialog")?.let { Question(it) }
+    Sheet(w) { Node(it) }
+    val round = w.nodes("floating").firstOrNull()
+    val side = if (look.compact) 16.dp else 20.dp
+    val gap = if (bubbles) 7.dp else if (look.compact) 14.dp else 16.dp
     Scaffold(
-        containerColor = colors.background,
+        containerColor = if (films != null) Color.Black else colors.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = { if (cover == null) TitleBar(w, back) },
-        bottomBar = { if (docked) Dock(footer, tabs) },
+        bottomBar = { if (floating) FloatingTabs(tabs) else if (docked) Dock(footer, tabs) },
+        floatingActionButton = {
+            if (round != null) {
+                FloatingActionButton(
+                    { Bridge.click(round.id("click")) }, Modifier.size(60.dp).semantics { contentDescription = round.getString("label") },
+                    shape = CircleShape, containerColor = colors.primary, contentColor = colors.onPrimary,
+                ) { Icon(icon(round.getString("icon")), null, Modifier.size(27.dp)) }
+            }
+        },
     ) { bars ->
-        Column(
-            Modifier.padding(bars).consumeWindowInsets(bars).imePadding()
-                .then(if (docked) Modifier else Modifier.navigationBarsPadding()).fillMaxSize()
-                .verticalScroll(scroll),
-        ) {
-            if (cover != null) Cover(w, cover)
-            val page = Modifier.fillMaxWidth().then(entering)
-            Column(
-                if (cover != null) {
-                    page.offset(y = (-30).dp)
-                        .background(colors.background, RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
-                        .padding(start = 20.dp, end = 20.dp, top = 28.dp)
-                } else {
-                    page.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 28.dp)
-                },
-                verticalArrangement = Arrangement.spacedBy(if (bubbles) 7.dp else 16.dp),
-            ) {
-                w.nodes().forEach { child ->
-                    val section = child.getString("type") == "text" && child.getString("style") == "heading"
-                    Node(child, if (section) Modifier.padding(top = 8.dp) else Modifier, section)
+        val under = if (floating) bars.calculateBottomPadding() else 0.dp
+        val inside = PaddingValues(top = bars.calculateTopPadding(), bottom = bars.calculateBottomPadding() - under)
+        val frame = Modifier.padding(inside).consumeWindowInsets(inside).imePadding()
+            .then(if (docked) Modifier else Modifier.navigationBarsPadding()).fillMaxSize()
+        /** Chaque morceau de la page, avec sa marge. Les rangées qui défilent vont jusqu'au bord. */
+        val piece: @Composable (JSONObject) -> Unit = { child ->
+            val type = child.getString("type")
+            val wide = type == "chips" || type == "strip" && !child.on("paged")
+            val section = type == "text" && child.getString("style") == "heading"
+            val top = if (section) Modifier.padding(top = 8.dp) else Modifier
+            CompositionLocalProvider(LocalSide provides if (wide) side else 0.dp) {
+                Node(child, if (wide) top else top.padding(horizontal = side), section)
+            }
+        }
+        val page: @Composable () -> Unit = {
+            when {
+                films != null -> Column(frame) {
+                    children.filter { it !== films }.forEach { Chips(it, Modifier.padding(vertical = 10.dp), night = true) }
+                    Reels(films, place, under, Modifier.fillMaxWidth().weight(1f)) { Node(it) }
+                }
+                cover == null && !w.getBoolean("stick") && children.any { heavy(it) } -> LazyColumn(
+                    frame.then(entering), list,
+                    contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp + under + if (round != null) 50.dp else 0.dp),
+                    verticalArrangement = Arrangement.spacedBy(gap),
+                ) { items(children.size) { i -> children.getOrNull(i)?.let { piece(it) } } }
+                else -> Column(frame.verticalScroll(scroll)) {
+                    if (cover != null) Cover(w, cover)
+                    val body = Modifier.fillMaxWidth().then(entering)
+                    Column(
+                        if (cover != null) {
+                            body.offset(y = (-30).dp)
+                                .background(colors.background, RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
+                                .padding(top = 28.dp)
+                        } else {
+                            body.padding(top = 10.dp, bottom = 28.dp + under + if (round != null) 50.dp else 0.dp)
+                        },
+                        verticalArrangement = Arrangement.spacedBy(gap),
+                    ) { children.forEach { piece(it) } }
                 }
             }
+        }
+        Box(Modifier.fillMaxSize()) {
+            val refresh = w.id("refresh")
+            if (refresh != null && films == null) {
+                var turning by remember { mutableStateOf(false) }
+                LaunchedEffect(turning) {
+                    if (turning) {
+                        delay(1100)
+                        turning = false
+                    }
+                }
+                PullToRefreshBox(
+                    turning,
+                    {
+                        turning = true
+                        Bridge.click(refresh)
+                    },
+                    Modifier.fillMaxSize(),
+                    indicator = {},
+                    content = { page() },
+                )
+                if (turning) CircularProgressIndicator(
+                    Modifier.align(Alignment.TopCenter).padding(top = inside.calculateTopPadding() + 14.dp).size(30.dp), strokeWidth = 3.dp,
+                )
+            } else {
+                page()
+            }
+            Notice(
+                w.optString("notice"),
+                Modifier.align(if (round != null) Alignment.BottomStart else Alignment.BottomCenter)
+                    .padding(bottom = bars.calculateBottomPadding() + 14.dp).imePadding()
+                    .padding(start = 16.dp, end = if (round != null) 88.dp else 16.dp),
+            )
         }
     }
 }
@@ -343,12 +461,44 @@ private fun Question(w: JSONObject) {
 private fun TitleBar(w: JSONObject, back: Int?) {
     val action = w.optJSONObject("action")
     val subtitle = w.getString("subtitle")
+    val look = LocalLook.current
+    val header = w.nodes("header")
+    if (header.isNotEmpty() || look.glass) {
+        val colors = MaterialTheme.colorScheme
+        Column(Modifier.fillMaxWidth().background(colors.surface)) {
+            Row(
+                Modifier.statusBarsPadding().fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+                    if (header.isNotEmpty()) {
+                        header.forEach {
+                            if (it.getString("type") == "text") {
+                                Text(it.getString("value"), Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            } else {
+                                Node(it)
+                            }
+                        }
+                    } else {
+                        if (back != null) RoundButton(BACK, "Retour") { leave(back) }
+                        Column(Modifier.weight(1f)) {
+                            Text(w.getString("title"), style = style("title"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (subtitle.isNotEmpty()) Text(subtitle, style = style("caption"), color = colors.onSurfaceVariant, maxLines = 1)
+                        }
+                        if (action != null) RoundButton(action.getString("icon"), action.getString("label")) { Bridge.click(action.id("click")) }
+                    }
+                }
+            }
+            HorizontalDivider(color = colors.outlineVariant)
+        }
+        return
+    }
     Row(
         Modifier.statusBarsPadding().fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (back != null) RoundButton(BACK, "Retour") { Bridge.click(back) }
+        if (back != null) RoundButton(BACK, "Retour") { leave(back) }
         Column(Modifier.weight(1f)) {
             Text(w.getString("title"), style = style("title"))
             if (subtitle.isNotEmpty()) {
@@ -440,20 +590,36 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
     val large = RoundedCornerShape(radius.dp)
     val medium = RoundedCornerShape((radius * 0.8f).dp)
     val inScreen = LocalInScreen.current
+    val look = LocalLook.current
     when (w.getString("type")) {
         "column" -> Column(
             modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(gap ?: if (inScreen) 16.dp else 20.dp),
             horizontalAlignment = if (inScreen) Alignment.Start else Alignment.CenterHorizontally,
-        ) { w.nodes().forEach { Node(it) } }
-
-        "row" -> Row(
-            modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            w.nodes().forEach { Node(it, if (it.fixed()) Modifier else Modifier.weight(1f), gap = gap ?: 2.dp) }
+            // Sous une photo ronde, dans une carte, le nom reprend sa taille.
+            val heading = LocalHeading.current
+            CompositionLocalProvider(LocalHeading provides if (heading == 135) 0 else heading) { w.nodes().forEach { Node(it) } }
         }
+
+        "row" -> {
+            val top = w.on("top")
+            Row(
+                modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(if (look.compact) 10.dp else 12.dp),
+                verticalAlignment = if (top) Alignment.Top else Alignment.CenterVertically,
+            ) {
+                CompositionLocalProvider(LocalHeading provides if (top) 150 else LocalHeading.current) {
+                    w.nodes().forEach { Node(it, if (it.fixed()) Modifier else Modifier.weight(1f), gap = gap ?: 2.dp) }
+                }
+            }
+        }
+
+        "strip" -> Strip(w, modifier) { child, place -> Node(child, place, gap = 6.dp) }
+
+        "search_bar" -> SearchBar(w, modifier)
+
+        "reels" -> Unit
 
         "list" -> Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             w.nodes().forEach { Node(it) }
@@ -468,9 +634,7 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             }
         }
 
-        "loading" -> Box(modifier.fillMaxWidth().padding(14.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.5.dp, trackColor = colors.outlineVariant)
-        }
+        "loading" -> Waiting(w, modifier)
 
         "divider" -> HorizontalDivider(modifier, color = colors.outlineVariant)
 
@@ -481,14 +645,7 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
                 "caption" -> LocalContentColor.current.copy(alpha = 0.74f)
                 else -> LocalContentColor.current
             }
-            val center = w.getBoolean("center")
-            Text(
-                w.getString("value"),
-                if (center) modifier.fillMaxWidth() else modifier,
-                color = color,
-                textAlign = if (center) TextAlign.Center else null,
-                style = style(if (section) "section" else name),
-            )
+            Words(w, modifier, style(if (section) "section" else name), color)
         }
 
         "pair" -> {
@@ -509,19 +666,7 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             style = style("small").copy(fontSize = 13.sp),
         )
 
-        "icon_button" -> {
-            val click = w.id("click")
-            val primary = w.getBoolean("primary")
-            FilledIconButton(
-                { Bridge.click(click) }, modifier.size(48.dp), enabled = click != null,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = if (primary) colors.primary else colors.onSurface.copy(alpha = 0.07f),
-                    contentColor = if (primary) colors.onPrimary else colors.onSurface,
-                    disabledContainerColor = if (primary) colors.primary.copy(alpha = 0.4f) else colors.onSurface.copy(alpha = 0.05f),
-                    disabledContentColor = if (primary) colors.onPrimary.copy(alpha = 0.8f) else colors.onSurface.copy(alpha = 0.4f),
-                ),
-            ) { Icon(icon(w.getString("icon")), w.getString("label"), Modifier.size(23.dp)) }
-        }
+        "icon_button" -> IconButtonBox(w, modifier)
 
         "bubble" -> {
             val mine = w.getBoolean("mine")
@@ -565,9 +710,9 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
         )
 
         "avatar" -> Box(
-            modifier.size(64.dp).background(colors.primary, CircleShape).clearAndSetSemantics { },
+            modifier.size(if (w.on("small")) 40.dp else 64.dp).background(colors.primary, CircleShape).clearAndSetSemantics { },
             contentAlignment = Alignment.Center,
-        ) { Text(w.getString("label"), color = colors.onPrimary, style = style("title").copy(fontSize = 23.sp)) }
+        ) { Text(w.getString("label"), color = colors.onPrimary, style = style("title").copy(fontSize = if (w.on("small")) 15.sp else 23.sp)) }
 
         "picture" -> {
             val size = w.getInt("size")
@@ -582,32 +727,30 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             }
         }
 
-        "photo" -> {
-            val size = w.getInt("size")
-            val click = w.id("click")
-            val whole = w.getBoolean("whole")
-            val box = if (size > 0) modifier.size(size.dp) else modifier.fillMaxWidth().height(w.getInt("height").dp)
-            Photo(
-                w.getString("photo"), whole,
-                box.clip(RoundedCornerShape((radius * 0.72f).dp)).background(if (whole) Color.Transparent else colors.surface)
-                    .then(if (click != null) Modifier.clickable { Bridge.click(click) } else Modifier),
-            )
-        }
+        "photo" -> PhotoBox(w, modifier, (if (look.outline) radius.toFloat() else radius * 0.72f).dp)
 
         "audio" -> AudioView(w, modifier)
-        "video" -> VideoBox(w, modifier.clip(RoundedCornerShape((radius * 0.72f).dp)))
+        "video" -> if (w.on("quiet")) {
+            QuietVideo(w, modifier, (if (look.outline) radius.toFloat() else radius * 0.72f).dp)
+        } else {
+            VideoBox(w, modifier.clip(RoundedCornerShape((radius * 0.72f).dp)))
+        }
         "map" -> MapBox(w, modifier.clip(RoundedCornerShape((radius * 0.72f).dp)))
 
         "button" -> {
             val click = w.id("click")
             val size = modifier.fillMaxWidth().heightIn(min = 54.dp)
+            if (w.on("small") || w.on("plain") || w.on("solid")) {
+                return SmallButton(w, modifier, if (look.pill) CircleShape else medium)
+            }
+            val shape = if (look.pill) CircleShape else medium
             val label: @Composable RowScope.() -> Unit = {
                 Text(w.getString("label"), style = style("button"), textAlign = TextAlign.Center)
             }
             val padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
             if (w.getBoolean("primary")) {
                 Button(
-                    { Bridge.click(click) }, size, enabled = click != null, shape = medium, contentPadding = padding,
+                    { Bridge.click(click) }, size, enabled = click != null, shape = shape, contentPadding = padding,
                     colors = ButtonDefaults.buttonColors(
                         disabledContainerColor = colors.primary.copy(alpha = 0.4f),
                         disabledContentColor = colors.onPrimary.copy(alpha = 0.8f),
@@ -617,7 +760,7 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             } else {
                 val ink = LocalContentColor.current
                 OutlinedButton(
-                    { Bridge.click(click) }, size, enabled = click != null, shape = medium, contentPadding = padding,
+                    { Bridge.click(click) }, size, enabled = click != null, shape = shape, contentPadding = padding,
                     border = BorderStroke(1.5.dp, ink.copy(alpha = if (click != null) 0.3f else 0.15f)),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = ink, disabledContentColor = ink.copy(alpha = 0.45f),
@@ -627,24 +770,7 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             }
         }
 
-        "chips" -> Row(
-            modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            w.nodes().forEach { c ->
-                val selected = c.getBoolean("selected")
-                Surface(
-                    selected = selected, onClick = { Bridge.click(c.id("click")) }, modifier = Modifier.height(44.dp), shape = CircleShape,
-                    color = if (selected) colors.primary else colors.surface,
-                    contentColor = if (selected) colors.onPrimary else colors.onSurface,
-                    border = if (selected) null else BorderStroke(1.dp, colors.outline),
-                ) {
-                    Box(Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
-                        Text(c.getString("label"), style = style("small").copy(fontSize = 15.sp))
-                    }
-                }
-            }
-        }
+        "chips" -> Chips(w, modifier)
 
         "stepper" -> Row(
             modifier.background(colors.onSurface.copy(alpha = 0.07f), CircleShape),
@@ -736,19 +862,38 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
         "card" -> {
             val click = w.id("click")
             val primary = w.getBoolean("primary")
-            val color = if (primary) colors.primaryContainer else colors.surface
-            val ink = if (primary) colors.onPrimaryContainer else colors.onSurface
-            val shadow = if (primary) 0.dp else 1.dp
+            val children = w.nodes()
+            val flat = w.on("flat")
+            val flush = w.on("flush")
+            // Une carte qui commence par une image n'a pas de cadre : l'image suffit.
+            val poster = look.outline && !primary && !flush && children.firstOrNull()?.getString("type") in listOf("photo", "video")
+            val bare = flat || poster
+            val color = if (bare) Color.Transparent else if (primary) colors.primaryContainer else colors.surface
+            val ink = if (primary) colors.onPrimaryContainer else if (bare) LocalContentColor.current else colors.onSurface
+            val border = if (look.outline && !bare && !primary) BorderStroke(1.dp, colors.outlineVariant) else null
+            val shadow = if (primary || bare || look.outline) 0.dp else 1.dp
+            val shape = if (bare) RoundedCornerShape(if (poster) radius.dp else 0.dp) else large
+            val heading = if (flat || flush) 160 else if (primary) 0 else 135
             val body: @Composable () -> Unit = {
                 Column(
-                    Modifier.padding(if (primary) 20.dp else 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) { w.nodes().forEach { Node(it, gap = if (primary) 10.dp else null) } }
+                    Modifier.padding(if (bare) 0.dp else if (flush) 0.dp else if (primary) 20.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (flat) 9.dp else if (poster) 3.dp else 6.dp),
+                ) {
+                    CompositionLocalProvider(LocalHeading provides heading) {
+                        children.forEach {
+                            val edge = it.getString("type") in listOf("photo", "video", "strip")
+                            Node(
+                                it, if (flush && !edge) Modifier.padding(horizontal = 14.dp, vertical = 6.dp) else Modifier,
+                                gap = if (primary) 10.dp else null,
+                            )
+                        }
+                    }
+                }
             }
             if (click != null) {
-                Surface({ Bridge.click(click) }, modifier.fillMaxWidth(), shape = large, color = color, contentColor = ink, shadowElevation = shadow, content = body)
+                Surface({ Bridge.click(click) }, modifier.fillMaxWidth(), shape = shape, color = color, contentColor = ink, shadowElevation = shadow, border = border, content = body)
             } else {
-                Surface(modifier.fillMaxWidth(), shape = large, color = color, contentColor = ink, shadowElevation = shadow, content = body)
+                Surface(modifier.fillMaxWidth(), shape = shape, color = color, contentColor = ink, shadowElevation = shadow, border = border, content = body)
             }
         }
     }
