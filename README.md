@@ -3,7 +3,7 @@
 ![P-Rust : des applications mobiles écrites en Rust](docs/logo/p-rust-banniere.png)
 
 Des applications écrites en Rust, du bouton jusqu'aux données. P-Rust les affiche avec
-Jetpack Compose sur Android, SwiftUI sur iPhone, dans une fenêtre sur Windows et Linux, et dans une page web pour les essayer partout.
+Jetpack Compose sur Android, SwiftUI sur iPhone, dans une fenêtre sur Windows, Mac et Linux, et dans une page web pour les essayer partout.
 
 ```
 cargo install --git https://github.com/Yagiz243/framework-rust p-rust-cli
@@ -23,7 +23,7 @@ p-rust run web
 | iPhone, iOS 17 et plus | `p-rust run ios`, sur un Mac | essayé à chaque envoi dans un simulateur |
 | Windows 10 et 11 | `p-rust build windows` | essayé à chaque envoi sur un vrai Windows |
 | Linux | `p-rust build linux` | essayé à la main, avec l'exemple Vitrine |
-| Mac | `p-rust build desktop` | pas encore essayé |
+| Mac, macOS 11 et plus | `p-rust build mac`, sur un Mac | essayé sur un vrai Mac, sous macOS 15 |
 
 P-Rust est jeune : l'API peut encore changer, et les applications n'ont pas encore tourné sur beaucoup de vrais téléphones.
 
@@ -70,7 +70,7 @@ Les numéros ne sont pas vérifiés par SMS : c'est une démonstration, pas enco
 - `docs/` : les pages web construites par `outils/pages.sh`
 
 `cargo test --workspace` lance les tests. À chaque envoi, GitHub Actions fabrique les applications et les essaie dans un
-émulateur Android, un simulateur d'iPhone et un vrai Windows.
+émulateur Android, un simulateur d'iPhone, un vrai Windows et un vrai Mac.
 
 ## Licence
 

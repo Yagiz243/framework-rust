@@ -14,8 +14,9 @@
 12. [Publier sur le Play Store](#publier-sur-le-play-store)
 13. [Faire la version iPhone](#faire-la-version-iphone)
 14. [Faire la version Windows](#faire-la-version-windows)
-15. [Faire la version Linux](#faire-la-version-linux)
-16. [Tu ne connais pas Rust ?](#tu-ne-connais-pas-rust-)
+15. [Faire la version Mac](#faire-la-version-mac)
+16. [Faire la version Linux](#faire-la-version-linux)
+17. [Tu ne connais pas Rust ?](#tu-ne-connais-pas-rust-)
 
 ## Installer
 
@@ -39,6 +40,7 @@ p-rust run web        # dans le navigateur
 p-rust run android    # sur un téléphone branché ou un émulateur
 p-rust run windows    # dans une fenêtre, sur un PC
 p-rust run linux      # dans une fenêtre, sur Linux
+p-rust run mac        # dans une fenêtre, sur un Mac
 p-rust run ios        # dans le simulateur d'iPhone, sur un Mac
 ```
 
@@ -436,6 +438,43 @@ Tu obtiens un seul fichier `.exe`, de quelques mégaoctets, à partager tel quel
 
 Sans PC, GitHub peut fabriquer le `.exe` : copie `.github/workflows/windows.yml` du dépôt et garde les premières étapes.
 
+## Faire la version Mac
+
+Il faut un Mac avec Rust et les outils d'Apple, qui s'installent avec `xcode-select --install`. Xcode en entier n'est pas
+nécessaire. Puis :
+
+```
+p-rust run mac      # l'ouvre dans une fenêtre
+p-rust build mac    # fabrique le .app et un .zip à partager, dans target/p-rust/
+```
+
+- La même application marche sur les Mac Apple (M1 et suivants) et sur les Mac Intel, à partir de macOS 11.
+- Elle a son icône, et un menu en français : copier, coller, plein écran, quitter.
+- Les données restent dans `~/Library/Application Support`, dans un dossier au nom de l'`id`.
+- La position et les notifications ne sont pas encore disponibles sur Mac.
+- Sans compte Apple payant, macOS bloque le premier lancement d'une application téléchargée. La personne va dans
+  **Réglages Système > Confidentialité et sécurité**, puis touche **Ouvrir quand même**. La signature et la
+  vérification par Apple, qui évitent cette étape, ne sont pas encore faites par P-Rust.
+
+**Sans Mac**, GitHub peut la fabriquer. Ajoute `.github/workflows/mac.yml` :
+
+```yaml
+name: Mac
+on: workflow_dispatch
+jobs:
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo install --git https://github.com/Yagiz243/framework-rust p-rust-cli
+      - run: p-rust build mac
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: target/p-rust/*-mac.zip }
+```
+
+Lance-le dans l'onglet **Actions**, puis télécharge le résultat au même endroit. Dans un dépôt privé, ces machines
+consomment vite les minutes gratuites de GitHub.
+
 ## Faire la version Linux
 
 Le même code Rust, dans une vraie fenêtre. Sur Ubuntu ou Debian, installe d'abord ce qui dessine l'écran :
@@ -458,7 +497,7 @@ p-rust build linux    # fabrique le programme, dans target/p-rust/
 - Les données restent dans `~/.local/share`, dans un dossier au nom de l'`id`.
 - Il n'y a pas encore de paquet `.deb`, ni d'icône ajoutée au menu.
 
-`p-rust build desktop` fabrique pour l'ordinateur où tu es, Mac compris. La version Mac n'est pas encore essayée.
+`p-rust build desktop` fabrique pour l'ordinateur où tu es : Windows, Mac ou Linux.
 
 ## Tu ne connais pas Rust ?
 

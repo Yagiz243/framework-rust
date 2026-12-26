@@ -8,6 +8,7 @@ p-rust run android    # installer sur un téléphone branché ou un émulateur
 p-rust run ios        # dans le simulateur d'iPhone, sur un Mac
 p-rust run windows    # dans une fenêtre, sur un PC
 p-rust run linux      # dans une fenêtre, sur Linux
+p-rust run mac        # dans une fenêtre, sur un Mac
 p-rust build android  # fabriquer l'APK
 cargo test            # lancer les tests
 ```
