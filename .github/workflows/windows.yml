@@ -1,0 +1,64 @@
+name: Windows
+on:
+  push:
+    paths: [p-rust/**, cli/**, exemples/**, outils/essai_windows.py, .github/workflows/windows.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ hashFiles('cli/modeles/bureau/Cargo.toml', 'Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: windows-${{ hashFiles('cli/modeles/bureau/Cargo.toml', 'Cargo.lock') }}-
+      - name: Installer l'outil p-rust
+        run: cargo install --path cli
+      - run: p-rust doctor
+      - name: Fabriquer les .exe
+        run: |
+          for app in formulaire boutique; do (cd exemples/$app && p-rust build windows); done
+          mkdir -p exe
+          (cd exemples/discussion/app && PALABRE_SERVEUR=https://palabre-4ja8.onrender.com p-rust build windows)
+          cp target/p-rust/*.exe exe/
+          (cd exemples/discussion/app && PALABRE_SERVEUR=http://localhost:3002 p-rust build windows)
+          ls -la exe
+      - name: Les utiliser
+        run: |
+          pip install --quiet playwright pillow
+          cargo build -p discussion-serveur
+          ./target/debug/discussion-serveur > serveur.log 2>&1 &
+          python -X utf8 outils/essai_windows.py; code=$?; cat serveur.log; exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captures, path: captures }
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: exe }
+  captures:
+    needs: exe
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: captures, path: images }
+      - run: |
+          git config user.name essai; git config user.email essai@users.noreply.github.com
+          git checkout -q --orphan captures-windows; git rm -rfq --cached .; git add -f images; git commit -qm "Captures de ${{ github.sha }}"; git push -qf origin captures-windows
+  publier:
+    needs: exe
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: exe }
+      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: gh release upload essai Voyage.exe Wenze.exe Palabre.exe --clobber

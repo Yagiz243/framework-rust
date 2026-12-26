@@ -104,6 +104,19 @@ pub fn verifier() -> Resultat {
     let systeme = || Command::new("java").arg("-version").output().ok().filter(|s| s.status.success());
     ligne("Java 17", java.or_else(|| systeme().map(|_| "celui du système".into())).ok_or("installe Android Studio, qui le contient".into()));
     ligne("adb", chemin(adb()));
+    if cfg!(windows) {
+        println!("Pour fabriquer un .exe :");
+        // Rust pour Windows a besoin de l'éditeur de liens de Microsoft.
+        let outils = std::env::var_os("ProgramFiles(x86)")
+            .map(|d| PathBuf::from(d).join("Microsoft Visual Studio/Installer/vswhere.exe"))
+            .filter(|p| p.exists())
+            .and_then(|p| {
+                let composant = "Microsoft.VisualStudio.Component.VC.Tools.x86.x64";
+                lire(Command::new(p).args(["-latest", "-products", "*", "-requires", composant, "-property", "displayName"])).ok()
+            })
+            .filter(|nom| !nom.is_empty());
+        ligne("Outils C++ de Microsoft", outils.ok_or("installe « Build Tools pour Visual Studio », avec « Développement Desktop en C++ »".into()));
+    }
     if cfg!(target_os = "macos") {
         println!("Pour iPhone :");
         let xcode = lire(Command::new("xcodebuild").arg("-version")).map(|v| v.replace('\n', ", "));
