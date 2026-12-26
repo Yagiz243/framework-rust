@@ -218,9 +218,18 @@ fun VideoBox(w: JSONObject, modifier: Modifier) {
                     video,
                     FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER),
                 )
-                val controls = MediaController(context)
-                controls.setAnchorView(video)
-                video.setMediaController(controls)
+                // Les commandes n'arrivent qu'à la première touche : posées d'avance, Android les affiche par-dessus la page.
+                var ready = false
+                frame.setOnClickListener {
+                    if (!ready) {
+                        ready = true
+                        val controls = MediaController(context)
+                        controls.setAnchorView(video)
+                        video.setMediaController(controls)
+                        video.start()
+                        frame.isClickable = false
+                    }
+                }
                 video.setOnPreparedListener { video.seekTo(1) }
                 video.setOnErrorListener { _, _, _ -> true }
                 scope.launch { video.setVideoPath(playable(context, src)) }
