@@ -50,7 +50,7 @@ Remplace ensuite `web` par `android`, `ios`, `windows`, `mac` ou `linux`. `p-rus
 
 ## Continuer
 
-- [Lire le guide](https://github.com/Yagiz243/p-rust-docs/blob/main/fr/guide.md)
+- [Lire le guide](https://yagiz243.github.io/p-rust-docs/fr/)
 - [Essayer les exemples](https://github.com/Yagiz243/p-rust-examples)
 
 P-Rust est jeune : l'API peut encore changer, et les applications ont été essayées sur peu de vrais téléphones.
