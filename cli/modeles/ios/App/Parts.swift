@@ -48,7 +48,7 @@ struct MonthBox: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let days = w.nodes(), offset = Int(w.number("offset")), names = ["L", "M", "M", "J", "V", "S", "D"]
+        let days = w.nodes(), offset = Int(w.number("offset")), names = say("MTWTFSS", "LMMJVSD").map(String.init)
         VStack(spacing: 6) {
             HStack {
                 turn("M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z", say("Previous month", "Mois précédent"), w.id("previous"))

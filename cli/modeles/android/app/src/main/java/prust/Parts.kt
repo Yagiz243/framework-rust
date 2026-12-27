@@ -107,7 +107,7 @@ fun MonthBox(w: JSONObject, modifier: Modifier) {
             Turn("M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z", say("Next month", "Mois suivant"), w.id("next"))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            "LMMJVSD".forEach {
+            say("MTWTFSS", "LMMJVSD").forEach {
                 Text(
                     "$it", Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
                     color = colors.onSurfaceVariant,

@@ -501,7 +501,7 @@ const screen=act=>{
       set(e,w){
         const[m,d]=e.children;m.firstChild.disabled=w.previous==null;m.lastChild.disabled=w.next==null;m.children[1].textContent=w.title;
         const s=JSON.stringify([w.offset,w.children]);if(e.s===s)return;e.s=s;
-        d.replaceChildren(...'LMMJVSD'.split('').map(l=>{const a=el('small');a.textContent=l;return a}),...Array.from({length:w.offset},()=>el('span')),...w.children.map((c,i)=>{const b=el('button','day '+c.look);b.textContent=i+1;b.disabled=c.click==null;b.onclick=()=>click(e.w.children[i].click);return b}))}},
+        d.replaceChildren(...say('MTWTFSS','LMMJVSD').split('').map(l=>{const a=el('small');a.textContent=l;return a}),...Array.from({length:w.offset},()=>el('span')),...w.children.map((c,i)=>{const b=el('button','day '+c.look);b.textContent=i+1;b.disabled=c.click==null;b.onclick=()=>click(e.w.children[i].click);return b}))}},
     curve:{
       make(){const e=el('div','curve'),d=el('div');d.append(el('span'),el('span'));e.append(svg(),d);return e},
       set(e,w){
