@@ -6,7 +6,7 @@ use crate::Resultat;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const MODELE: &str = include_str!("../modeles/bureau/Cargo.toml");
+const MODELE: &str = include_str!("../modeles/bureau/Cargo.modele.toml");
 const REGLAGES: &str = include_str!("../modeles/bureau/config.toml");
 const PREPARATION: &str = include_str!("../modeles/bureau/build.rs");
 const FENETRE: &str = include_str!("../modeles/bureau/src/main.rs");
