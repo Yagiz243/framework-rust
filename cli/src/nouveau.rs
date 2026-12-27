@@ -2,7 +2,7 @@
 use crate::Resultat;
 use std::path::Path;
 
-const DEPOT: &str = "https://github.com/Yagiz243/framework-rust";
+const DEPOT: &str = "https://github.com/Yagiz243/p-rust";
 
 struct Modele {
     nom: &'static str,
@@ -22,36 +22,36 @@ const MODELES: [Modele; 6] = [
         nom: "compteur",
         couleur: "#FFC91F",
         permissions: "",
-        fichiers: &[("src/lib.rs", include_str!("../../exemples/compteur/src/lib.rs"))],
+        fichiers: &[("src/lib.rs", include_str!("../modeles/exemples/compteur.rs"))],
     },
     Modele {
         nom: "taches",
         couleur: "#FFC91F",
         permissions: "",
-        fichiers: &[("src/lib.rs", include_str!("../../exemples/taches/src/lib.rs"))],
+        fichiers: &[("src/lib.rs", include_str!("../modeles/exemples/taches.rs"))],
     },
     Modele {
         nom: "formulaire",
         couleur: "#0B6E8F",
         permissions: "",
-        fichiers: &[("src/lib.rs", include_str!("../../exemples/formulaire/src/lib.rs"))],
+        fichiers: &[("src/lib.rs", include_str!("../modeles/exemples/formulaire.rs"))],
     },
     Modele {
         nom: "telephone",
         couleur: "#5B2A86",
         permissions: r#""notifications", "position""#,
-        fichiers: &[("src/lib.rs", include_str!("../../exemples/telephone/src/lib.rs"))],
+        fichiers: &[("src/lib.rs", include_str!("../modeles/exemples/telephone.rs"))],
     },
     Modele {
         nom: "boutique",
         couleur: "#0E4B33",
         permissions: "",
         fichiers: &[
-            ("src/lib.rs", include_str!("../../exemples/boutique/src/lib.rs")),
-            ("src/dessins.rs", include_str!("../../exemples/boutique/src/dessins.rs")),
+            ("src/lib.rs", include_str!("../modeles/exemples/boutique/lib.rs")),
+            ("src/dessins.rs", include_str!("../modeles/exemples/boutique/dessins.rs")),
             (
                 "android/app/src/main/res/drawable/icon_foreground.xml",
-                include_str!("../../exemples/boutique/android/app/src/main/res/drawable/icon_foreground.xml"),
+                include_str!("../modeles/exemples/boutique/icon_foreground.xml"),
             ),
         ],
     },

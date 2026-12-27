@@ -1,80 +1,85 @@
-# P-Rust
+<p align="center"><img src="assets/p-rust-logo.png" width="112" alt="P-Rust logo"></p>
 
-![P-Rust : des applications mobiles écrites en Rust](docs/logo/p-rust-banniere.png)
+<h1 align="center">P-Rust</h1>
 
-Des applications écrites en Rust, du bouton jusqu'aux données. P-Rust les affiche avec
-Jetpack Compose sur Android, SwiftUI sur iPhone, dans une fenêtre sur Windows, Mac et Linux, et dans une page web pour les essayer partout.
+<p align="center">Write your app once in Rust. Run it on Android, iPhone, the web, Windows, macOS and Linux.</p>
+
+<p align="center">
+<a href="https://github.com/Yagiz243/p-rust-docs">Documentation</a> ·
+<a href="https://github.com/Yagiz243/p-rust-examples">Examples</a> ·
+<a href="README.fr.md">Français</a>
+</p>
+
+You describe screens in Rust. P-Rust draws them with Jetpack Compose on Android, SwiftUI on iPhone, and a web page in the browser and in desktop windows.
+
+```rust
+use p_rust::*;
+
+#[derive(Default)]
+struct Counter { total: i32 }
+
+#[derive(Clone)]
+enum Msg { Add }
+
+impl App for Counter {
+    type Msg = Msg;
+
+    fn update(&mut self, msg: Msg, _ctx: &mut Ctx<Msg>) {
+        match msg {
+            Msg::Add => self.total += 1,
+        }
+    }
+
+    fn view(&self) -> Widget<Msg> {
+        screen("Counter", [
+            text(self.total).style(Style::Display),
+            button("Add").primary().on_click(Msg::Add),
+        ])
+    }
+}
+
+export_app!(Counter);
+```
+
+## Install
+
+With [Rust](https://rustup.rs) installed:
 
 ```
-cargo install --git https://github.com/Yagiz243/framework-rust p-rust-cli
-p-rust new mon-app
-cd mon-app
+cargo install --git https://github.com/Yagiz243/p-rust p-rust-cli
+p-rust new my-app
+cd my-app
 p-rust run web
 ```
 
-**[Lire le guide](GUIDE.md)** : installation, première application, composants, Internet, backend et publication.
+Then replace `web` with `android`, `ios`, `windows`, `mac` or `linux`. `p-rust doctor` tells you what each platform needs.
 
-## Où ça marche
+## Platforms
 
-| Plateforme | Commande | État |
-|---|---|---|
-| Web | `p-rust run web` | essayé dans Chrome |
-| Android 8 et plus | `p-rust build android` | essayé à chaque envoi dans un émulateur |
-| iPhone, iOS 17 et plus | `p-rust run ios`, sur un Mac | essayé à chaque envoi dans un simulateur |
-| Windows 10 et 11 | `p-rust build windows` | essayé à chaque envoi sur un vrai Windows |
-| Linux | `p-rust build linux` | essayé à la main, avec l'exemple Vitrine |
-| Mac, macOS 11 et plus | `p-rust build mac`, sur un Mac | essayé sur un vrai Mac, sous macOS 15 |
+| Platform | Tested |
+|---|---|
+| Android 8 and later | in an emulator |
+| iPhone, iOS 17 and later | in a simulator |
+| Windows 10 and 11 | on Windows |
+| macOS 11 and later | on macOS 15 |
+| Linux | by hand |
+| Web | in Chrome |
 
-P-Rust est jeune : l'API peut encore changer, et les applications n'ont pas encore tourné sur beaucoup de vrais téléphones.
+Android, iPhone, Windows and Mac tests run on GitHub with the [example apps](https://github.com/Yagiz243/p-rust-examples).
 
-## Ce qu'on peut faire
+## Learn more
 
-- **Écrans** : onglets, listes, cartes, grilles, formulaires, panneaux, questions, thème clair et sombre
-- **Réseau social** : fil, stories, vidéos plein écran, galeries, calendrier, carte avec plusieurs points, messages avec
-  réponse, onglets qu'on balaie du doigt
-- **Téléphone** : photos, vidéos, documents, micro, position, notifications, partage, appels
-- **Internet** : requêtes, envoi de fichiers, connexions en temps réel
+- [Read the documentation](https://github.com/Yagiz243/p-rust-docs), in English and French: installation, screens, data, servers and publishing.
+- [Try the examples](https://github.com/Yagiz243/p-rust-examples): a to-do list, a shop, a chat with its server, a social feed.
 
-Pas encore là : les notifications envoyées par un serveur dans les applications Android et iPhone, et le Bluetooth.
+## Status
 
-## Essayer les exemples
+P-Rust is young. The API can still change, and apps have been tried on few real phones. The command line tool still speaks French, and an English version is on the way. Server push notifications in Android and iPhone apps, and Bluetooth, are not available yet.
 
-| Application | Web | Android | Windows | Mac |
-|---|---|---|---|---|
-| Wenze, un marché | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/wenze.html) | [wenze.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/wenze.apk) | [Wenze.exe](https://github.com/Yagiz243/framework-rust/releases/download/essai/Wenze.exe) | [Wenze-mac.zip](https://github.com/Yagiz243/framework-rust/releases/download/essai/Wenze-mac.zip) |
-| Mes tâches | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/taches.html) | [taches.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/taches.apk) | | |
-| Compteur | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/index.html) | [compteur.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/compteur.apk) | | |
-| Voyage, un formulaire | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/formulaire.html) | [formulaire.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/formulaire.apk) | [Voyage.exe](https://github.com/Yagiz243/framework-rust/releases/download/essai/Voyage.exe) | |
-| Vitrine, un réseau social | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/vitrine.html) | | | [Vitrine-mac.zip](https://github.com/Yagiz243/framework-rust/releases/download/essai/Vitrine-mac.zip) |
-| Téléphone, toutes les fonctions | [ouvrir](https://raw.githack.com/Yagiz243/framework-rust/main/docs/telephone.html) | [telephone.apk](https://github.com/Yagiz243/framework-rust/releases/download/essai/telephone.apk) | | |
+Questions, bugs and ideas are welcome in the [issues](https://github.com/Yagiz243/p-rust/issues).
 
-Ce sont des démonstrations : les produits et les prix sont inventés, et rien n'est payé.
-Deux autres exemples ont un vrai serveur en Rust et se lancent sur ton ordinateur : `exemples/carnet` garde des notes, et
-`exemples/discussion` est une messagerie en temps réel.
+## License
 
-## Héberger Palabre
+[MIT](LICENSE). The bundled Figtree font uses the SIL Open Font License, and the icons come from Material Icons (Apache 2.0).
 
-Palabre est une messagerie par numéro de téléphone, avec vocaux, photos, vidéos et positions.
-Un compte [Render](https://render.com) gratuit suffit pour la mettre en ligne avec sa base de données :
-
-[![Mettre en ligne](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Yagiz243/framework-rust)
-
-Pour l'essayer sur ton ordinateur : `cargo run -p discussion-serveur`, puis ouvre http://localhost:3002.
-Les numéros ne sont pas vérifiés par SMS : c'est une démonstration, pas encore un service public.
-
-## Le dépôt
-
-- `p-rust/` : le framework
-- `cli/` : l'outil `p-rust`, avec les afficheurs web, Android, iOS et ordinateur
-- `exemples/` : les applications
-- `docs/` : les pages web construites par `outils/pages.sh`
-
-`cargo test --workspace` lance les tests. À chaque envoi, GitHub Actions fabrique les applications et les essaie dans un
-émulateur Android, un simulateur d'iPhone, un vrai Windows et un vrai Mac.
-
-## Licence
-
-P-Rust est sous licence [MIT](LICENSE). La police Figtree est sous SIL Open Font License (voir `docs/fonts`),
-et les icônes viennent de Material Icons (Apache 2.0).
-
-P-Rust est un projet indépendant. Il n'est ni affilié à la Rust Foundation, ni approuvé par elle.
+P-Rust is an independent project, not affiliated with or endorsed by the Rust Foundation.

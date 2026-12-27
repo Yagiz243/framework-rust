@@ -120,7 +120,7 @@ object Network {
             file.setLastModified(System.currentTimeMillis())
             return file.readBytes()
         }
-        val agent = "P-Rust/0.1 (${context.packageName}; +https://github.com/Yagiz243/framework-rust)"
+        val agent = "P-Rust/0.1 (${context.packageName}; +https://github.com/Yagiz243/p-rust)"
         val answer = call(Demand("GET", src, listOf("User-Agent" to agent)))
         if (answer.status != 200) throw IOException("photo : ${answer.status}")
         val part = File(file.path + ".${System.nanoTime()}")

@@ -30,7 +30,7 @@ const AIDE: &str = "P-Rust : des applications écrites en Rust, pour téléphone
   p-rust build ios              prépare le projet Xcode (sur un Mac)
   p-rust doctor                 vérifie ce qui est installé
 
-Guide : https://github.com/Yagiz243/framework-rust/blob/main/GUIDE.md";
+Guide : https://github.com/Yagiz243/p-rust-docs";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

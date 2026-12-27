@@ -1,6 +1,6 @@
 # @NOM@
 
-Application mobile écrite avec [P-Rust](https://github.com/Yagiz243/framework-rust).
+Application mobile écrite avec [P-Rust](https://github.com/Yagiz243/p-rust).
 
 ```
 p-rust run web        # essayer dans le navigateur

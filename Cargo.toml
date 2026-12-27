@@ -1,5 +1,5 @@
 [workspace]
-members = ["p-rust", "cli", "exemples/compteur", "exemples/taches", "exemples/boutique", "exemples/telephone", "exemples/formulaire", "exemples/vitrine", "exemples/carnet/app", "exemples/carnet/types", "exemples/carnet/serveur", "exemples/comptes", "exemples/comptes/types", "exemples/discussion/app", "exemples/discussion/types", "exemples/discussion/serveur"]
+members = ["p-rust", "cli"]
 resolver = "2"
 
 [profile.release]
@@ -7,10 +7,3 @@ opt-level = "z"
 lto = true
 panic = "abort"
 strip = true
-
-# Pour les serveurs : une erreur dans une requête ne doit pas arrêter le programme.
-[profile.serveur]
-inherits = "release"
-opt-level = 2
-lto = false
-panic = "unwind"

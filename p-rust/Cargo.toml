@@ -1,8 +1,8 @@
 [package]
 name = "p-rust"
-description = "Écrire des applications mobiles en Rust"
+description = "Write one app in Rust for Android, iOS, web, Windows, macOS and Linux"
 license = "MIT"
-repository = "https://github.com/Yagiz243/framework-rust"
+repository = "https://github.com/Yagiz243/p-rust"
 version = "0.1.0"
 edition = "2021"
 
