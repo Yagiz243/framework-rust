@@ -8,15 +8,15 @@ pub fn executer(commande: &mut Command) -> Resultat {
     let nom = commande.get_program().to_string_lossy().into_owned();
     match commande.status() {
         Ok(statut) if statut.success() => Ok(()),
-        Ok(_) => Err(format!("{nom} a échoué (voir les messages au-dessus).")),
-        Err(e) => Err(format!("impossible de lancer {nom} : {e}")),
+        Ok(_) => Err(format!("{nom} failed (see the messages above).")),
+        Err(e) => Err(format!("cannot run {nom}: {e}")),
     }
 }
 
 /// Lance un programme et rend ce qu'il écrit.
 pub fn lire(commande: &mut Command) -> Resultat<String> {
     let nom = commande.get_program().to_string_lossy().into_owned();
-    let sortie = commande.output().map_err(|e| format!("impossible de lancer {nom} : {e}"))?;
+    let sortie = commande.output().map_err(|e| format!("cannot run {nom}: {e}"))?;
     if sortie.status.success() {
         Ok(String::from_utf8_lossy(&sortie.stdout).trim().to_string())
     } else {
@@ -31,7 +31,7 @@ pub fn cible(nom: &str) -> Resultat {
     if Path::new(&racine).join("lib/rustlib").join(nom).join("lib").exists() {
         return Ok(());
     }
-    println!("Ajout de la cible Rust {nom}…");
+    println!("Adding the Rust target {nom}…");
     executer(Command::new("rustup").args(["target", "add", nom]))
 }
 
@@ -45,7 +45,7 @@ pub fn sdk() -> Resultat<PathBuf> {
         [d.join("Android/Sdk"), d.join("Library/Android/sdk"), d.join("AppData/Local/Android/Sdk")]
     });
     declares.chain(habituels).find(|d| d.is_dir()).ok_or_else(|| {
-        "SDK Android introuvable. Installe Android Studio, ou laisse GitHub fabriquer l'APK (voir le guide).".into()
+        "Android SDK not found. Install Android Studio, or let GitHub build the APK (see the documentation).".into()
     })
 }
 
@@ -61,11 +61,11 @@ pub fn ndk() -> Resultat<PathBuf> {
     };
     let dossiers = std::fs::read_dir(sdk()?.join("ndk")).into_iter().flatten().flatten().map(|e| e.path());
     dossiers.max_by_key(numero).ok_or_else(|| {
-        "NDK Android introuvable. Dans Android Studio : SDK Manager > SDK Tools > NDK (Side by side).".into()
+        "Android NDK not found. In Android Studio: SDK Manager > SDK Tools > NDK (Side by side).".into()
     })
 }
 
-/// Java : celui du système, ou celui livré avec Android Studio.
+/// Java : the one on this system, ou celui livré avec Android Studio.
 pub fn java() -> Option<PathBuf> {
     let declare = std::env::var_os("JAVA_HOME").map(PathBuf::from);
     let habituels = [
@@ -83,29 +83,29 @@ pub fn adb() -> Resultat<PathBuf> {
     if adb.exists() {
         Ok(adb)
     } else {
-        Err("adb introuvable. Installe « Android SDK Platform-Tools » dans Android Studio.".into())
+        Err("adb not found. Install \"Android SDK Platform-Tools\" in Android Studio.".into())
     }
 }
 
 pub fn verifier() -> Resultat {
     fn ligne(nom: &str, resultat: Resultat<String>) {
         match resultat {
-            Ok(detail) => println!("  ok       {nom} : {detail}"),
-            Err(aide) => println!("  manque   {nom} : {aide}"),
+            Ok(detail) => println!("  ok       {nom}: {detail}"),
+            Err(aide) => println!("  missing  {nom}: {aide}"),
         }
     }
     let chemin = |r: Resultat<PathBuf>| r.map(|d| d.display().to_string());
-    println!("Pour le web :");
-    ligne("Rust", lire(Command::new("rustc").arg("--version")).map_err(|_| "installe-le depuis https://rustup.rs".into()));
-    println!("Pour fabriquer un APK sur cet ordinateur :");
-    ligne("SDK Android", chemin(sdk()));
-    ligne("NDK Android", chemin(ndk()));
+    println!("For the web:");
+    ligne("Rust", lire(Command::new("rustc").arg("--version")).map_err(|_| "install it from https://rustup.rs".into()));
+    println!("To build an APK on this computer:");
+    ligne("Android SDK", chemin(sdk()));
+    ligne("Android NDK", chemin(ndk()));
     let java = java().map(|d| d.display().to_string());
     let systeme = || Command::new("java").arg("-version").output().ok().filter(|s| s.status.success());
-    ligne("Java 17", java.or_else(|| systeme().map(|_| "celui du système".into())).ok_or("installe Android Studio, qui le contient".into()));
+    ligne("Java 17", java.or_else(|| systeme().map(|_| "the one on this system".into())).ok_or("install Android Studio, which includes it".into()));
     ligne("adb", chemin(adb()));
     if cfg!(windows) {
-        println!("Pour fabriquer un .exe :");
+        println!("To build an .exe:");
         // Rust pour Windows a besoin de l'éditeur de liens de Microsoft.
         let outils = std::env::var_os("ProgramFiles(x86)")
             .map(|d| PathBuf::from(d).join("Microsoft Visual Studio/Installer/vswhere.exe"))
@@ -115,12 +115,12 @@ pub fn verifier() -> Resultat {
                 lire(Command::new(p).args(["-latest", "-products", "*", "-requires", composant, "-property", "displayName"])).ok()
             })
             .filter(|nom| !nom.is_empty());
-        ligne("Outils C++ de Microsoft", outils.ok_or("installe « Build Tools pour Visual Studio », avec « Développement Desktop en C++ »".into()));
+        ligne("Microsoft C++ tools", outils.ok_or("install \"Build Tools for Visual Studio\", with \"Desktop development with C++\"".into()));
     }
     if cfg!(target_os = "macos") {
-        println!("Pour iPhone :");
+        println!("For iPhone:");
         let xcode = lire(Command::new("xcodebuild").arg("-version")).map(|v| v.replace('\n', ", "));
-        ligne("Xcode", xcode.map_err(|_| "installe-le depuis l'App Store".into()));
+        ligne("Xcode", xcode.map_err(|_| "install it from the App Store".into()));
     }
     Ok(())
 }

@@ -32,7 +32,7 @@ const FICHIERS: [(&str, &[u8]); 18] = [
 const SIMULATEUR: (&str, &str) = ("aarch64-apple-ios-sim", "iphonesimulator");
 const APPAREIL: (&str, &str) = ("aarch64-apple-ios", "iphoneos");
 
-/// Prépare le projet Xcode, avec le code Rust compilé pour l'iPhone et le simulateur.
+/// Prépare le projet Xcode, avec le code Rust compilé pour the iPhone et le simulateur.
 pub fn construire() -> Resultat<PathBuf> {
     let projet = Projet::lire()?;
     preparer(&projet, &[APPAREIL, SIMULATEUR])
@@ -45,15 +45,22 @@ fn identifiant(projet: &Projet) -> String {
 
 fn preparer(projet: &Projet, cibles: &[(&str, &str)]) -> Resultat<PathBuf> {
     if !cfg!(target_os = "macos") {
-        return Err("Apple ne permet de compiler pour iPhone que sur un Mac, avec Xcode. Sans Mac, GitHub peut compiler le projet (voir le guide).".into());
+        return Err("Apple only allows iPhone apps to be compiled on a Mac, with Xcode. Without a Mac, GitHub can compile the project (see the documentation).".into());
     }
     let dossier = projet.sortie().join("ios").join(&projet.paquet);
     let declarations: String = projet.declarations.iter().map(|p| format!("<string>{p}</string>")).collect();
+    let langues: String = projet.langues().iter().map(|l| format!("<string>{l}</string>")).collect();
     for (chemin, contenu) in FICHIERS {
         let modifie = matches!(chemin, "Info.plist" | "App.xcodeproj/project.pbxproj");
         let contenu = if modifie {
             String::from_utf8_lossy(contenu)
                 .replace("@NOM@", &html(&projet.nom))
+                .replace("@LANGUE@", &projet.langue)
+                .replace("@REGION@", projet.region())
+                .replace("@LANGUES@", &langues)
+                .replace("@CAMERA@", projet.mot("To take a photo in the app.", "Pour prendre une photo dans l'application."))
+                .replace("@MICRO@", projet.mot("To record a sound in the app.", "Pour enregistrer un son dans l'application."))
+                .replace("@POSITION@", projet.mot("To use your location in the app.", "Pour utiliser ta position dans l'application."))
                 .replace("@IDIOS@", &identifiant(projet))
                 .replace("@VERSION@", projet.version.split(['-', '+']).next().unwrap_or("0.1.0"))
                 .replace("@CODE@", &projet.code.to_string())
@@ -70,7 +77,7 @@ fn preparer(projet: &Projet, cibles: &[(&str, &str)]) -> Resultat<PathBuf> {
         copier(&ajouts, &dossier)?;
     }
     for (cible, plateforme) in cibles {
-        println!("Compilation de Rust pour {plateforme}…");
+        println!("Compiling Rust for {plateforme}…");
         crate::outils::cible(cible)?;
         executer(
             Command::new("cargo")
@@ -89,7 +96,7 @@ pub fn lancer() -> Resultat {
     let projet = Projet::lire()?;
     let dossier = preparer(&projet, &[SIMULATEUR])?;
     let telephone = simulateur()?;
-    println!("Fabrication de l'application…");
+    println!("Building the app…");
     executer(
         Command::new("xcodebuild")
             .args(["-quiet", "-project", "App.xcodeproj", "-target", "App", "-configuration", "Release", "-sdk", "iphonesimulator"])
@@ -100,14 +107,14 @@ pub fn lancer() -> Resultat {
     executer(Command::new("xcrun").args(["simctl", "install", &telephone]).arg(&app))?;
     executer(Command::new("xcrun").args(["simctl", "launch", &telephone, &identifiant(&projet)]))?;
     let _ = Command::new("open").args(["-a", "Simulator"]).status();
-    println!("{} est lancée dans le simulateur.", projet.nom);
+    println!("{} is running in the simulator.", projet.nom);
     Ok(())
 }
 
 /// Le simulateur déjà ouvert, ou le premier iPhone disponible, qu'on démarre.
 fn simulateur() -> Resultat<String> {
     let json = lire(Command::new("xcrun").args(["simctl", "list", "devices", "available", "--json"]))
-        .map_err(|e| format!("Xcode n'est pas prêt : {e}"))?;
+        .map_err(|e| format!("Xcode is not ready: {e}"))?;
     let liste: Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
     let iphones: Vec<&Value> = liste["devices"]
         .as_object()
@@ -123,8 +130,8 @@ fn simulateur() -> Resultat<String> {
     }
     // Un iPhone récent plutôt qu'un SE, dont l'écran est petit.
     let recent = iphones.iter().rfind(|a| a["name"].as_str().is_some_and(|n| n.contains("Pro")));
-    let choisi = recent.or(iphones.last()).ok_or("aucun simulateur d'iPhone. Ajoute-en un dans Xcode > Settings > Components.")?;
-    println!("Démarrage de {}…", choisi["name"].as_str().unwrap_or("l'iPhone"));
+    let choisi = recent.or(iphones.last()).ok_or("no iPhone simulator. Add one in Xcode > Settings > Components.")?;
+    println!("Starting {}…", choisi["name"].as_str().unwrap_or("the iPhone"));
     executer(Command::new("xcrun").args(["simctl", "bootstatus", &udid(choisi), "-b"]))?;
     Ok(udid(choisi))
 }

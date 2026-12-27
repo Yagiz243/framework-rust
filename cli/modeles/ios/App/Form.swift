@@ -31,7 +31,7 @@ struct CheckLine: View {
             .background(theme.surface, in: RoundedRectangle(cornerRadius: theme.radius * 0.8))
         }
         .buttonStyle(Press()).disabled(toggle == nil)
-        .accessibilityLabel(w.text("label")).accessibilityValue(checked ? "coché" : "non coché")
+        .accessibilityLabel(w.text("label")).accessibilityValue(checked ? say("ticked", "coché") : say("not ticked", "non coché"))
     }
 }
 

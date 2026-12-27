@@ -14,7 +14,7 @@ use wry::http::{Request, Response};
 use wry::{NewWindowResponse, PermissionKind, PermissionResponse, WebContext, WebViewBuilder};
 
 fn main() {
-    std::panic::set_hook(Box::new(|panique| dire(&format!("L'application s'est arrêtée.\n\n{panique}"))));
+    std::panic::set_hook(Box::new(|panique| dire(&format!("{}\n\n{panique}", mot("The app stopped.", "L'application s'est arrêtée.")))));
     let dossier = dossier();
     let _ = std::fs::create_dir_all(&dossier);
 
@@ -33,7 +33,7 @@ fn main() {
         .with_inner_size(LogicalSize::new(1080.0, 720.0))
         .with_min_inner_size(LogicalSize::new(360.0, 480.0))
         .build(&boucle)
-        .expect("impossible d'ouvrir une fenêtre");
+        .expect("cannot open a window");
 
     let mut contexte = WebContext::new(Some(dossier.join("page")));
     let page = WebViewBuilder::new_with_web_context(&mut contexte)
@@ -83,10 +83,14 @@ fn main() {
         Ok(page) => page,
         Err(erreur) => {
             if !cfg!(windows) {
-                return dire(&format!("{NOM} ne peut pas s'afficher sur cet ordinateur.\n\n{erreur}"));
+                return dire(&format!("{NOM} : {}\n\n{erreur}", mot("this computer cannot display it.", "impossible de l'afficher sur cet ordinateur.")));
             }
             dire(&format!(
-                "Il manque WebView2, le moteur d'affichage de Microsoft. Sa page va s'ouvrir : installe-le, puis relance {NOM}.\n\n{erreur}"
+                "{}\n\n{erreur}",
+                mot(
+                    "WebView2, Microsoft's display engine, is missing. Its page will open: install it, then start the app again.",
+                    "Il manque WebView2, le moteur d'affichage de Microsoft. Sa page va s'ouvrir : installe-le, puis relance l'application."
+                )
             ));
             ouvrir("https://developer.microsoft.com/microsoft-edge/webview2/consumer/");
             return;
@@ -126,6 +130,20 @@ fn essai(messages: tao::event_loop::EventLoopProxy<String>) {
     });
 }
 
+/// Les mots de P-Rust suivent la langue de l'application, ou celle de l'ordinateur.
+fn mot<'a>(anglais: &'a str, francais: &'a str) -> &'a str {
+    let langue = if !LANGUE.is_empty() {
+        LANGUE.to_string()
+    } else if cfg!(target_os = "macos") {
+        // La première ligne est « ( », la deuxième la langue préférée : « "fr-FR", ».
+        let lue = std::process::Command::new("defaults").args(["read", "-g", "AppleLanguages"]).output();
+        lue.map(|l| String::from_utf8_lossy(&l.stdout).lines().nth(1).unwrap_or("").trim().trim_matches('"').to_string()).unwrap_or_default()
+    } else {
+        ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|v| std::env::var(v).ok().filter(|v| !v.is_empty())).unwrap_or_default()
+    };
+    if langue.starts_with("fr") { francais } else { anglais }
+}
+
 /// Le menu en haut de l'écran. Sur Mac, copier, coller et quitter au clavier passent par lui.
 #[cfg(target_os = "macos")]
 fn menu() {
@@ -135,35 +153,35 @@ fn menu() {
             NOM,
             true,
             &[
-                &Choix::about(Some(&format!("À propos de {NOM}")), None),
+                &Choix::about(Some(&format!("{} {NOM}", mot("About", "À propos de"))), None),
                 &Choix::separator(),
-                &Choix::hide(Some(&format!("Masquer {NOM}"))),
-                &Choix::hide_others(Some("Masquer les autres")),
-                &Choix::show_all(Some("Tout afficher")),
+                &Choix::hide(Some(&format!("{} {NOM}", mot("Hide", "Masquer")))),
+                &Choix::hide_others(Some(mot("Hide Others", "Masquer les autres"))),
+                &Choix::show_all(Some(mot("Show All", "Tout afficher"))),
                 &Choix::separator(),
-                &Choix::quit(Some(&format!("Quitter {NOM}"))),
+                &Choix::quit(Some(&format!("{} {NOM}", mot("Quit", "Quitter")))),
             ],
         )?;
         let edition = Submenu::with_items(
-            "Édition",
+            mot("Edit", "Édition"),
             true,
             &[
-                &Choix::undo(Some("Annuler")),
-                &Choix::redo(Some("Rétablir")),
+                &Choix::undo(Some(mot("Undo", "Annuler"))),
+                &Choix::redo(Some(mot("Redo", "Rétablir"))),
                 &Choix::separator(),
-                &Choix::cut(Some("Couper")),
-                &Choix::copy(Some("Copier")),
-                &Choix::paste(Some("Coller")),
-                &Choix::select_all(Some("Tout sélectionner")),
+                &Choix::cut(Some(mot("Cut", "Couper"))),
+                &Choix::copy(Some(mot("Copy", "Copier"))),
+                &Choix::paste(Some(mot("Paste", "Coller"))),
+                &Choix::select_all(Some(mot("Select All", "Tout sélectionner"))),
             ],
         )?;
         let fenetre = Submenu::with_items(
-            "Fenêtre",
+            mot("Window", "Fenêtre"),
             true,
             &[
-                &Choix::minimize(Some("Réduire")),
-                &Choix::fullscreen(Some("Plein écran")),
-                &Choix::close_window(Some("Fermer")),
+                &Choix::minimize(Some(mot("Minimize", "Réduire"))),
+                &Choix::fullscreen(Some(mot("Enter Full Screen", "Plein écran"))),
+                &Choix::close_window(Some(mot("Close Window", "Fermer"))),
             ],
         )?;
         Menu::with_items(&[&application, &edition, &fenetre])

@@ -158,7 +158,7 @@ struct Badges: View {
         HStack(spacing: -size * 0.3) {
             ForEach(list.indices, id: \.self) { Icon(path: badgePath, size: size).foregroundStyle(Color(hex: list[$0])) }
         }
-        .accessibilityElement().accessibilityLabel("Certifié")
+        .accessibilityElement().accessibilityLabel(say("Verified", "Certifié"))
     }
 }
 
@@ -187,7 +187,7 @@ struct Words: View {
                     .fixedSize(horizontal: false, vertical: name != "display")
             }
             if !badges.isEmpty { Badges(colors: badges, size: size * 1.05) }
-            if w.flag("verified") { Icon(path: badgePath, size: 16).foregroundStyle(theme.accent).accessibilityLabel("Vérifié") }
+            if w.flag("verified") { Icon(path: badgePath, size: 16).foregroundStyle(theme.accent).accessibilityLabel(say("Verified", "Vérifié")) }
         }
         .foregroundStyle(ink).opacity(name == "caption" && !w.has("tint") && !w.flag("accent") ? 0.74 : 1)
         .frame(maxWidth: !fit && (w.flag("center") || inScreen) ? .infinity : nil, alignment: center ? .center : .leading)
@@ -339,7 +339,7 @@ struct PhotoBox: View {
             }
             .frame(width: 46, height: 46)
         }
-        .buttonStyle(Press()).accessibilityLabel("Favori").accessibilityAddTraits(loved ? .isSelected : [])
+        .buttonStyle(Press()).accessibilityLabel(say("Favourite", "Favori")).accessibilityAddTraits(loved ? .isSelected : [])
     }
 }
 
@@ -532,7 +532,7 @@ struct SoundButton: View {
             Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: size * 0.42)).foregroundStyle(.white)
                 .frame(width: size, height: size).background(.black.opacity(0.48), in: Circle()).frame(width: 46, height: 46)
         }
-        .buttonStyle(Press()).accessibilityLabel(muted ? "Mettre le son" : "Couper le son")
+        .buttonStyle(Press()).accessibilityLabel(muted ? say("Turn sound on", "Mettre le son") : say("Turn sound off", "Couper le son"))
     }
 }
 
@@ -557,7 +557,7 @@ struct QuietVideo: View {
             once: w.id("click").map { id in { Bridge.shared.click(id) } },
             twice: w.id("double").map { id in { bursts += 1; Bridge.shared.click(id) } }
         ))
-        .accessibilityElement().accessibilityLabel("Vidéo").accessibilityAddTraits(.isButton)
+        .accessibilityElement().accessibilityLabel(say("Video", "Vidéo")).accessibilityAddTraits(.isButton)
         .overlay(alignment: .bottomTrailing) { SoundButton(muted: $muted).padding(6) }
         .overlay { Burst(count: bursts) }
         .modifier(Seen(part: 0.5) { seen = $0 })
@@ -602,7 +602,7 @@ private struct ReelPage: View {
             Film(src: w.text("src"), playing: here && !paused, muted: muted, fill: false).allowsHitTesting(false)
             Color.clear.contentShape(Rectangle())
                 .modifier(Touches(once: { paused.toggle() }, twice: w.id("double").map { id in { bursts += 1; Bridge.shared.click(id) } }))
-                .accessibilityElement().accessibilityLabel("Vidéo")
+                .accessibilityElement().accessibilityLabel(say("Video", "Vidéo"))
             if paused { Icon(path: "M8 5v14l11-7z", size: 78).foregroundStyle(.white.opacity(0.8)).allowsHitTesting(false) }
             Burst(count: bursts)
         }

@@ -47,7 +47,7 @@ private const val UNAVAILABLE = 503
 
 /** Le fichier d'une photo, d'un son ou d'une vidéo. Le nom vient de Rust : on refuse tout ce qui n'est pas un identifiant. */
 fun photoFile(context: Context, id: String): File {
-    require(id.matches(Regex("[0-9a-f-]{36}(\\.[a-z0-9]{3,4})?"))) { "identifiant de fichier invalide" }
+    require(id.matches(Regex("[0-9a-f-]{36}(\\.[a-z0-9]{3,4})?"))) { "invalid file identifier" }
     return File(File(context.filesDir, "photos").apply { mkdirs() }, if ('.' in id) id else "$id.jpg")
 }
 

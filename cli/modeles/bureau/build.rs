@@ -5,7 +5,7 @@ use std::path::PathBuf;
 fn main() {
     println!("cargo:rerun-if-changed=page/icon.png");
     let sortie = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let icone = image::open("page/icon.png").expect("icon.png doit être une image PNG").into_rgba8();
+    let icone = image::open("page/icon.png").expect("icon.png must be a PNG image").into_rgba8();
     let taille = |cote| image::imageops::resize(&icone, cote, cote, Lanczos3);
     std::fs::write(sortie.join("icone.rgba"), taille(64).into_raw()).unwrap();
 
@@ -39,6 +39,6 @@ fn main() {
             .set("ProductName", @NOM@)
             .set("FileDescription", @NOM@)
             .compile()
-            .expect("les outils C++ de Microsoft manquent");
+            .expect("Microsoft's C++ tools are missing");
     }
 }

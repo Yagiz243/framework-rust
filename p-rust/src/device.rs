@@ -1,26 +1,26 @@
-//! Les fonctions du téléphone : photos, notifications, position, partage.
+//! Phone features: photos, notifications, location, sharing.
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::http::Response;
 
-/// Une photo gardée par l'application. Seul son nom passe par Rust : l'image reste sur le téléphone.
-/// Elle peut être enregistrée avec `save`, affichée avec `photo` et envoyée avec `Request::photo`.
+/// A photo kept by the app. Only its name goes through Rust: the image stays on the phone.
+/// It can be stored with `save`, shown with `photo` and sent with `Request::photo`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Photo {
     pub id: String,
 }
 
-/// Un son enregistré, une vidéo ou un document choisi, gardé par l'application.
+/// A recorded sound, a video or a picked document, kept by the app.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Media {
     pub id: String,
-    /// Par exemple `audio/mp4` ou `video/mp4`.
+    /// For example `audio/mp4` or `video/mp4`.
     pub mime: String,
-    /// Durée d'un son enregistré, en secondes.
+    /// Length of a recorded sound, in seconds.
     #[serde(default)]
     pub seconds: u32,
-    /// Le nom d'un document, comme `devis.pdf`. Vide pour le reste.
+    /// The name of a document, such as `quote.pdf`. Empty for the rest.
     #[serde(default)]
     pub name: String,
 }
@@ -29,11 +29,11 @@ pub struct Media {
 pub struct Position {
     pub latitude: f64,
     pub longitude: f64,
-    /// Rayon d'erreur, en mètres.
+    /// Error radius, in metres.
     pub accuracy: f64,
 }
 
-/// Une notification. Une nouvelle notification remplace celle qui a le même `id`.
+/// A notification. A new notification replaces the one with the same `id`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Notification {
     pub id: u32,
@@ -47,36 +47,36 @@ impl Notification {
         Notification { id, title: title.into(), body: body.into(), delay: 0 }
     }
 
-    /// Affiche la notification plus tard, même si l'application est fermée. Android peut la
-    /// retarder un peu pour économiser la batterie, et l'oublie si le téléphone redémarre.
+    /// Shows the notification later, even if the app is closed. Android may
+    /// delay it a little to save battery, and forgets it if the phone restarts.
     pub fn after_seconds(mut self, seconds: u32) -> Self {
         self.delay = seconds;
         self
     }
 }
 
-/// Une demande faite au téléphone.
+/// A request made to the phone.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Device {
     TakePhoto,
     PickPhoto,
     PickVideo,
     PickFile,
-    /// Commence à enregistrer le micro.
+    /// Starts recording the microphone.
     Record,
     StopRecord,
     CancelRecord,
     DeletePhoto(Photo),
     Notify(Notification),
     CancelNotification(u32),
-    /// Demande l'accord pour les notifications envoyées par un serveur.
+    /// Asks permission for notifications sent by a server.
     SubscribePush(String),
     Locate,
     Share(String),
     Open(String),
     Copy(String),
     Vibrate,
-    /// Attend, en millisecondes.
+    /// Waits, in milliseconds.
     Wait(u32),
     Connect { name: String, url: String },
     Emit { name: String, text: String },
@@ -116,13 +116,13 @@ impl Device {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Error {
-    /// L'utilisateur a refusé l'autorisation.
+    /// The user refused the permission.
     Denied,
-    /// L'utilisateur est revenu en arrière.
+    /// The user went back.
     Cancelled,
-    /// Cet appareil ne peut pas le faire, ou pas maintenant.
+    /// This device cannot do it, or not now.
     Unavailable,
-    /// L'autorisation manque dans `permissions`, dans Cargo.toml.
+    /// The permission is missing from `permissions`, in Cargo.toml.
     NotDeclared,
 }
 
@@ -136,7 +136,7 @@ pub(crate) fn result<T: DeserializeOwned>(response: Response) -> Result<T, Error
     }
 }
 
-/// Garde les lettres et les chiffres, et code le reste comme dans une adresse web.
+/// Keeps letters and digits, and encodes the rest as in a web address.
 pub(crate) fn encode(text: &str) -> String {
     text.bytes()
         .map(|b| match b {

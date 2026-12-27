@@ -1,18 +1,18 @@
-//! Connexions en temps réel (WebSocket) : le serveur peut parler à l'application quand il veut.
+//! Real-time connections (WebSocket): the server can talk to the app whenever it wants.
 use crate::http::Response;
 use serde::de::DeserializeOwned;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
-    /// La connexion est prête : on peut envoyer.
+    /// The connection is ready: you can send.
     Open,
     Message(String),
-    /// La connexion est coupée. Pour la reprendre, rappelle `connect` après un moment.
+    /// The connection is cut. To resume it, call `connect` again after a moment.
     Closed,
 }
 
 impl Event {
-    /// Le message reçu, lu comme du JSON. `None` pour les autres événements.
+    /// The received message, read as JSON. `None` for other events.
     pub fn json<T: DeserializeOwned>(&self) -> Option<T> {
         match self {
             Event::Message(text) => serde_json::from_str(text).ok(),

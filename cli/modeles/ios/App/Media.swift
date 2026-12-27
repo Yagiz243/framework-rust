@@ -69,7 +69,7 @@ struct AudioView: View {
                 Image(systemName: playing ? "pause.fill" : "play.fill").font(.system(size: 18))
                     .frame(width: 42, height: 42).background(color.opacity(0.16), in: Circle())
             }
-            .buttonStyle(Press()).accessibilityLabel(playing ? "Pause" : "Écouter")
+            .buttonStyle(Press()).accessibilityLabel(playing ? "Pause" : say("Play", "Écouter"))
             GeometryReader { area in
                 ZStack(alignment: .leading) {
                     Capsule().fill(color.opacity(0.25)).frame(height: 4)
@@ -96,6 +96,6 @@ struct VideoBox: View {
         VideoPlayer(player: player).background(.black)
             .task(id: src) { player = Device.source(src).map { AVPlayer(url: $0) } }
             .onDisappear { player?.pause() }
-            .accessibilityLabel("Vidéo")
+            .accessibilityLabel(say("Video", "Vidéo"))
     }
 }

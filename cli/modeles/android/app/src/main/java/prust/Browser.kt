@@ -117,9 +117,9 @@ function connect(id,url){
             if (answer.status == 0) throw IOException(String(answer.body))
             return answer
         } catch (e: TimeoutException) {
-            throw IOException("navigateur sans réponse")
+            throw IOException("no answer from the browser")
         } catch (e: java.util.concurrent.ExecutionException) {
-            throw IOException("navigateur : ${e.cause?.message}")
+            throw IOException("browser: ${e.cause?.message}")
         } finally {
             demands.remove(id)
             answers.remove(id)

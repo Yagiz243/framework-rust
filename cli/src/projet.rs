@@ -16,6 +16,8 @@ pub struct Projet {
     pub nom: String,
     pub id: String,
     pub couleur: String,
+    /// La langue de l'application, comme `fr`. Vide : celle de l'appareil.
+    pub langue: String,
     /// L'icône de l'application : un PNG carré, de 512 pixels ou plus.
     pub icone: Option<Vec<u8>>,
     pub description: String,
@@ -31,7 +33,7 @@ impl Projet {
     pub fn lire() -> Resultat<Self> {
         let ici = std::env::current_dir().map_err(|e| e.to_string())?;
         let json = lire(Command::new("cargo").args(["metadata", "--format-version", "1", "--no-deps"]))
-            .map_err(|e| format!("ce dossier n'est pas un projet Rust.\n{e}"))?;
+            .map_err(|e| format!("this folder is not a Rust project.\n{e}"))?;
         let meta: Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
         // Dans un espace de travail, on prend le paquet dont le dossier contient le dossier courant.
         let paquet = meta["packages"]
@@ -42,9 +44,11 @@ impl Projet {
                 let dossier = Path::new(p["manifest_path"].as_str().unwrap_or_default()).parent();
                 dossier.is_some_and(|d| ici.starts_with(d) && !p["metadata"]["p-rust"].is_null())
             })
-            .ok_or("ce dossier n'est pas une application P-Rust. Va dans son dossier, ou crée-la avec « p-rust new ».")?;
-        let texte = |cle: &str, defaut: &str| {
-            paquet["metadata"]["p-rust"][cle].as_str().unwrap_or(defaut).to_string()
+            .ok_or("this folder is not a P-Rust app. Go to its folder, or create it with \"p-rust new\".")?;
+        // Chaque réglage a un nom anglais. L'ancien nom, en français, marche encore.
+        let reglage = |cle: &str, ancien: &str| {
+            let reglages = &paquet["metadata"]["p-rust"];
+            reglages[cle].as_str().or(reglages[ancien].as_str())
         };
         let bibliotheque = paquet["targets"]
             .as_array()
@@ -52,25 +56,26 @@ impl Projet {
             .flatten()
             .find(|c| c["crate_types"].as_array().is_some_and(|t| t.iter().any(|t| t == "cdylib")))
             .and_then(|c| c["name"].as_str())
-            .ok_or("il manque crate-type = [\"cdylib\", \"rlib\"] dans Cargo.toml.")?;
+            .ok_or("crate-type = [\"cdylib\", \"rlib\"] is missing from Cargo.toml.")?;
         let version = paquet["version"].as_str().unwrap_or("0.1.0").to_string();
         let manifeste = Path::new(paquet["manifest_path"].as_str().unwrap_or_default());
         let nom_paquet = paquet["name"].as_str().unwrap_or_default().to_string();
         let projet = Projet {
-            nom: texte("nom", &nom_paquet),
-            id: texte("id", ""),
-            couleur: texte("couleur", "#2447D6"),
-            icone: match paquet["metadata"]["p-rust"]["icone"].as_str() {
+            nom: reglage("name", "nom").unwrap_or(&nom_paquet).to_string(),
+            id: reglage("id", "id").unwrap_or_default().to_string(),
+            couleur: reglage("color", "couleur").unwrap_or("#2447D6").to_string(),
+            langue: reglage("language", "language").unwrap_or_default().to_string(),
+            icone: match reglage("icon", "icone") {
                 None => None,
                 Some(chemin) => {
-                    let contenu = std::fs::read(manifeste.with_file_name(chemin)).map_err(|e| format!("icône « {chemin} » : {e}"))?;
+                    let contenu = std::fs::read(manifeste.with_file_name(chemin)).map_err(|e| format!("icon \"{chemin}\": {e}"))?;
                     if !contenu.starts_with(b"\x89PNG") {
-                        return Err(format!("l'icône « {chemin} » doit être une image PNG."));
+                        return Err(format!("the icon \"{chemin}\" must be a PNG image."));
                     }
                     Some(contenu)
                 }
             },
-            description: texte("description", ""),
+            description: reglage("description", "description").unwrap_or_default().to_string(),
             bibliotheque: bibliotheque.replace('-', "_"),
             dossier: manifeste.parent().unwrap_or(Path::new(".")).to_path_buf(),
             cible: PathBuf::from(meta["target_directory"].as_str().unwrap_or("target")),
@@ -80,18 +85,36 @@ impl Projet {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter_map(|p| p.as_str().map(String::from))
+                .filter_map(|p| p.as_str().map(|p| nom_interne(p).to_string()))
                 .collect(),
             version,
             paquet: nom_paquet,
         };
         if !id_valide(&projet.id) {
-            return Err(format!("identifiant « {} » invalide. Exemple : com.exemple.mon_app", projet.id));
+            return Err(format!("invalid identifier \"{}\". Example: com.example.my_app", projet.id));
+        }
+        if projet.langue.chars().any(|c| !c.is_ascii_alphanumeric() && c != '-') {
+            return Err(format!("invalid language \"{}\". Example: en", projet.langue));
         }
         if !couleur_valide(&projet.couleur) {
-            return Err(format!("couleur « {} » invalide. Exemple : #2447D6", projet.couleur));
+            return Err(format!("invalid colour \"{}\". Example: #2447D6", projet.couleur));
         }
         Ok(projet)
+    }
+
+    /// La langue que le système donne à ses propres textes.
+    pub fn region(&self) -> &str {
+        if self.langue.is_empty() { "en" } else { &self.langue }
+    }
+
+    /// Les langues déclarées au système : celle de l'application, ou les deux que P-Rust connaît.
+    pub fn langues(&self) -> Vec<&str> {
+        if self.langue.is_empty() { vec!["en", "fr"] } else { vec![&self.langue] }
+    }
+
+    /// Un texte écrit une fois pour toutes dans l'application.
+    pub fn mot<'a>(&self, anglais: &'a str, francais: &'a str) -> &'a str {
+        if self.langue.starts_with("fr") { francais } else { anglais }
     }
 
     /// Le dossier où P-Rust range ce qu'il fabrique.
@@ -124,15 +147,24 @@ pub fn copier(source: &Path, destination: &Path) -> Resultat {
     Ok(())
 }
 
+/// Le nom que les afficheurs connaissent.
+fn nom_interne(permission: &str) -> &str {
+    match permission {
+        "location" => "position",
+        "microphone" => "micro",
+        autre => autre,
+    }
+}
+
 /// Traduit `permissions = ["notifications", "position"]` pour Android.
 fn permissions(liste: &Value) -> Resultat<String> {
     let mut lignes = Vec::new();
     for nom in liste.as_array().into_iter().flatten() {
-        let android: &[&str] = match nom.as_str() {
+        let android: &[&str] = match nom.as_str().map(nom_interne) {
             Some("notifications") => &["POST_NOTIFICATIONS"],
             Some("micro") => &["RECORD_AUDIO"],
             Some("position") => &["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
-            _ => return Err(format!("permission {nom} inconnue. Choisis parmi : notifications, position, micro.")),
+            _ => return Err(format!("unknown permission {nom}. Choose from: notifications, location, microphone.")),
         };
         lignes.extend(android.iter().map(|p| format!("<uses-permission android:name=\"android.permission.{p}\" />")));
     }
@@ -172,6 +204,7 @@ mod tests {
     fn traduit_les_permissions() {
         let position = permissions(&serde_json::json!(["position"])).unwrap();
         assert_eq!(position.matches("uses-permission").count(), 2);
+        assert_eq!(permissions(&serde_json::json!(["location"])).unwrap(), position);
         assert_eq!(permissions(&Value::Null).unwrap(), "");
         assert!(permissions(&serde_json::json!(["camera"])).is_err());
     }

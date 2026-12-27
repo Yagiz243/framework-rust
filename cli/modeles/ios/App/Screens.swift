@@ -451,7 +451,7 @@ struct TitleBar: View {
         if !header.isEmpty || theme.glass {
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
-                    if let back = w.id("back") { RoundButton(path: backPath, label: "Retour") { Bridge.shared.leave(back) } }
+                    if let back = w.id("back") { RoundButton(path: backPath, label: say("Back", "Retour")) { Bridge.shared.leave(back) } }
                     if header.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(w.text("title")).font(theme.style("title")).lineLimit(1).accessibilityAddTraits(.isHeader)
@@ -478,7 +478,7 @@ struct TitleBar: View {
             .background(theme.surface.ignoresSafeArea(edges: .top))
         } else {
             HStack(spacing: 12) {
-                if let back = w.id("back") { RoundButton(path: backPath, label: "Retour") { Bridge.shared.leave(back) } }
+                if let back = w.id("back") { RoundButton(path: backPath, label: say("Back", "Retour")) { Bridge.shared.leave(back) } }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(w.text("title")).font(theme.style("title")).tracking(-0.5).accessibilityAddTraits(.isHeader)
                     if !w.text("subtitle").isEmpty { Text(w.text("subtitle")).font(theme.type(15)).foregroundStyle(theme.soft) }

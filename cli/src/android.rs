@@ -51,24 +51,30 @@ pub fn construire(seulement: Option<&str>) -> Resultat<PathBuf> {
     assembler(&Projet::lire()?, seulement, None)
 }
 
-const AIDE_CLE: &str = "pour le Play Store, il faut ta clé de signature. Indique-la avec :
-  P_RUST_CLE               le fichier de la clé
-  P_RUST_CLE_ALIAS         son alias
-  P_RUST_CLE_MOT_DE_PASSE  son mot de passe
-Pour créer une clé, voir « Publier sur le Play Store » dans le guide.";
+const AIDE_CLE: &str = "Google Play needs your signing key. Give it with:
+  P_RUST_KEY           the key file
+  P_RUST_KEY_ALIAS     its alias
+  P_RUST_KEY_PASSWORD  its password
+To create a key, see https://yagiz243.github.io/p-rust-docs/en/android.html";
+
+/// La clé, son alias et son mot de passe. Les anciens noms, en français, marchent encore.
+fn signature() -> Resultat<(String, String, String)> {
+    let lire = |nom: &str, ancien: &str| {
+        [nom, ancien].iter().find_map(|n| std::env::var(n).ok().filter(|v| !v.is_empty())).ok_or(AIDE_CLE)
+    };
+    Ok((lire("P_RUST_KEY", "P_RUST_CLE")?, lire("P_RUST_KEY_ALIAS", "P_RUST_CLE_ALIAS")?, lire("P_RUST_KEY_PASSWORD", "P_RUST_CLE_MOT_DE_PASSE")?))
+}
 
 /// Fabrique le fichier AAB demandé par le Play Store, signé avec la clé du développeur.
 pub fn construire_play() -> Resultat<PathBuf> {
     let projet = Projet::lire()?;
-    if projet.id.starts_with("com.exemple.") {
-        return Err(format!("change l'identifiant « {} » dans Cargo.toml : il est définitif après la publication.", projet.id));
+    if projet.id.starts_with("com.example.") || projet.id.starts_with("com.exemple.") {
+        return Err(format!("change the identifier \"{}\" in Cargo.toml: it is permanent once published.", projet.id));
     }
-    let lire = |nom: &str| std::env::var(nom).ok().filter(|v| !v.is_empty()).ok_or(AIDE_CLE);
-    lire("P_RUST_CLE_ALIAS")?;
-    lire("P_RUST_CLE_MOT_DE_PASSE")?;
-    let cle = std::path::absolute(lire("P_RUST_CLE")?).map_err(|e| e.to_string())?;
+    let (cle, _, _) = signature()?;
+    let cle = std::path::absolute(cle).map_err(|e| e.to_string())?;
     if !cle.is_file() {
-        return Err(format!("clé introuvable : {}", cle.display()));
+        return Err(format!("key not found: {}", cle.display()));
     }
     assembler(&projet, None, Some(&cle))
 }
@@ -90,14 +96,14 @@ fn assembler(projet: &Projet, seulement: Option<&str>, cle: Option<&Path>) -> Re
         if seulement.is_some_and(|s| s != abi) {
             continue;
         }
-        println!("Compilation de Rust pour {abi}…");
+        println!("Compiling Rust for {abi}…");
         let sortie = projet.compiler(cible, &[reglage(&ndk, cible, prefixe)?, pages_16k(cible)])?;
         let source = sortie.join(format!("lib{}.so", projet.bibliotheque));
         let contenu = std::fs::read(&source).map_err(|e| format!("{} : {e}", source.display()))?;
         ecrire(&bibliotheques.join(abi).join("libapp.so"), &contenu)?;
     }
 
-    println!("Fabrication pour Android (la première fois est longue)…");
+    println!("Building for Android (the first time is slow)…");
     let mut gradle = if cfg!(windows) {
         Command::new(dossier.join("gradlew.bat"))
     } else {
@@ -110,8 +116,11 @@ fn assembler(projet: &Projet, seulement: Option<&str>, cle: Option<&Path>) -> Re
         gradle.env("JAVA_HOME", java);
     }
     match cle {
-        Some(cle) => gradle.env("P_RUST_CLE", cle),
-        None => gradle.env_remove("P_RUST_CLE"),
+        Some(cle) => {
+            let (_, alias, mot_de_passe) = signature()?;
+            gradle.env("P_RUST_KEY", cle).env("P_RUST_KEY_ALIAS", alias).env("P_RUST_KEY_PASSWORD", mot_de_passe)
+        }
+        None => gradle.env_remove("P_RUST_KEY"),
     };
     executer(&mut gradle)?;
     let (fabrique, extension) = match cle {
@@ -131,6 +140,7 @@ fn preparer(projet: &Projet, dossier: &Path) -> Resultat {
             Ok(texte) if texte.contains('@') && !chemin.starts_with("gradlew") => texte
                 .replace("@NOM@", &chaine(&projet.nom))
                 .replace("@ID@", &projet.id)
+                .replace("@LANGUE@", &projet.langue)
                 .replace("<!--@PERMISSIONS@-->", &projet.permissions)
                 .replace("@COULEUR@", &projet.couleur)
                 .replace("@TRAIT@", trait_visible(&projet.couleur))
@@ -181,7 +191,7 @@ fn reglage(ndk: &Path, cible: &str, prefixe: &str) -> Resultat<(String, String)>
     };
     let outil = ndk.join("toolchains/llvm/prebuilt").join(systeme).join("bin").join(format!("{prefixe}-clang{suffixe}"));
     if !outil.exists() {
-        return Err(format!("compilateur du NDK introuvable : {}", outil.display()));
+        return Err(format!("NDK compiler not found: {}", outil.display()));
     }
     Ok((variable(cible, "LINKER"), outil.display().to_string()))
 }
@@ -198,16 +208,16 @@ fn variable(cible: &str, nom: &str) -> String {
 pub fn lancer() -> Resultat {
     let adb = adb()?;
     let etat = lire(Command::new(&adb).arg("get-state"))
-        .map_err(|_| "branche un seul téléphone Android avec le débogage USB activé, ou démarre un émulateur.")?;
+        .map_err(|_| "connect a single Android phone with USB debugging turned on, or start an emulator.")?;
     if etat != "device" {
-        return Err("le téléphone n'est pas prêt. Accepte le débogage USB sur son écran.".into());
+        return Err("the phone is not ready. Accept USB debugging on its screen.".into());
     }
     let abi = lire(Command::new(&adb).args(["shell", "getprop", "ro.product.cpu.abi"]))?;
     let apk = construire(Some(&abi))?;
     let projet = Projet::lire()?;
     executer(Command::new(&adb).args(["install", "-r"]).arg(&apk))?;
     executer(Command::new(&adb).args(["shell", "am", "start", "-n", &format!("{}/prust.MainActivity", projet.id)]))?;
-    println!("{} est lancée sur le téléphone.", projet.nom);
+    println!("{} is running on the phone.", projet.nom);
     Ok(())
 }
 

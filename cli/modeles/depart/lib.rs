@@ -1,66 +1,66 @@
 use p_rust::*;
 
-/// Ce que l'application retient.
+/// What the app remembers.
 #[derive(Default)]
-pub struct MonApp {
-    onglet: Onglet,
-    nom: String,
+pub struct MyApp {
+    section: Section,
+    name: String,
 }
 
 #[derive(Default, Clone, Copy, PartialEq)]
-pub enum Onglet {
+pub enum Section {
     #[default]
-    Accueil,
-    Profil,
+    Home,
+    Profile,
 }
 
-/// Ce que l'utilisateur peut faire.
+/// What the user can do.
 #[derive(Clone)]
 pub enum Msg {
-    Aller(Onglet),
-    ChangerNom(String),
+    GoTo(Section),
+    ChangeName(String),
 }
 
-impl App for MonApp {
+impl App for MyApp {
     type Msg = Msg;
 
-    /// Une action arrive : on change l'état.
+    /// An action arrives: change the state.
     fn update(&mut self, msg: Msg, _ctx: &mut Ctx<Msg>) {
         match msg {
-            Msg::Aller(onglet) => self.onglet = onglet,
-            Msg::ChangerNom(nom) => self.nom = nom,
+            Msg::GoTo(section) => self.section = section,
+            Msg::ChangeName(name) => self.name = name,
         }
     }
 
-    /// On décrit l'écran. P-Rust l'affiche à nouveau après chaque action.
+    /// Describe the screen. P-Rust shows it again after each action.
     fn view(&self) -> Widget<Msg> {
-        let page = match self.onglet {
-            Onglet::Accueil => {
-                let bonjour = if self.nom.is_empty() {
-                    "Bonjour !".to_string()
+        let page = match self.section {
+            Section::Home => {
+                let hello = if self.name.is_empty() {
+                    "Hello!".to_string()
                 } else {
-                    format!("Bonjour, {} !", self.nom)
+                    format!("Hello, {}!", self.name)
                 };
-                screen("Accueil", [
+                screen("Home", [
                     card([
-                        text(bonjour).style(Style::Title),
-                        text("Ton application fonctionne. Change ce texte dans src/lib.rs."),
+                        text(hello).style(Style::Title),
+                        text("Your app works. Change this text in src/lib.rs."),
                     ])
                     .primary(),
-                    button("Aller au profil").on_click(Msg::Aller(Onglet::Profil)),
+                    button("Go to the profile").on_click(Msg::GoTo(Section::Profile)),
                 ])
             }
-            Onglet::Profil => screen("Profil", [
-                text_field("Ton nom", &self.nom).on_input(Msg::ChangerNom),
+            Section::Profile => screen("Profile", [
+                text_field("Your name", &self.name).on_input(Msg::ChangeName),
             ]),
         };
         page.tabs([
-            tab("Accueil", Icon::Home, self.onglet == Onglet::Accueil, Msg::Aller(Onglet::Accueil)),
-            tab("Profil", Icon::Person, self.onglet == Onglet::Profil, Msg::Aller(Onglet::Profil)),
+            tab("Home", Icon::Home, self.section == Section::Home, Msg::GoTo(Section::Home)),
+            tab("Profile", Icon::Person, self.section == Section::Profile, Msg::GoTo(Section::Profile)),
         ])
     }
 
-    /// Les couleurs, les arrondis et la police.
+    /// The colours, the corners and the font.
     fn theme(&self) -> Theme {
         Theme {
             light: Palette {
@@ -83,16 +83,16 @@ impl App for MonApp {
     }
 }
 
-export_app!(MonApp);
+export_app!(MyApp);
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn change_le_nom() {
-        let mut app = MonApp::default();
-        app.update(Msg::ChangerNom("Awa".into()), &mut Ctx::default());
-        assert_eq!(app.nom, "Awa");
+    fn changes_the_name() {
+        let mut app = MyApp::default();
+        app.update(Msg::ChangeName("Awa".into()), &mut Ctx::default());
+        assert_eq!(app.name, "Awa");
     }
 }

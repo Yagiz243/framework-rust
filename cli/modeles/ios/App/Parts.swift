@@ -51,9 +51,9 @@ struct MonthBox: View {
         let days = w.nodes(), offset = Int(w.number("offset")), names = ["L", "M", "M", "J", "V", "S", "D"]
         VStack(spacing: 6) {
             HStack {
-                turn("M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z", "Mois précédent", w.id("previous"))
+                turn("M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z", say("Previous month", "Mois précédent"), w.id("previous"))
                 Text(w.text("title")).font(theme.style("button")).frame(maxWidth: .infinity)
-                turn(nextPath, "Mois suivant", w.id("next"))
+                turn(nextPath, say("Next month", "Mois suivant"), w.id("next"))
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 7), spacing: 6) {
                 ForEach(names.indices, id: \.self) { Text(names[$0]).font(theme.type(12, .semibold)).foregroundStyle(theme.soft).id("n\($0)") }
@@ -224,3 +224,10 @@ struct StoryView: View {
         }
     }
 }
+
+/// Les mots de P-Rust (« Retour », « Afficher »…) suivent la langue de l'application, ou celle du téléphone.
+func say(_ en: String, _ fr: String) -> String { french ? fr : en }
+private let french: Bool = {
+    let chosen = Bundle.main.infoDictionary?["PRustLanguage"] as? String ?? ""
+    return (chosen.isEmpty ? Locale.preferredLanguages.first ?? "" : chosen).hasPrefix("fr")
+}()

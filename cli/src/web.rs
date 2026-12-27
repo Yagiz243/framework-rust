@@ -32,6 +32,7 @@ pub fn pages(projet: &Projet, wasm: &str, dossier: &Path) -> Resultat {
     let page = PAGE
         .replace("@@TITRE@@", &html(&projet.nom))
         .replace("@@RESUME@@", &html(&projet.description))
+        .replace("@@LANGUE@@", &projet.langue)
         .replace("@@APP@@", &projet.id)
         .replace("@@WASM@@", wasm);
     ecrire(&dossier.join("index.html"), page.as_bytes())?;
@@ -55,10 +56,10 @@ pub fn lancer() -> Resultat {
     let dossier = construire()?;
     let serveur = (8080..8100)
         .find_map(|port| TcpListener::bind(("127.0.0.1", port)).ok())
-        .ok_or("aucun port libre entre 8080 et 8099.")?;
+        .ok_or("no free port between 8080 and 8099.")?;
     let adresse = serveur.local_addr().map_err(|e| e.to_string())?;
-    println!("\nOuvre http://localhost:{} dans ton navigateur (Ctrl+C pour arrêter).", adresse.port());
-    println!("Après une modification, arrête et relance la commande.");
+    println!("\nOpen http://localhost:{} in your browser (Ctrl+C to stop).", adresse.port());
+    println!("After a change, stop the command and run it again.");
     for connexion in serveur.incoming().flatten() {
         let dossier = dossier.clone();
         std::thread::spawn(move || repondre(connexion, &dossier));
@@ -88,7 +89,7 @@ fn repondre(mut connexion: TcpStream, dossier: &Path) -> Option<()> {
     };
     let (statut, genre, corps) = match trouve.and_then(|(f, g)| Some((g, std::fs::read(dossier.join(f)).ok()?))) {
         Some((genre, corps)) => ("200 OK", genre, corps),
-        None => ("404 Not Found", "text/plain; charset=utf-8", b"Introuvable".to_vec()),
+        None => ("404 Not Found", "text/plain; charset=utf-8", b"Not found".to_vec()),
     };
     write!(
         connexion,

@@ -468,7 +468,7 @@ fun Words(w: JSONObject, place: Modifier, base: TextStyle, ink: Color) {
     if (!w.on("verified")) return text(if (center) modifier.fillMaxWidth() else modifier)
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         text(Modifier.weight(1f, fill = false))
-        Icon(icon(BADGE), "Vérifié", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(icon(BADGE), say("Verified", "Vérifié"), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -556,7 +556,7 @@ fun PhotoBox(w: JSONObject, modifier: Modifier, radius: Dp) {
             val loved = w.on("loved")
             Box(
                 Modifier.align(Alignment.TopEnd).size(46.dp).clip(CircleShape).clickable { Bridge.click(w.id("heart")) }
-                    .semantics { contentDescription = "Favori" },
+                    .semantics { contentDescription = say("Favourite", "Favori") },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(icon(HEART, true), null, Modifier.size(23.dp), tint = Color.Black.copy(alpha = 0.28f))
@@ -710,7 +710,7 @@ fun Film(src: String, playing: Boolean, muted: Boolean, fill: Boolean, modifier:
         key(src) {
             AndroidView(
                 factory = { FilmView(it, fill) },
-                modifier = Modifier.fillMaxSize().semantics { contentDescription = "Vidéo" },
+                modifier = Modifier.fillMaxSize().semantics { contentDescription = say("Video", "Vidéo") },
                 onRelease = { it.close() },
                 update = { view ->
                     view.onReady = { ready = it }
@@ -739,7 +739,7 @@ fun QuietVideo(w: JSONObject, modifier: Modifier, radius: Dp) {
         Film(w.getString("src"), seen, muted, true, Modifier.fillMaxSize())
         Box(
             Modifier.align(Alignment.BottomEnd).padding(6.dp).size(46.dp).clip(CircleShape).clickable { muted = !muted }
-                .semantics { contentDescription = if (muted) "Mettre le son" else "Couper le son" },
+                .semantics { contentDescription = if (muted) say("Turn sound on", "Mettre le son") else say("Turn sound off", "Couper le son") },
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.size(34.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape), contentAlignment = Alignment.Center) {
@@ -767,7 +767,7 @@ fun Reels(w: JSONObject, place: String, bottom: Dp, modifier: Modifier, words: @
             Modifier.fillMaxSize().touches(reel, { paused = !paused }, twice?.let { { bursts++; Bridge.click(it) } }),
         ) {
             Film(reel.getString("src"), shown.settledPage == i && !paused, muted, false, Modifier.fillMaxSize())
-            if (paused) Icon(icon("M8 5v14l11-7z"), "En pause", Modifier.size(78.dp).align(Alignment.Center), tint = Color.White.copy(alpha = 0.8f))
+            if (paused) Icon(icon("M8 5v14l11-7z"), say("Paused", "En pause"), Modifier.size(78.dp).align(Alignment.Center), tint = Color.White.copy(alpha = 0.8f))
             Burst(bursts, Modifier.align(Alignment.Center))
             CompositionLocalProvider(LocalContentColor provides Color.White) {
                 Column(
@@ -786,7 +786,7 @@ fun Reels(w: JSONObject, place: String, bottom: Dp, modifier: Modifier, words: @
                 // Le son, en haut : loin des gestes du pouce.
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(12.dp).size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
-                        .clickable { muted = !muted }.semantics { contentDescription = if (muted) "Mettre le son" else "Couper le son" },
+                        .clickable { muted = !muted }.semantics { contentDescription = if (muted) say("Turn sound on", "Mettre le son") else say("Turn sound off", "Couper le son") },
                     contentAlignment = Alignment.Center,
                 ) { Icon(icon(if (muted) MUTE else LOUD), null, Modifier.size(22.dp), tint = Color.White) }
             }

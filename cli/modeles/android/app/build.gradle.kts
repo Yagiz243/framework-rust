@@ -18,14 +18,14 @@ android {
     }
 
     // Clé du Play Store, donnée par `p-rust build play`. Sinon, signature d'essai.
-    val playKey: String? = System.getenv("P_RUST_CLE")
+    val playKey: String? = System.getenv("P_RUST_KEY")
     signingConfigs {
         if (playKey != null) {
             create("play") {
                 storeFile = file(playKey)
-                storePassword = System.getenv("P_RUST_CLE_MOT_DE_PASSE")
-                keyAlias = System.getenv("P_RUST_CLE_ALIAS")
-                keyPassword = System.getenv("P_RUST_CLE_MOT_DE_PASSE")
+                storePassword = System.getenv("P_RUST_KEY_PASSWORD")
+                keyAlias = System.getenv("P_RUST_KEY_ALIAS")
+                keyPassword = System.getenv("P_RUST_KEY_PASSWORD")
             }
         }
     }

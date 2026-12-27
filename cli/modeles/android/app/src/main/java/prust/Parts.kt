@@ -91,7 +91,7 @@ fun People(w: JSONObject, modifier: Modifier) {
 @Composable
 fun Badges(colors: String, size: Dp) {
     Row(horizontalArrangement = Arrangement.spacedBy((-size.value * 0.3f).dp)) {
-        colors.split(',').forEach { Icon(icon(BADGE), "Certifié", Modifier.size(size), tint = hex(it)) }
+        colors.split(',').forEach { Icon(icon(BADGE), say("Verified", "Certifié"), Modifier.size(size), tint = hex(it)) }
     }
 }
 
@@ -102,9 +102,9 @@ fun MonthBox(w: JSONObject, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Turn("M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z", "Mois précédent", w.id("previous"))
+            Turn("M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z", say("Previous month", "Mois précédent"), w.id("previous"))
             Text(w.getString("title"), Modifier.weight(1f), textAlign = TextAlign.Center, style = style("button"))
-            Turn("M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z", "Mois suivant", w.id("next"))
+            Turn("M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z", say("Next month", "Mois suivant"), w.id("next"))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             "LMMJVSD".forEach {
@@ -269,3 +269,8 @@ fun StoryView(w: JSONObject, paused: Boolean, item: @Composable (JSONObject) -> 
         }
     }
 }
+
+/// La langue des mots de P-Rust (« Retour », « Afficher »…). Vide : celle du téléphone.
+private const val LANGUAGE = "@LANGUE@"
+
+fun say(en: String, fr: String) = if (LANGUAGE.ifEmpty { java.util.Locale.getDefault().language } == "fr") fr else en

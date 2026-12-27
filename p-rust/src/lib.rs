@@ -1,6 +1,6 @@
-//! P-Rust : écrire des applications mobiles en Rust.
-//! L'application décrit son écran en Rust,
-//! et un afficheur (web aujourd'hui, Jetpack Compose ensuite) le dessine.
+//! P-Rust: write apps in Rust.
+//! The app describes its screen in Rust, and a renderer draws it: Jetpack Compose on Android,
+//! SwiftUI on iPhone, a web page in the browser and in desktop windows.
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jni;
@@ -15,7 +15,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// Une illustration faite de formes pleines. Elle reste nette à toutes les tailles.
+/// An illustration made of solid shapes. It stays sharp at any size.
 #[derive(Clone, Debug)]
 pub struct Art {
     pub width: f32,
@@ -23,7 +23,7 @@ pub struct Art {
     pub shapes: Vec<Shape>,
 }
 
-/// Une forme : un tracé au format SVG et une couleur.
+/// A shape: an SVG path and a colour.
 #[derive(Clone, Debug)]
 pub struct Shape {
     path: Cow<'static, str>,
@@ -48,7 +48,7 @@ impl Shape {
 }
 
 impl Art {
-    /// Les formes, déplacées et agrandies, pour composer une scène.
+    /// The shapes, moved and scaled, to compose a scene.
     pub fn placed(self, x: f32, y: f32, scale: f32) -> impl Iterator<Item = Shape> {
         self.shapes.into_iter().map(move |s| Shape {
             x: x + s.x * scale,
@@ -59,38 +59,38 @@ impl Art {
     }
 }
 
-/// Une application : un état, des messages, et une vue.
+/// An app: a state, messages, and a view.
 pub trait App: Default {
     type Msg: Clone + 'static;
 
-    /// Change l'état. `ctx` sert à envoyer des requêtes Internet.
+    /// Changes the state. `ctx` sends requests and talks to the phone.
     fn update(&mut self, msg: Self::Msg, ctx: &mut Ctx<Self::Msg>);
 
-    /// Décrit l'écran qui correspond à l'état.
+    /// Describes the screen that matches the state.
     fn view(&self) -> Widget<Self::Msg>;
 
-    /// Couleurs, arrondis et police de l'application.
+    /// Colours, corners and font of the app.
     fn theme(&self) -> Theme {
         Theme::default()
     }
 
-    /// Réglages d'apparence qui changent tous les composants à la fois.
+    /// Appearance settings that change every component at once.
     fn look(&self) -> Look {
         Look::default()
     }
 
-    /// Données à garder sur le téléphone. Appelé après chaque message.
+    /// Data to keep on the device. Called after each message.
     fn save(&self) -> Option<String> {
         None
     }
 
-    /// Reçoit au démarrage ce que `save` avait rendu.
+    /// Receives at startup what `save` returned.
     fn load(&mut self, _saved: &str) {}
 
-    /// Appelé une fois au démarrage, après `load`.
+    /// Called once at startup, after `load`.
     fn start(&mut self, _ctx: &mut Ctx<Self::Msg>) {}
 
-    /// La page passe à l'arrière-plan (`false`) ou revient à l'écran (`true`). Sur le web et sur iPhone.
+    /// The page goes to the background (`false`) or comes back (`true`). On the web and iPhone.
     fn visible(&mut self, _visible: bool, _ctx: &mut Ctx<Self::Msg>) {}
 }
 
@@ -102,7 +102,7 @@ enum Call {
 type Reply<M> = Box<dyn FnOnce(Response) -> M>;
 type Listener<M> = Rc<dyn Fn(live::Event) -> M>;
 
-/// Ce qu'une application peut demander au téléphone pendant `update`.
+/// What an app can ask of the phone during `update`.
 pub struct Ctx<M> {
     calls: Vec<(Call, Option<Reply<M>>)>,
     listeners: HashMap<String, Listener<M>>,
@@ -115,7 +115,7 @@ impl<M> Default for Ctx<M> {
 }
 
 impl<M> Ctx<M> {
-    /// Envoie une requête. La réponse revient dans `update`, sous forme de message.
+    /// Sends a request. The answer comes back to `update` as a message.
     pub fn send(&mut self, request: Request, reply: impl FnOnce(Response) -> M + 'static) {
         self.calls.push((Call::Http(request), Some(Box::new(reply))));
     }
@@ -128,47 +128,47 @@ impl<M> Ctx<M> {
         self.calls.push((Call::Device(device), None));
     }
 
-    /// Ouvre l'appareil photo.
+    /// Opens the camera.
     pub fn take_photo(&mut self, reply: impl FnOnce(Result<Photo, device::Error>) -> M + 'static) {
         self.ask(Device::TakePhoto, |r| reply(device::result(r)));
     }
 
-    /// Laisse choisir une photo déjà prise.
+    /// Lets the user pick an existing photo.
     pub fn pick_photo(&mut self, reply: impl FnOnce(Result<Photo, device::Error>) -> M + 'static) {
         self.ask(Device::PickPhoto, |r| reply(device::result(r)));
     }
 
-    /// Laisse choisir une vidéo.
+    /// Lets the user pick a video.
     pub fn pick_video(&mut self, reply: impl FnOnce(Result<Media, device::Error>) -> M + 'static) {
         self.ask(Device::PickVideo, |r| reply(device::result(r)));
     }
 
-    /// Laisse choisir un document : un PDF, un tableau, une archive…
+    /// Lets the user pick a document: a PDF, a spreadsheet, an archive…
     pub fn pick_file(&mut self, reply: impl FnOnce(Result<Media, device::Error>) -> M + 'static) {
         self.ask(Device::PickFile, |r| reply(device::result(r)));
     }
 
-    /// Commence à enregistrer le micro. Il faut `permissions = ["micro"]` dans Cargo.toml.
+    /// Starts recording the microphone. Needs `permissions = ["microphone"]` in Cargo.toml.
     pub fn record(&mut self, reply: impl FnOnce(Result<(), device::Error>) -> M + 'static) {
         self.ask(Device::Record, |r| reply(device::result(r)));
     }
 
-    /// Termine l'enregistrement et donne le son.
+    /// Ends the recording and gives the sound.
     pub fn stop_recording(&mut self, reply: impl FnOnce(Result<Media, device::Error>) -> M + 'static) {
         self.ask(Device::StopRecord, |r| reply(device::result(r)));
     }
 
-    /// Abandonne l'enregistrement.
+    /// Drops the recording.
     pub fn cancel_recording(&mut self) {
         self.tell(Device::CancelRecord);
     }
 
-    /// Efface une photo gardée par l'application.
+    /// Deletes a photo kept by the app.
     pub fn delete_photo(&mut self, photo: &Photo) {
         self.tell(Device::DeletePhoto(photo.clone()));
     }
 
-    /// Affiche une notification. Il faut `permissions = ["notifications"]` dans Cargo.toml.
+    /// Shows a notification. Needs `permissions = ["notifications"]` in Cargo.toml.
     pub fn notify(
         &mut self,
         notification: Notification,
@@ -177,15 +177,15 @@ impl<M> Ctx<M> {
         self.ask(Device::Notify(notification), |r| reply(device::result(r)));
     }
 
-    /// Annule une notification prévue, ou retire celle qui est affichée.
+    /// Cancels a scheduled notification, or removes the one on screen.
     pub fn cancel_notification(&mut self, id: u32) {
         self.tell(Device::CancelNotification(id));
     }
 
-    /// Demande l'accord pour les notifications envoyées par un serveur, même quand la page est fermée.
-    /// `key` est la clé publique VAPID du serveur. La réponse est l'abonnement, en JSON, à donner au serveur.
-    /// À appeler après un appui sur un bouton. Disponible sur le web seulement ; sur iPhone, la page
-    /// doit d'abord être ajoutée à l'écran d'accueil.
+    /// Asks permission for notifications sent by a server, even when the page is closed.
+    /// `key` is the server's public VAPID key. The answer is the subscription, in JSON, to give to the server.
+    /// Call it after a tap on a button. Only available on the web; on iPhone, the page
+    /// must first be added to the Home Screen.
     pub fn subscribe_push(
         &mut self,
         key: impl Into<String>,
@@ -194,32 +194,32 @@ impl<M> Ctx<M> {
         self.ask(Device::SubscribePush(key.into()), |r| reply(device::result(r)));
     }
 
-    /// Demande la position. Il faut `permissions = ["position"]` dans Cargo.toml.
+    /// Asks for the location. Needs `permissions = ["location"]` in Cargo.toml.
     pub fn locate(&mut self, reply: impl FnOnce(Result<Position, device::Error>) -> M + 'static) {
         self.ask(Device::Locate, |r| reply(device::result(r)));
     }
 
-    /// Ouvre le menu de partage du téléphone.
+    /// Opens the share menu of the phone.
     pub fn share(&mut self, text: impl Into<String>) {
         self.tell(Device::Share(text.into()));
     }
 
-    /// Ouvre un site (`https:`) ou un lieu (`geo:`).
+    /// Opens a website (`https:`) or a place (`geo:`).
     pub fn open(&mut self, url: impl Into<String>) {
         self.tell(Device::Open(url.into()));
     }
 
-    /// Ouvre le téléphone avec ce numéro. L'utilisateur lance l'appel lui-même.
+    /// Opens the phone app with this number. The user starts the call.
     pub fn call(&mut self, number: &str) {
         self.tell(Device::Open(format!("tel:{}", device::encode(number))));
     }
 
-    /// Prépare un SMS. L'utilisateur l'envoie lui-même.
+    /// Prepares an SMS. The user sends it.
     pub fn sms(&mut self, number: &str, text: &str) {
         self.tell(Device::Open(format!("sms:{}?body={}", device::encode(number), device::encode(text))));
     }
 
-    /// Prépare un e-mail. L'utilisateur l'envoie lui-même.
+    /// Prepares an email. The user sends it.
     pub fn email(&mut self, address: &str, subject: &str, body: &str) {
         self.tell(Device::Open(format!(
             "mailto:{address}?subject={}&body={}",
@@ -228,17 +228,17 @@ impl<M> Ctx<M> {
         )));
     }
 
-    /// Copie un texte.
+    /// Copies a text.
     pub fn copy(&mut self, text: impl Into<String>) {
         self.tell(Device::Copy(text.into()));
     }
 
-    /// Fait une petite vibration.
+    /// Vibrates briefly.
     pub fn vibrate(&mut self) {
         self.tell(Device::Vibrate);
     }
 
-    /// Renvoie ce message plus tard, tant que l'application est ouverte.
+    /// Sends this message later, as long as the app is open.
     pub fn after(&mut self, milliseconds: u32, msg: M)
     where
         M: 'static,
@@ -246,8 +246,8 @@ impl<M> Ctx<M> {
         self.ask(Device::Wait(milliseconds), |_| msg);
     }
 
-    /// Ouvre une connexion en temps réel (`wss://…`). `name` la distingue des autres :
-    /// une nouvelle connexion du même nom remplace l'ancienne.
+    /// Opens a real-time connection (`wss://…`). `name` tells it apart from others:
+    /// a new connection with the same name replaces the old one.
     pub fn connect(
         &mut self,
         name: &str,
@@ -258,49 +258,49 @@ impl<M> Ctx<M> {
         self.tell(Device::Connect { name: name.to_string(), url: url.into() });
     }
 
-    /// Envoie une valeur en JSON sur une connexion ouverte. Elle est perdue si la connexion est coupée.
+    /// Sends a value as JSON on an open connection. It is lost if the connection is cut.
     pub fn emit(&mut self, name: &str, value: &impl serde::Serialize) {
-        let text = serde_json::to_string(value).expect("valeur impossible à écrire en JSON");
+        let text = serde_json::to_string(value).expect("this value cannot be written as JSON");
         self.tell(Device::Emit { name: name.to_string(), text });
     }
 
-    /// Envoie un texte tel quel, pour un serveur qui a ses propres règles (Socket.IO, par exemple).
+    /// Sends a text as is, for a server with its own rules (Socket.IO, for example).
     pub fn emit_text(&mut self, name: &str, text: impl Into<String>) {
         self.tell(Device::Emit { name: name.to_string(), text: text.into() });
     }
 
-    /// Ferme une connexion. Plus aucun événement n'arrive ensuite.
+    /// Closes a connection. No more events arrive after that.
     pub fn disconnect(&mut self, name: &str) {
         self.listeners.remove(name);
         self.tell(Device::Disconnect(name.to_string()));
     }
 
-    /// Pour les tests : simule un événement sur une connexion.
+    /// For tests: simulates an event on a connection.
     pub fn event(&self, name: &str, event: live::Event) -> M {
         self.listeners[name](event)
     }
 
-    /// Pour les tests : retire la première requête Internet et y répond.
+    /// For tests: takes the first Internet request and answers it.
     pub fn answer(&mut self, response: Response) -> (Request, M) {
         let place = self.calls.iter().position(|(call, _)| matches!(call, Call::Http(_)));
-        match self.calls.remove(place.expect("aucune requête Internet")) {
+        match self.calls.remove(place.expect("no Internet request")) {
             (Call::Http(request), Some(reply)) => (request, reply(response)),
             _ => unreachable!(),
         }
     }
 
-    /// Pour les tests : retire la première demande faite au téléphone. Le message est `None`
-    /// si l'application n'attend pas de réponse.
+    /// For tests: takes the first request made to the phone. The message is `None`
+    /// if the app expects no answer.
     pub fn answer_device(&mut self, response: Response) -> (Device, Option<M>) {
         let place = self.calls.iter().position(|(call, _)| matches!(call, Call::Device(_)));
-        match self.calls.remove(place.expect("aucune demande au téléphone")) {
+        match self.calls.remove(place.expect("no request to the phone")) {
             (Call::Device(device), reply) => (device, reply.map(|r| r(response))),
             _ => unreachable!(),
         }
     }
 }
 
-/// Une couleur, écrite comme sur le web : `Color(0xffc91f)`.
+/// A colour, written as on the web: `Color(0xffc91f)`.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Color(pub u32);
 
@@ -313,10 +313,10 @@ impl Color {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Palette {
     pub background: Color,
-    /// Fond des champs et des lignes de liste.
+    /// Background of fields and list rows.
     pub surface: Color,
     pub text: Color,
-    /// Fond des boutons mis en avant.
+    /// Background of primary buttons.
     pub accent: Color,
     pub on_accent: Color,
 }
@@ -328,31 +328,31 @@ pub enum Font {
     Mono,
 }
 
-/// L'allure générale d'une application. Tout est à `false` par défaut.
+/// The overall look of an app. Everything is `false` by default.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Look {
-    /// Boutons en pilule.
+    /// Pill-shaped buttons.
     pub pill: bool,
-    /// Menu flottant et en-tête en verre dépoli : le contenu défile derrière.
+    /// Floating menu and frosted glass header: the content scrolls behind.
     pub glass: bool,
-    /// Fines bordures à la place des ombres.
+    /// Thin borders instead of shadows.
     pub outline: bool,
-    /// Textes et espaces plus petits, pour montrer plus de contenu.
+    /// Smaller text and spacing, to show more content.
     pub compact: bool,
-    /// La police du téléphone à la place de Figtree.
+    /// The phone's own font instead of Figtree.
     pub system_font: bool,
-    /// Force le mode sombre ou le mode clair. `None` suit le réglage du téléphone.
+    /// Forces dark or light mode. `None` follows the phone.
     pub dark: Option<bool>,
-    /// Le fond et le texte des boutons principaux. `None` prend la couleur d'accent du thème.
+    /// Background and text of the main buttons. `None` uses the accent colour of the theme.
     pub button: Option<(Color, Color)>,
 }
 
-/// Le téléphone choisit `light` ou `dark` selon son réglage.
+/// The phone chooses `light` or `dark` from its settings.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Theme {
     pub light: Palette,
     pub dark: Palette,
-    /// Arrondi des boutons, de 0 (carré) à 30 (pilule).
+    /// Corner radius of buttons, from 0 (square) to 30 (pill).
     pub radius: u8,
     pub font: Font,
 }
@@ -385,7 +385,7 @@ pub enum Widget<M> {
     Row(Vec<Widget<M>>),
     Text { value: String, style: Style, center: bool },
     Button { label: String, primary: bool, on_click: Option<M> },
-    /// Champ de saisie : `on_input` reçoit tout le texte à chaque frappe.
+    /// Text field: `on_input` receives the whole text at each keystroke.
     TextField {
         label: String,
         value: String,
@@ -396,11 +396,11 @@ pub enum Widget<M> {
         on_input: Option<fn(String) -> M>,
         on_submit: Option<M>,
     },
-    /// Liste d'éléments, faits avec `item`.
+    /// List of rows made with `item`.
     List(Vec<Widget<M>>),
-    /// Ligne de liste : une case à cocher et un titre qu'on peut toucher.
+    /// List row: a checkbox and a title that can be tapped.
     Item { title: String, checked: bool, on_toggle: Option<M>, on_click: Option<M> },
-    /// Écran avec une barre de titre et, si besoin, un bouton de retour.
+    /// Screen with a title bar and, if needed, a back button.
     Screen {
         title: String,
         subtitle: String,
@@ -413,50 +413,50 @@ pub enum Widget<M> {
         dialog: Option<Dialog<M>>,
         stick: bool,
     },
-    /// Bloc sur fond coloré, qu'on peut rendre cliquable.
+    /// Block on a coloured background, which can be tapped.
     Card { children: Vec<Widget<M>>, primary: bool, on_click: Option<M> },
-    /// Grille à deux colonnes.
+    /// Two-column grid.
     Grid(Vec<Widget<M>>),
-    /// Illustration, sur un fond de couleur ou non. Sans `size`, elle prend la largeur.
+    /// Illustration, with or without a coloured background. Without `size`, it takes the full width.
     Picture { art: Art, background: Option<Color>, height: u16, size: Option<u16> },
-    /// Photo prise ou choisie avec `Ctx`.
+    /// Photo taken or picked with `Ctx`.
     Photo { id: String, height: u16, size: Option<u16>, whole: bool, on_click: Option<M> },
-    /// Lecteur de son.
+    /// Sound player.
     Audio { src: String, seconds: u32 },
-    /// Lecteur de vidéo.
+    /// Video player.
     Video { src: String, height: u16 },
-    /// Carte centrée sur un lieu.
+    /// Map centred on a place.
     Map { latitude: f64, longitude: f64, height: u16, on_click: Option<M> },
-    /// Carte avec plusieurs points, qu'on déplace du doigt.
+    /// Map with several points, moved with a finger.
     PinMap { pins: Vec<Pin<M>>, height: u16 },
-    /// Boutons de filtre, sur une ligne qui défile.
+    /// Filter buttons, on a scrolling row.
     Chips(Vec<Chip<M>>),
-    /// Quantité avec moins et plus. Garde sa taille dans une ligne.
+    /// Quantity with minus and plus. Keeps its size in a row.
     Stepper { value: u32, on_less: Option<M>, on_more: Option<M> },
-    /// Un libellé à gauche et une valeur à droite.
+    /// A label on the left and a value on the right.
     Pair { label: String, value: String, strong: bool },
     Divider,
-    /// Indicateur d'attente, par exemple pendant une requête.
+    /// Waiting indicator, for example during a request.
     Loading,
-    /// Petite étiquette d'état.
+    /// Small status label.
     Tag(String),
-    /// Bouton rond avec une icône.
+    /// Round button with an icon.
     IconButton { icon: Icon, label: String, primary: bool, on_click: Option<M> },
-    /// Message d'une conversation, à droite s'il est de l'utilisateur.
+    /// Message in a conversation, on the right when it comes from the user.
     Bubble { text: String, children: Vec<Widget<M>>, mine: bool, at: Option<i64>, status: u8 },
-    /// Heure ou date, dans le fuseau du téléphone.
+    /// Time or date, in the phone's time zone.
     Time(i64),
-    /// Rond avec les initiales d'une personne.
+    /// Circle with a person's initials.
     Avatar(String),
-    /// Ligne de menu avec une icône.
+    /// Menu row with an icon.
     MenuItem { icon: Icon, label: String, detail: String, on_click: Option<M> },
-    /// Réglage avec un interrupteur.
+    /// Setting with a switch.
     Switch { label: String, checked: bool, on_toggle: Option<M> },
-    /// Case à cocher avec son texte.
+    /// Checkbox with its text.
     Checkbox { label: String, checked: bool, on_toggle: Option<M> },
-    /// Curseur entre deux nombres.
+    /// Slider between two numbers.
     Slider { label: String, value: f64, min: f64, max: f64, step: f64, unit: String, on_change: Option<fn(f64) -> M> },
-    /// Un choix dans une liste qui s'ouvre.
+    /// One choice from a list that opens.
     Select {
         label: String,
         options: Vec<String>,
@@ -464,27 +464,27 @@ pub enum Widget<M> {
         placeholder: String,
         on_select: Option<fn(usize) -> M>,
     },
-    /// Date (`2026-12-25`) ou heure (`14:30`), choisie avec le calendrier ou l'horloge du téléphone.
+    /// Date (`2026-12-25`) or time (`14:30`), picked with the phone's calendar or clock.
     DateField { label: String, value: String, placeholder: String, clock: bool, on_input: Option<fn(String) -> M> },
-    /// Barre d'avancement, de 0 à 1.
+    /// Progress bar, from 0 to 1.
     Progress(f64),
-    /// Contenu qui s'ouvre et se referme en douceur.
+    /// Content that opens and closes smoothly.
     Reveal { visible: bool, children: Vec<Widget<M>> },
-    /// Rangée qui défile sur le côté. Chaque composant a la largeur `width`.
+    /// Row that scrolls sideways. Each component is `width` wide.
     Strip { width: u16, children: Vec<Widget<M>> },
-    /// Grande barre qui ouvre une recherche.
+    /// Large bar that opens a search.
     SearchBar { label: String, detail: String, on_click: Option<M> },
-    /// Des vidéos en plein écran, qu'on fait défiler du doigt.
+    /// Full-screen videos, browsed with a finger.
     Reels(Vec<Reel<M>>),
-    /// Composant entièrement décrit par ses réglages.
+    /// Component fully described by its settings.
     Kind(&'static str),
-    /// Composant avec un réglage de plus.
+    /// Component with one more setting.
     With { extra: Extra<M>, child: Box<Widget<M>> },
-    /// Composant qui arrive avec une animation.
+    /// Component that arrives with an animation.
     Animated { animation: Animation, child: Box<Widget<M>> },
 }
 
-/// Un réglage ajouté à un composant par `small`, `ratio`, `favorite`…
+/// A setting added to a component by `small`, `ratio`, `favorite`…
 pub enum Extra<M> {
     Flag(&'static str),
     Number(&'static str, f64),
@@ -493,18 +493,18 @@ pub enum Extra<M> {
     Nodes(&'static str, Vec<Widget<M>>),
 }
 
-/// L'arrivée d'un composant à l'écran, avec `animate`.
+/// How a component arrives on screen, with `animate`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Animation {
-    /// Apparaît doucement.
+    /// Fades in.
     Fade,
-    /// Monte en apparaissant.
+    /// Rises while fading in.
     Rise,
-    /// Grandit en apparaissant.
+    /// Grows while fading in.
     Zoom,
 }
 
-/// Une question posée par-dessus l'écran.
+/// A question asked on top of the screen.
 pub struct Dialog<M> {
     title: String,
     text: String,
@@ -512,7 +512,7 @@ pub struct Dialog<M> {
     cancel: (String, M),
 }
 
-/// Une question avec deux réponses. Le retour en arrière compte comme `cancel`.
+/// A question with two answers. Going back counts as `cancel`.
 pub fn dialog<M>(
     title: impl ToString,
     text: impl ToString,
@@ -527,7 +527,7 @@ pub fn dialog<M>(
     }
 }
 
-/// Un filtre de `chips`.
+/// A filter of `chips`.
 pub struct Chip<M> {
     label: String,
     selected: bool,
@@ -546,14 +546,14 @@ pub fn chip<M>(label: impl ToString, selected: bool, on_click: M) -> Chip<M> {
     Chip { label: label.to_string(), selected, icon: None, on_click }
 }
 
-/// Le bouton à droite du titre d'un écran.
+/// The button on the right of a screen's title.
 pub struct Action<M> {
     icon: Icon,
     label: String,
     on_click: M,
 }
 
-/// Un onglet de la barre de navigation, en bas d'un écran.
+/// A tab of the navigation bar, at the bottom of a screen.
 pub struct Tab<M> {
     label: String,
     icon: Icon,
@@ -563,7 +563,7 @@ pub struct Tab<M> {
 }
 
 impl<M> Tab<M> {
-    /// Petit nombre affiché sur l'icône. Zéro : rien.
+    /// Small number shown on the icon. Zero: nothing.
     pub fn badge(mut self, count: u32) -> Self {
         self.badge = count;
         self
@@ -596,12 +596,12 @@ pub enum Icon {
     Video,
     Place,
     Close,
-    /// Un tracé SVG de 24 sur 24. S'il commence par `~`, il est dessiné au trait, comme les icônes Lucide.
+    /// A 24 by 24 SVG path. If it starts with `~`, it is drawn as an outline, like Lucide icons.
     Path(&'static str),
 }
 
 impl Icon {
-    /// Tracés de Material Icons (Google, licence Apache 2.0), sur 24 × 24.
+    /// Material Icons paths (Google, Apache 2.0 license), on 24 × 24.
     fn path(self) -> &'static str {
         match self {
             Icon::Home => "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
@@ -707,22 +707,22 @@ pub fn photo<M>(photo: &Photo) -> Widget<M> {
     photo_at(&photo.id)
 }
 
-/// Une photo prise sur Internet (`https://…`).
+/// A photo from the Internet (`https://…`).
 pub fn photo_at<M>(url: impl Into<String>) -> Widget<M> {
     Widget::Photo { id: url.into(), height: 220, size: None, whole: false, on_click: None }
 }
 
-/// Un son : une adresse Internet, ou l'`id` d'un `Media`. `seconds` peut valoir zéro si on ne sait pas.
+/// A sound: an Internet address, or the `id` of a `Media`. `seconds` can be zero if unknown.
 pub fn audio<M>(src: impl Into<String>, seconds: u32) -> Widget<M> {
     Widget::Audio { src: src.into(), seconds }
 }
 
-/// Une vidéo : une adresse Internet, ou l'`id` d'un `Media`.
+/// A video: an Internet address, or the `id` of a `Media`.
 pub fn video<M>(src: impl Into<String>) -> Widget<M> {
     Widget::Video { src: src.into(), height: 220 }
 }
 
-/// Une carte avec un repère. Il faut Internet pour l'afficher.
+/// A map with a marker. Needs the Internet.
 pub fn map<M>(latitude: f64, longitude: f64) -> Widget<M> {
     Widget::Map { latitude, longitude, height: 200, on_click: None }
 }
@@ -751,7 +751,7 @@ pub fn tag<M>(label: impl ToString) -> Widget<M> {
     Widget::Tag(label.to_string())
 }
 
-/// `label` sert aux lecteurs d'écran.
+/// `label` is for screen readers.
 pub fn icon_button<M>(icon: Icon, label: impl ToString) -> Widget<M> {
     Widget::IconButton { icon, label: label.to_string(), primary: false, on_click: None }
 }
@@ -760,7 +760,7 @@ pub fn bubble<M>(text: impl ToString, mine: bool) -> Widget<M> {
     Widget::Bubble { text: text.to_string(), children: Vec::new(), mine, at: None, status: 0 }
 }
 
-/// `at` compte les secondes depuis 1970 (heure Unix).
+/// `at` counts the seconds since 1970 (Unix time).
 pub fn time<M>(at: i64) -> Widget<M> {
     Widget::Time(at)
 }
@@ -778,18 +778,18 @@ pub fn switch<M>(label: impl ToString, checked: bool) -> Widget<M> {
     Widget::Switch { label: label.to_string(), checked, on_toggle: None }
 }
 
-/// Toute la ligne se touche. Pour une tâche qu'on peut aussi ouvrir, prends `item`.
+/// The whole row can be tapped. For a task that also opens, use `item`.
 pub fn checkbox<M>(label: impl ToString, checked: bool) -> Widget<M> {
     Widget::Checkbox { label: label.to_string(), checked, on_toggle: None }
 }
 
-/// Avance de 1 en 1, sauf si `step` dit autre chose.
+/// Moves by 1, unless `step` says otherwise.
 pub fn slider<M>(label: impl ToString, value: f64, range: std::ops::RangeInclusive<f64>) -> Widget<M> {
     let (min, max) = range.into_inner();
     Widget::Slider { label: label.to_string(), value, min, max, step: 1.0, unit: String::new(), on_change: None }
 }
 
-/// `selected` est le numéro du choix, à partir de 0.
+/// `selected` is the number of the choice, starting at 0.
 pub fn select<M, T: ToString>(
     label: impl ToString,
     options: impl IntoIterator<Item = T>,
@@ -804,43 +804,43 @@ pub fn select<M, T: ToString>(
     }
 }
 
-/// `value` s'écrit `2026-12-25`. Vide : rien n'est encore choisi.
+/// `value` is written `2026-12-25`. Empty: nothing chosen yet.
 pub fn date_field<M>(label: impl ToString, value: impl ToString) -> Widget<M> {
     let placeholder = "Choisir une date".into();
     Widget::DateField { label: label.to_string(), value: value.to_string(), placeholder, clock: false, on_input: None }
 }
 
-/// `value` s'écrit `14:30`. Vide : rien n'est encore choisi.
+/// `value` is written `14:30`. Empty: nothing chosen yet.
 pub fn time_field<M>(label: impl ToString, value: impl ToString) -> Widget<M> {
     let placeholder = "Choisir une heure".into();
     Widget::DateField { label: label.to_string(), value: value.to_string(), placeholder, clock: true, on_input: None }
 }
 
-/// `done` va de 0.0 à 1.0.
+/// `done` goes from 0.0 to 1.0.
 pub fn progress<M>(done: f64) -> Widget<M> {
     Widget::Progress(done)
 }
 
-/// Garde `reveal` dans la vue même fermé : c'est ce qui permet de l'animer.
+/// Keep `reveal` in the view even when closed: that is what makes the animation possible.
 pub fn reveal<M>(visible: bool, children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
     Widget::Reveal { visible, children: children.into() }
 }
 
-/// Des composants les uns après les autres, qui passent à la ligne quand la place manque.
+/// Components one after another, wrapping to the next line when space runs out.
 pub fn wrap<M>(children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
     Widget::Kind("wrap").extra(Extra::Nodes("children", children.into()))
 }
 
-/// Grande couverture d'un profil, d'un bord à l'autre, avec une photo ronde posée à cheval dessus.
-/// Sans photo, la première lettre de `name`.
+/// Large profile cover, edge to edge, with a round photo overlapping it.
+/// Without a photo, the first letter of `name`.
 pub fn banner<M>(cover: Option<&str>, photo: Option<&str>, name: impl ToString) -> Widget<M> {
     let banner = Widget::Kind("banner").extra(Extra::Text("name", name.to_string()));
     let banner = if let Some(c) = cover { banner.extra(Extra::Text("cover", c.into())) } else { banner };
     if let Some(p) = photo { banner.extra(Extra::Text("photo", p.into())) } else { banner }
 }
 
-/// De petites photos rondes qui se chevauchent, puis un texte : « avec Awa et 2 autres ».
-/// Chaque personne est donnée par sa photo et son nom.
+/// Small overlapping round photos, then a text: "with Awa and 2 others".
+/// Each person is given by their photo and name.
 pub fn people<M>(people: impl IntoIterator<Item = (Option<String>, String)>, text: impl ToString) -> Widget<M> {
     let face = |(photo, name): (Option<String>, String)| {
         let face = Widget::Kind("face").extra(Extra::Text("name", name));
@@ -850,22 +850,22 @@ pub fn people<M>(people: impl IntoIterator<Item = (Option<String>, String)>, tex
     Widget::Kind("people").extra(Extra::Text("value", text.to_string())).extra(Extra::Nodes("children", faces))
 }
 
-/// L'aspect d'un jour de `calendar`.
+/// The look of a day in `calendar`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DayLook {
-    /// Mis en avant : le jour est libre.
+    /// Highlighted: the day is free.
     Free,
     /// Normal.
     Plain,
-    /// Barré : on ne peut pas le choisir.
+    /// Crossed out: it cannot be chosen.
     Closed,
-    /// Grisé, comme un jour passé.
+    /// Greyed out, like a past day.
     Past,
     Selected,
 }
 
-/// Un mois en grille. `offset` est le nombre de cases vides avant le 1er : 0 si le mois commence un lundi.
-/// Un jour sans message ne se touche pas.
+/// A month as a grid. `offset` is the number of empty cells before the 1st: 0 if the month starts on a Monday.
+/// A day without a message cannot be tapped.
 pub fn calendar<M>(title: impl ToString, offset: u8, days: impl IntoIterator<Item = (DayLook, Option<M>)>) -> Widget<M> {
     let day = |(look, msg): (DayLook, Option<M>)| {
         let name = match look {
@@ -884,7 +884,7 @@ pub fn calendar<M>(title: impl ToString, offset: u8, days: impl IntoIterator<Ite
         .extra(Extra::Nodes("children", days.into_iter().map(day).collect()))
 }
 
-/// Une courbe, du plus ancien au plus récent. `from` et `to` s'écrivent aux deux bouts.
+/// A curve, from oldest to newest. `from` and `to` are written at both ends.
 pub fn curve<M>(values: impl IntoIterator<Item = f64>, from: impl ToString, to: impl ToString) -> Widget<M> {
     let values: Vec<String> = values.into_iter().map(|v| if v.is_finite() { v } else { 0.0 }.to_string()).collect();
     Widget::Kind("curve")
@@ -893,8 +893,8 @@ pub fn curve<M>(values: impl IntoIterator<Item = f64>, from: impl ToString, to: 
         .extra(Extra::Text("to", to.to_string()))
 }
 
-/// Une story, sur tout l'écran : la `index`-ième d'une suite de `count`. Seule dans un écran.
-/// Toucher à droite ou à gauche envoie `next` ou `previous`. La barre du haut se remplit en `seconds`.
+/// A story, on the whole screen: number `index` in a series of `count`. Alone in a screen.
+/// Tapping the right or the left sends `next` or `previous`. The bar at the top fills up in `seconds`.
 pub struct StoryPage<M> {
     pub count: usize,
     pub index: usize,
@@ -902,7 +902,7 @@ pub struct StoryPage<M> {
     pub photo: Option<String>,
     pub video: Option<String>,
     pub text: String,
-    /// Le fond, quand il n'y a que du texte.
+    /// The background, when there is only text.
     pub background: Color,
     pub next: M,
     pub previous: M,
@@ -925,7 +925,7 @@ pub fn story<M>(s: StoryPage<M>) -> Widget<M> {
     if let Some(v) = s.video { story.extra(Extra::Text("video", v)) } else { story }
 }
 
-/// Un point de `pin_map`.
+/// A point of `pin_map`.
 pub struct Pin<M> {
     latitude: f64,
     longitude: f64,
@@ -934,18 +934,18 @@ pub struct Pin<M> {
     on_click: M,
 }
 
-/// Un point sur la carte, avec un nom. `selected` le met en avant.
+/// A point on the map, with a name. `selected` highlights it.
 pub fn pin<M>(latitude: f64, longitude: f64, label: impl ToString, selected: bool, msg: M) -> Pin<M> {
     Pin { latitude, longitude, label: label.to_string(), selected, on_click: msg }
 }
 
-/// Une carte qu'on déplace et qu'on agrandit du doigt, avec plusieurs points.
-/// Elle s'ouvre assez large pour tous les montrer. Il faut Internet.
+/// A map moved and zoomed with the fingers, with several points.
+/// It opens wide enough to show them all. Needs the Internet.
 pub fn pin_map<M>(pins: impl Into<Vec<Pin<M>>>) -> Widget<M> {
     Widget::PinMap { pins: pins.into(), height: 420 }
 }
 
-/// L'heure qu'il est, en secondes depuis 1970, comme `time` et `bubble` l'attendent.
+/// The current time, in seconds since 1970, as `time` and `bubble` expect it.
 pub fn now() -> i64 {
     #[cfg(target_arch = "wasm32")]
     return CLOCK.load(std::sync::atomic::Ordering::Relaxed);
@@ -953,11 +953,11 @@ pub fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
-/// Dans un navigateur, c'est la page qui donne l'heure.
+/// In a browser, the page gives the time.
 #[doc(hidden)]
 pub static CLOCK: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 
-/// Une vidéo de `reels`.
+/// A video of `reels`.
 pub struct Reel<M> {
     src: String,
     children: Vec<Widget<M>>,
@@ -966,19 +966,19 @@ pub struct Reel<M> {
 }
 
 impl<M> Reel<M> {
-    /// Ce qui s'écrit en bas de la vidéo : l'auteur, la description.
+    /// What is written at the bottom of the video: the author, the description.
     pub fn with(mut self, children: impl Into<Vec<Widget<M>>>) -> Self {
         self.children = children.into();
         self
     }
 
-    /// Envoie `msg` quand on touche la vidéo deux fois de suite.
+    /// Sends `msg` when the video is tapped twice in a row.
     pub fn on_double(mut self, msg: M) -> Self {
         self.double = Some(msg);
         self
     }
 
-    /// Un bouton à droite. `active` le colore, pour un cœur déjà touché par exemple.
+    /// A button on the right. `active` colours it, for a heart already tapped for example.
     pub fn action(mut self, icon: Icon, label: impl ToString, active: bool, msg: M) -> Self {
         self.actions.push((Action { icon, label: label.to_string(), on_click: msg }, active));
         self
@@ -989,110 +989,110 @@ pub fn reel<M>(src: impl Into<String>) -> Reel<M> {
     Reel { src: src.into(), children: Vec::new(), actions: Vec::new(), double: None }
 }
 
-/// Des vidéos en plein écran. À mettre seul dans un écran, sous des onglets si tu veux.
+/// Full-screen videos. Use it alone in a screen, under tabs if you like.
 pub fn reels<M>(items: impl Into<Vec<Reel<M>>>) -> Widget<M> {
     Widget::Reels(items.into())
 }
 
-/// Rangée qui défile sur le côté, comme des affiches de films. `width` est la largeur de chaque composant.
+/// Row that scrolls sideways, like film posters. `width` is the width of each component.
 pub fn strip<M>(width: u16, children: impl Into<Vec<Widget<M>>>) -> Widget<M> {
     Widget::Strip { width, children: children.into() }
 }
 
-/// Grande barre de recherche : un appui ouvre ta page de recherche.
+/// Large search bar: a tap opens your search page.
 pub fn search_bar<M>(label: impl ToString, detail: impl ToString) -> Widget<M> {
     Widget::SearchBar { label: label.to_string(), detail: detail.to_string(), on_click: None }
 }
 
-/// Ces réglages se mettent en dernier, comme `animate`.
+/// These settings come last, like `animate`.
 impl<M> Widget<M> {
     fn extra(self, extra: Extra<M>) -> Self {
         Widget::With { extra, child: Box::new(self) }
     }
 
-    /// Bouton de la largeur de son texte, dans une ligne ou un en-tête.
+    /// Button as wide as its text, in a row or a header.
     pub fn small(self) -> Self {
         self.extra(Extra::Flag("small"))
     }
 
-    /// Bouton sans fond ni bordure.
+    /// Button without background or border.
     pub fn plain(self) -> Self {
         self.extra(Extra::Flag("plain"))
     }
 
-    /// Bouton foncé, de la couleur du texte.
+    /// Dark button, in the text colour.
     pub fn solid(self) -> Self {
         self.extra(Extra::Flag("solid"))
     }
 
-    /// Photo ronde. À utiliser avec `size`.
+    /// Round photo. Use it with `size`.
     pub fn round(self) -> Self {
         self.extra(Extra::Flag("round"))
     }
 
-    /// Texte sur une seule ligne, coupé par « … ».
+    /// Text on a single line, cut with "…".
     pub fn one_line(self) -> Self {
         self.extra(Extra::Flag("one_line"))
     }
 
-    /// Texte coupé par « … » après ce nombre de lignes.
+    /// Text cut with "…" after this number of lines.
     pub fn max_lines(self, lines: u8) -> Self {
         self.extra(Extra::Number("max_lines", lines.into()))
     }
 
-    /// Texte suivi d'un badge, pour un compte vérifié.
+    /// Text followed by a badge, for a verified account.
     pub fn verified(self, on: bool) -> Self {
         if on { self.extra(Extra::Flag("verified")) } else { self }
     }
 
-    /// Plusieurs badges de couleur après un nom, quand il y a différentes sortes de comptes vérifiés.
+    /// Several coloured badges after a name, when there are different kinds of verified accounts.
     pub fn badges(self, colors: impl IntoIterator<Item = Color>) -> Self {
         let colors: Vec<String> = colors.into_iter().map(Color::hex).collect();
         if colors.is_empty() { self } else { self.extra(Extra::Text("badges", colors.join(","))) }
     }
 
-    /// La couleur d'un texte, d'une icône ou d'une étiquette.
+    /// The colour of a text, an icon or a tag.
     pub fn tint(self, color: Color) -> Self {
         self.extra(Extra::Text("tint", color.hex()))
     }
 
-    /// Texte ou icône de la couleur d'accent du thème, en clair comme en sombre.
+    /// Text or icon in the theme's accent colour, in light and dark mode.
     pub fn accent(self) -> Self {
         self.extra(Extra::Flag("accent"))
     }
 
-    /// `card` choisie parmi plusieurs : bordure et fond de la couleur d'accent.
+    /// `card` chosen among several: border and background in the accent colour.
     pub fn chosen(self) -> Self {
         self.extra(Extra::Flag("chosen"))
     }
 
-    /// Ce que montre une photo absente : la première lettre de ce nom.
+    /// What a missing photo shows: the first letter of this name.
     pub fn fallback(self, name: impl ToString) -> Self {
         self.extra(Extra::Text("fallback", name.to_string()))
     }
 
-    /// Un titre et un détail écrits en bas d'une photo.
+    /// A title and a detail written at the bottom of a photo.
     pub fn overlay(self, title: impl ToString, detail: impl ToString) -> Self {
         self.extra(Extra::Text("over", title.to_string())).extra(Extra::Text("over_detail", detail.to_string()))
     }
 
-    /// Un petit « + » au coin d'une photo ronde, pour en ajouter une.
+    /// A small "+" at the corner of a round photo, to add one.
     pub fn with_plus(self) -> Self {
         self.extra(Extra::Flag("plus"))
     }
 
-    /// Une petite image posée au milieu d'une `picture`, sur un fond blanc.
+    /// A small picture placed in the middle of a `picture`, on a white background.
     pub fn stamp(self, src: impl Into<String>) -> Self {
         self.extra(Extra::Text("stamp", src.into()))
     }
 
-    /// Le message auquel une `bubble` répond : son auteur et son début.
+    /// The message a `bubble` replies to: its author and its beginning.
     pub fn quote(self, name: impl ToString, text: impl ToString) -> Self {
         self.extra(Extra::Text("quote_name", name.to_string())).extra(Extra::Text("quote", text.to_string()))
     }
 
-    /// Dans un groupe, qui a écrit cette `bubble`. Son nom se montre sur la première d'une suite,
-    /// sa photo à côté de la dernière.
+    /// In a group, who wrote this `bubble`. The name shows on the first of a series,
+    /// the photo beside the last one.
     pub fn from(self, name: impl ToString, photo: Option<&str>, first: bool, last: bool) -> Self {
         let bubble = self.extra(Extra::Text("sender", name.to_string()));
         let bubble = if first { bubble } else { bubble.extra(Extra::Flag("sender_hidden")) };
@@ -1100,162 +1100,162 @@ impl<M> Widget<M> {
         if last { bubble.extra(Extra::Flag("sender_last")) } else { bubble }
     }
 
-    /// Une note avant l'heure d'une `bubble`, comme « modifié ».
+    /// A note before the time of a `bubble`, such as "edited".
     pub fn note(self, text: impl ToString) -> Self {
         self.extra(Extra::Text("note", text.to_string()))
     }
 
-    /// `bubble` entourée de la couleur d'accent : elle contient le mot cherché.
+    /// `bubble` outlined in the accent colour: it contains the searched word.
     pub fn highlight(self, on: bool) -> Self {
         if on { self.extra(Extra::Flag("highlight")) } else { self }
     }
 
-    /// `bubble` au texte pâle et penché, pour un message supprimé.
+    /// `bubble` with pale italic text, for a deleted message.
     pub fn faded(self) -> Self {
         self.extra(Extra::Flag("faded"))
     }
 
-    /// Dans une ligne, garde la largeur de son contenu au lieu de prendre la place.
+    /// In a row, keeps the width of its content instead of filling the space.
     pub fn fit(self) -> Self {
         self.extra(Extra::Flag("fit"))
     }
 
-    /// Nombre de colonnes d'une `grid`.
+    /// Number of columns of a `grid`.
     pub fn columns(self, count: u8) -> Self {
         self.extra(Extra::Number("columns", count.into()))
     }
 
-    /// `grid` aux images presque collées, comme une galerie.
+    /// `grid` with images almost touching, like a gallery.
     pub fn tight(self) -> Self {
         self.extra(Extra::Flag("tight"))
     }
 
-    /// Les flèches d'un `calendar`. Sans message, la flèche est éteinte.
+    /// The arrows of a `calendar`. Without a message, the arrow is off.
     pub fn arrows(self, previous: Option<M>, next: Option<M>) -> Self {
         let calendar = if let Some(p) = previous { self.extra(Extra::Send("previous", p)) } else { self };
         if let Some(n) = next { calendar.extra(Extra::Send("next", n)) } else { calendar }
     }
 
-    /// `bubble` ou photo : envoie `msg` quand on garde le doigt dessus.
+    /// `bubble` or photo: sends `msg` when it is pressed and held.
     pub fn on_long(self, msg: M) -> Self {
         self.extra(Extra::Send("long", msg))
     }
 
-    /// Texte qu'on retrouve en petites capitales espacées, au-dessus d'un titre.
+    /// Text in small spaced capitals, above a title.
     pub fn eyebrow(self) -> Self {
         self.extra(Extra::Flag("eyebrow"))
     }
 
-    /// `row` dont les composants s'alignent en haut, comme un commentaire à côté de sa photo.
+    /// `row` whose components align at the top, like a comment beside its photo.
     pub fn top(self) -> Self {
         self.extra(Extra::Flag("top"))
     }
 
-    /// Photo ronde entourée d'un anneau de couleur, comme une story pas encore vue.
+    /// Round photo inside a coloured ring, like a story not seen yet.
     pub fn ring(self, on: bool) -> Self {
         if on { self.extra(Extra::Flag("ring")) } else { self }
     }
 
-    /// Photo ou vidéo : envoie `msg` quand on la touche deux fois de suite.
+    /// Photo or video: sends `msg` when it is tapped twice in a row.
     pub fn on_double(self, msg: M) -> Self {
         self.extra(Extra::Send("double", msg))
     }
 
-    /// `loading` : envoie `msg` quand il apparaît à l'écran, pour charger la suite d'une liste.
+    /// `loading`: sends `msg` when it appears on screen, to load more of a list.
     pub fn on_seen(self, msg: M) -> Self {
         self.extra(Extra::Send("seen", msg))
     }
 
-    /// Écran : envoie `msg` quand on tire la page vers le bas, pour l'actualiser.
+    /// Screen: sends `msg` when the page is pulled down, to refresh it.
     pub fn on_refresh(self, msg: M) -> Self {
         self.extra(Extra::Send("refresh", msg))
     }
 
-    /// Petit message qui flotte en bas de l'écran. Retire-le avec `ctx.after`.
+    /// Short message that floats at the bottom of the screen. Remove it with `ctx.after`.
     pub fn notice(self, text: impl ToString) -> Self {
         self.extra(Extra::Text("notice", text.to_string()))
     }
 
-    /// Hauteur d'une photo par rapport à sa largeur : `ratio(4.0, 5.0)` pour une affiche.
+    /// Shape of a photo, width then height: `ratio(4.0, 5.0)` for a poster.
     pub fn ratio(self, width: f64, height: f64) -> Self {
         self.extra(Extra::Number("ratio", width / height))
     }
 
-    /// Petite étiquette posée sur une photo.
+    /// Small label placed on a photo.
     pub fn label(self, text: impl ToString) -> Self {
         self.extra(Extra::Text("badge", text.to_string()))
     }
 
-    /// Cœur posé sur une photo.
+    /// Heart placed on a photo.
     pub fn favorite(self, on: bool, msg: M) -> Self {
         let heart = self.extra(Extra::Send("heart", msg));
         if on { heart.extra(Extra::Flag("loved")) } else { heart }
     }
 
-    /// Carte dont les photos et les vidéos touchent les bords, comme une publication.
+    /// Card whose photos and videos touch the edges, like a post.
     pub fn flush(self) -> Self {
         self.extra(Extra::Flag("flush"))
     }
 
-    /// Carte sans fond ni cadre : elle garde son appui, et se pose à plat sur la page.
+    /// Card without background or frame: it can still be tapped, and lies flat on the page.
     pub fn flat(self) -> Self {
         self.extra(Extra::Flag("flat"))
     }
 
-    /// `chips` en onglets, avec un trait sous le choix. En premier dans un écran, ils restent en haut.
+    /// `chips` as tabs, with a line under the selected one. Placed first in a screen, they stay at the top.
     pub fn lines(self) -> Self {
         self.extra(Extra::Flag("lines"))
     }
 
-    /// `chips` qu'on change aussi en balayant la page vers la gauche ou la droite. Un seul par écran.
-    /// Les rangées qui défilent, les cartes et les images à faire glisser gardent leur propre geste.
+    /// `chips` that also change with a left or right swipe on the page. One per screen.
+    /// Scrolling rows, maps and image pagers keep their own gesture.
     pub fn swipe(self) -> Self {
         self.extra(Extra::Flag("swipe"))
     }
 
-    /// `strip` dont chaque composant prend toute la largeur, avec un compteur « 1/3 ».
+    /// `strip` whose components each take the full width, with a "1/3" counter.
     pub fn paged(self) -> Self {
         self.extra(Extra::Flag("paged"))
     }
 
-    /// Vidéo qui se lance toute seule, sans le son.
+    /// Video that starts by itself, without sound.
     pub fn quiet(self) -> Self {
         self.extra(Extra::Flag("quiet"))
     }
 
-    /// Texte écrit à côté d'un `icon_button`, comme un nombre de j'aime.
+    /// Text written beside an `icon_button`, such as a number of likes.
     pub fn count(self, text: impl ToString) -> Self {
         self.extra(Extra::Text("count", text.to_string()))
     }
 
-    /// Pastille rouge sur un `icon_button`. Zéro : rien.
+    /// Red dot with a number on an `icon_button`. Zero: nothing.
     pub fn dot(self, count: u64) -> Self {
         if count == 0 { self } else { self.extra(Extra::Text("dot", count.to_string())) }
     }
 
-    /// Colore un `icon_button`, pour un cœur déjà touché par exemple.
+    /// Colours an `icon_button`, for a heart already tapped for example.
     pub fn active(self, on: bool) -> Self {
         if on { self.extra(Extra::Flag("active")) } else { self }
     }
 
-    /// Bouton rond qui flotte en bas à droite d'un écran.
+    /// Round button that floats at the bottom right of a screen.
     pub fn floating(self, icon: Icon, label: impl ToString, msg: M) -> Self {
         self.extra(Extra::Nodes("floating", vec![icon_button(icon, label).primary().on_click(msg)]))
     }
 
-    /// Panneau qui monte du bas de l'écran. `close` est envoyé quand on touche à côté.
+    /// Panel that slides up from the bottom. `close` is sent when the user taps outside.
     pub fn sheet(self, children: impl Into<Vec<Widget<M>>>, close: M) -> Self {
         self.extra(Extra::Nodes("sheet", children.into())).extra(Extra::Send("sheet_close", close))
     }
 
-    /// Remplace le titre d'un écran par une ligne de composants : un logo et des boutons, par exemple.
+    /// Replaces the title of a screen with a row of components: a logo and buttons, for example.
     pub fn header(self, children: impl Into<Vec<Widget<M>>>) -> Self {
         self.extra(Extra::Nodes("header", children.into()))
     }
 }
 
 impl<M> Widget<M> {
-    /// Le composant lui-même, sous ses réglages : l'ordre des méthodes ne compte pas.
+    /// The component itself, under its settings: the order of the methods does not matter.
     fn inner(&mut self) -> &mut Self {
         match self {
             Widget::With { child, .. } | Widget::Animated { child, .. } => child.inner(),
@@ -1263,12 +1263,12 @@ impl<M> Widget<M> {
         }
     }
 
-    /// Fait arriver ce composant avec une animation.
+    /// Makes this component arrive with an animation.
     pub fn animate(self, animation: Animation) -> Self {
         Widget::Animated { animation, child: Box::new(self) }
     }
 
-    /// Écart entre deux valeurs d'un curseur.
+    /// Gap between two values of a slider.
     pub fn step(mut self, new: f64) -> Self {
         if let Widget::Slider { step, .. } = self.inner() {
             *step = new;
@@ -1276,7 +1276,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Unité affichée après la valeur d'un curseur.
+    /// Unit shown after the value of a slider.
     pub fn unit(mut self, new: impl ToString) -> Self {
         if let Widget::Slider { unit, .. } = self.inner() {
             *unit = new.to_string();
@@ -1284,7 +1284,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Reçoit la nouvelle valeur d'un curseur.
+    /// Receives the new value of a slider.
     pub fn on_change(mut self, make: fn(f64) -> M) -> Self {
         if let Widget::Slider { on_change, .. } = self.inner() {
             *on_change = Some(make);
@@ -1292,7 +1292,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Reçoit le numéro du choix dans un `select`.
+    /// Receives the number of the choice in a `select`.
     pub fn on_select(mut self, make: fn(usize) -> M) -> Self {
         if let Widget::Select { on_select, .. } = self.inner() {
             *on_select = Some(make);
@@ -1300,7 +1300,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Change le style d'un texte (sans effet sur les autres composants).
+    /// Changes the style of a text (no effect on other components).
     pub fn style(mut self, new: Style) -> Self {
         if let Widget::Text { style, .. } = self.inner() {
             *style = new;
@@ -1308,7 +1308,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Centre un texte.
+    /// Centres a text.
     pub fn center(mut self) -> Self {
         if let Widget::Text { center, .. } = self.inner() {
             *center = true;
@@ -1316,7 +1316,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Cache le texte d'un champ de saisie.
+    /// Hides what is typed in a text field.
     pub fn password(mut self) -> Self {
         if let Widget::TextField { password, .. } = self.inner() {
             *password = true;
@@ -1324,7 +1324,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Texte affiché dans un champ vide.
+    /// Text shown in an empty field.
     pub fn placeholder(mut self, text: impl ToString) -> Self {
         if let Widget::TextField { placeholder, .. }
         | Widget::Select { placeholder, .. }
@@ -1335,7 +1335,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Icône au début d'un champ de saisie, d'un bouton, d'un texte ou d'une étiquette.
+    /// Icon at the start of a text field, a button, a text or a tag.
     pub fn icon(mut self, new: Icon) -> Self {
         if let Widget::TextField { icon, .. } = self.inner() {
             *icon = Some(new);
@@ -1344,7 +1344,7 @@ impl<M> Widget<M> {
         self.extra(Extra::Text("icon", new.path().into()))
     }
 
-    /// Fond d'une illustration.
+    /// Background of an illustration.
     pub fn background(mut self, color: Color) -> Self {
         if let Widget::Picture { background, .. } = self.inner() {
             *background = Some(color);
@@ -1352,7 +1352,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Hauteur d'une illustration qui prend toute la largeur.
+    /// Height of an illustration that takes the full width.
     pub fn height(mut self, new: u16) -> Self {
         if let Widget::Picture { height, .. }
         | Widget::Photo { height, .. }
@@ -1365,7 +1365,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Illustration carrée de taille fixe, par exemple dans une ligne.
+    /// Square illustration of a fixed size, for example in a row.
     pub fn size(mut self, new: u16) -> Self {
         if let Widget::Picture { size, .. } | Widget::Photo { size, .. } = self.inner() {
             *size = Some(new);
@@ -1387,7 +1387,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Met en gras une ligne `pair`.
+    /// Makes a `pair` row bold.
     pub fn strong(mut self) -> Self {
         if let Widget::Pair { strong, .. } = self.inner() {
             *strong = true;
@@ -1395,7 +1395,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Phrase sous le titre d'un écran.
+    /// Sentence under the title of a screen.
     pub fn subtitle(mut self, text: impl ToString) -> Self {
         if let Widget::Screen { subtitle, .. } = self.inner() {
             *subtitle = text.to_string();
@@ -1403,7 +1403,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Grande couverture illustrée à la place de la barre de titre.
+    /// Large illustrated cover instead of the title bar.
     pub fn cover(mut self, art: Art) -> Self {
         if let Widget::Screen { cover, .. } = self.inner() {
             *cover = Some(art);
@@ -1411,7 +1411,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Bouton à droite du titre d'un écran. `label` sert aux lecteurs d'écran.
+    /// Button on the right of a screen's title. `label` is for screen readers.
     pub fn action(mut self, icon: Icon, label: impl ToString, msg: M) -> Self {
         if let Widget::Screen { action, .. } = self.inner() {
             *action = Some(Action { icon, label: label.to_string(), on_click: msg });
@@ -1419,7 +1419,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Zone qui reste visible en bas d'un écran.
+    /// Area that stays visible at the bottom of a screen.
     pub fn footer(mut self, new: impl Into<Vec<Widget<M>>>) -> Self {
         if let Widget::Screen { footer, .. } = self.inner() {
             *footer = new.into();
@@ -1427,7 +1427,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Heure d'un message (secondes depuis 1970).
+    /// Time of a message (seconds since 1970).
     pub fn at(mut self, time: i64) -> Self {
         if let Widget::Bubble { at, .. } = self.inner() {
             *at = Some(time);
@@ -1435,7 +1435,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Ajoute une photo, un son ou autre chose dans un message.
+    /// Adds a photo, a sound or anything else to a message.
     pub fn with(mut self, new: impl Into<Vec<Widget<M>>>) -> Self {
         if let Widget::Bubble { children, .. } = self.inner() {
             *children = new.into();
@@ -1443,7 +1443,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Coches d'un message : 1 envoyé, 2 reçu, 3 lu.
+    /// Ticks of a message: 1 sent, 2 received, 3 read.
     pub fn status(mut self, new: u8) -> Self {
         if let Widget::Bubble { status, .. } = self.inner() {
             *status = new;
@@ -1451,7 +1451,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Montre la photo entière, sans la couper.
+    /// Shows the whole photo, without cropping it.
     pub fn whole(mut self) -> Self {
         if let Widget::Photo { whole, .. } = self.inner() {
             *whole = true;
@@ -1459,7 +1459,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// L'écran s'ouvre en bas et suit les nouveaux éléments, comme une conversation.
+    /// The screen opens at the bottom and follows new items, like a conversation.
     pub fn stick_to_bottom(mut self) -> Self {
         if let Widget::Screen { stick, .. } = self.inner() {
             *stick = true;
@@ -1467,7 +1467,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Pose une question par-dessus l'écran.
+    /// Asks a question on top of the screen.
     pub fn dialog(mut self, new: Dialog<M>) -> Self {
         if let Widget::Screen { dialog, .. } = self.inner() {
             *dialog = Some(new);
@@ -1475,7 +1475,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Barre de navigation en bas d'un écran.
+    /// Navigation bar at the bottom of a screen.
     pub fn tabs(mut self, new: impl Into<Vec<Tab<M>>>) -> Self {
         if let Widget::Screen { tabs, .. } = self.inner() {
             *tabs = new.into();
@@ -1483,7 +1483,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Met un bouton ou une carte en avant.
+    /// Highlights a button or a card.
     pub fn primary(mut self) -> Self {
         if let Widget::Button { primary, .. } | Widget::Card { primary, .. }
         | Widget::IconButton { primary, .. } = self.inner()
@@ -1493,8 +1493,8 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Message envoyé au clic, pour un bouton, une carte ou une ligne de liste.
-    /// Un bouton sans message est désactivé.
+    /// Message sent on tap, for a button, a card or a list row.
+    /// A button without a message is disabled.
     pub fn on_click(mut self, msg: M) -> Self {
         if let Widget::Button { on_click, .. } | Widget::Item { on_click, .. }
         | Widget::Card { on_click, .. }
@@ -1509,7 +1509,7 @@ impl<M> Widget<M> {
         self.extra(Extra::Send("click", msg))
     }
 
-    /// Message envoyé quand on touche une case à cocher ou un interrupteur.
+    /// Message sent when a checkbox or a switch is tapped.
     pub fn on_toggle(mut self, msg: M) -> Self {
         if let Widget::Item { on_toggle, .. }
         | Widget::Switch { on_toggle, .. }
@@ -1520,7 +1520,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Fabrique un message avec le texte saisi, ou la date choisie, par exemple `Msg::Saisir`.
+    /// Makes a message from the typed text or the chosen date, for example `Msg::Write`.
     pub fn on_input(mut self, make: fn(String) -> M) -> Self {
         if let Widget::TextField { on_input, .. } | Widget::DateField { on_input, .. } = self.inner() {
             *on_input = Some(make);
@@ -1528,7 +1528,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Message envoyé avec la touche Entrée du clavier.
+    /// Message sent with the Enter key of the keyboard.
     pub fn on_submit(mut self, msg: M) -> Self {
         if let Widget::TextField { on_submit, .. } = self.inner() {
             *on_submit = Some(msg);
@@ -1536,7 +1536,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Champ de saisie sur plusieurs lignes.
+    /// Text field with several lines.
     pub fn multiline(mut self) -> Self {
         if let Widget::TextField { multiline, .. } = self.inner() {
             *multiline = true;
@@ -1544,7 +1544,7 @@ impl<M> Widget<M> {
         self
     }
 
-    /// Affiche le bouton de retour d'un écran.
+    /// Shows the back button of a screen.
     pub fn on_back(mut self, msg: M) -> Self {
         if let Widget::Screen { on_back, .. } = self.inner() {
             *on_back = Some(msg);
@@ -1560,7 +1560,7 @@ enum Handler<M> {
     Index(fn(usize) -> M),
 }
 
-/// Fait tourner une application et parle à l'afficheur en JSON.
+/// Runs an app and talks to the renderer in JSON.
 pub struct Runtime<A: App> {
     app: A,
     handlers: Vec<Handler<A::Msg>>,
@@ -1570,7 +1570,7 @@ pub struct Runtime<A: App> {
     ctx: Ctx<A::Msg>,
     requests: String,
     waiting: HashMap<u32, Reply<A::Msg>>,
-    /// Le nom de chaque connexion ouverte, par numéro de demande.
+    /// The name of each open connection, by request number.
     connections: HashMap<u32, String>,
     next_request: u32,
 }
@@ -1591,24 +1591,24 @@ impl<A: App> Default for Runtime<A> {
 }
 
 impl<A: App> Runtime<A> {
-    /// L'écran actuel, en JSON.
+    /// The current screen, in JSON.
     pub fn json(&self) -> &str {
         &self.json
     }
 
-    /// Les données à enregistrer. Vide : rien à garder.
+    /// The data to store. Empty: nothing to keep.
     pub fn saved(&self) -> &str {
         &self.saved
     }
 
-    /// L'afficheur rend les données enregistrées, écrites dans `input_buffer`.
+    /// The renderer gives back the stored data, written in `input_buffer`.
     pub fn load(&mut self) {
         let saved = String::from_utf8_lossy(&self.input).into_owned();
         self.app.load(&saved);
         self.render();
     }
 
-    /// L'afficheur signale un clic. Un identifiant inconnu est ignoré.
+    /// The renderer reports a tap. An unknown identifier is ignored.
     pub fn click(&mut self, id: usize) {
         if let Some(Handler::Send(msg)) = self.handlers.get(id) {
             let msg = msg.clone();
@@ -1616,14 +1616,14 @@ impl<A: App> Runtime<A> {
         }
     }
 
-    /// Prépare la place où l'afficheur écrit le texte saisi, en UTF-8.
+    /// Prepares the space where the renderer writes the typed text, in UTF-8.
     pub fn input_buffer(&mut self, len: usize) -> &mut [u8] {
         self.input.clear();
         self.input.resize(len, 0);
         &mut self.input
     }
 
-    /// L'afficheur signale que le texte saisi est prêt.
+    /// The renderer says the typed text is ready.
     pub fn input(&mut self, id: usize) {
         let text = String::from_utf8_lossy(&self.input).into_owned();
         let msg = match self.handlers.get(id) {
@@ -1637,19 +1637,19 @@ impl<A: App> Runtime<A> {
         }
     }
 
-    /// L'afficheur est prêt : l'application peut faire ses premières requêtes.
+    /// The renderer is ready: the app can make its first requests.
     pub fn start(&mut self) {
         self.app.start(&mut self.ctx);
         self.render();
     }
 
-    /// L'afficheur signale que l'application est cachée ou revenue.
+    /// The renderer says the app is hidden or back.
     pub fn visible(&mut self, visible: bool) {
         self.app.visible(visible, &mut self.ctx);
         self.render();
     }
 
-    /// Prépare les nouvelles requêtes, en JSON. Chacune n'est donnée qu'une fois.
+    /// Prepares the new requests, in JSON. Each one is given only once.
     pub fn take_requests(&mut self) {
         self.requests.clear();
         self.requests.push('[');
@@ -1676,8 +1676,8 @@ impl<A: App> Runtime<A> {
         &self.requests
     }
 
-    /// L'afficheur rend une réponse, dont le corps est dans `input_buffer`.
-    /// Le statut 0 veut dire que le serveur n'a pas pu être joint.
+    /// The renderer gives an answer, whose body is in `input_buffer`.
+    /// Status 0 means the server could not be reached.
     pub fn response(&mut self, id: u32, status: u16) {
         if let Some(reply) = self.waiting.remove(&id) {
             let body = String::from_utf8_lossy(&self.input).into_owned();
@@ -1718,7 +1718,7 @@ impl<A: App> Runtime<A> {
     }
 }
 
-/// La valeur d'un curseur, avec autant de décimales que son pas.
+/// The value of a slider, with as many decimals as its step.
 fn slider_text(value: f64, step: f64, unit: &str) -> String {
     let decimals = (0..4).find(|d| (step * 10f64.powi(*d)).fract().abs() < 1e-6).unwrap_or(4) as usize;
     let space = if unit.is_empty() { "" } else { " " };
@@ -2211,7 +2211,7 @@ fn write_string(s: &str, out: &mut String) {
     out.push('"');
 }
 
-/// Expose l'application aux afficheurs, par des fonctions C.
+/// Exposes the app to the renderers, through C functions.
 #[macro_export]
 macro_rules! export_app {
     ($app:ty) => {

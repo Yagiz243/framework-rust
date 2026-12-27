@@ -189,7 +189,7 @@ fun AudioView(w: JSONObject, modifier: Modifier) {
         Box(
             Modifier.size(42.dp).background(ink.copy(alpha = 0.16f), CircleShape)
                 .clickable { scope.launch { Sound.toggle(src, playable(context, src)) } }
-                .semantics { contentDescription = if (playing) "Pause" else "Écouter" },
+                .semantics { contentDescription = if (playing) "Pause" else say("Play", "Écouter") },
             contentAlignment = Alignment.Center,
         ) { Icon(icon(if (playing) "M6 19h4V5H6v14zm8-14v14h4V5h-4z" else "M8 5v14l11-7z"), null) }
         Slider(
@@ -235,7 +235,7 @@ fun VideoBox(w: JSONObject, modifier: Modifier) {
                 scope.launch { video.setVideoPath(playable(context, src)) }
                 frame
             },
-            modifier = modifier.fillMaxWidth().height(w.getInt("height").dp).semantics { contentDescription = "Vidéo" },
+            modifier = modifier.fillMaxWidth().height(w.getInt("height").dp).semantics { contentDescription = say("Video", "Vidéo") },
         )
     }
 }
@@ -280,7 +280,7 @@ fun MapBox(w: JSONObject, modifier: Modifier) {
         if (!w.isNull("click")) {
             Box(
                 Modifier.fillMaxSize().clickable { Bridge.click(w.getInt("click")) }
-                    .semantics { contentDescription = "Ouvrir la carte" },
+                    .semantics { contentDescription = say("Open the map", "Ouvrir la carte") },
             )
         }
     }

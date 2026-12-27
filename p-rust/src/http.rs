@@ -1,4 +1,4 @@
-//! Requêtes Internet. L'afficheur fait l'envoi : `fetch` sur le web, la machine Java sur Android.
+//! Internet requests. The renderer sends them: `fetch` on the web, the Java machine on Android.
 use crate::device::{Media, Photo};
 use serde::{de::DeserializeOwned, Serialize};
 
@@ -8,11 +8,11 @@ pub struct Request {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub body: Option<String>,
-    /// Photo envoyée à la place du corps.
+    /// Photo sent instead of the body.
     pub photo: Option<Photo>,
-    /// Le nom du champ, quand le fichier part dans un formulaire.
+    /// The name of the field, when the file goes in a form.
     pub form: Option<&'static str>,
-    /// Le nom du fichier dans ce formulaire. Vide : un nom est choisi.
+    /// The name of the file in this form. Empty: a name is chosen.
     pub file_name: String,
 }
 
@@ -46,32 +46,32 @@ impl Request {
         self
     }
 
-    /// Ajoute l'en-tête `Authorization: Bearer …`.
+    /// Adds the `Authorization: Bearer …` header.
     pub fn bearer(self, token: &str) -> Self {
         self.header("Authorization", format!("Bearer {token}"))
     }
 
-    /// Envoie une valeur en JSON.
+    /// Sends a value as JSON.
     pub fn json(mut self, value: &impl Serialize) -> Self {
-        self.body = Some(serde_json::to_string(value).expect("valeur impossible à écrire en JSON"));
+        self.body = Some(serde_json::to_string(value).expect("this value cannot be written as JSON"));
         self.header("Content-Type", "application/json")
     }
 
-    /// Envoie la photo ou le média dans un formulaire (`multipart/form-data`), sous ce nom de champ.
-    /// Beaucoup de serveurs Node ou PHP attendent les fichiers ainsi.
+    /// Sends the photo or media in a form (`multipart/form-data`), under this field name.
+    /// Many Node or PHP servers expect files this way.
     pub fn form(mut self, field: &'static str) -> Self {
         self.form = Some(field);
         self.headers.retain(|(name, _)| !name.eq_ignore_ascii_case("content-type"));
         self
     }
 
-    /// Envoie une photo, au format JPEG, comme corps de la requête.
+    /// Sends a photo, as JPEG, as the body of the request.
     pub fn photo(mut self, photo: &Photo) -> Self {
         self.photo = Some(photo.clone());
         self.header("Content-Type", "image/jpeg")
     }
 
-    /// Envoie un son, une vidéo ou un document comme corps de la requête.
+    /// Sends a sound, a video or a document as the body of the request.
     pub fn media(mut self, media: &Media) -> Self {
         self.photo = Some(Photo { id: media.id.clone() });
         self.file_name = media.name.clone();
@@ -96,28 +96,28 @@ impl Request {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Response {
-    /// Statut HTTP, par exemple 200. Zéro si le serveur n'a pas pu être joint.
+    /// HTTP status, for example 200. Zero if the server could not be reached.
     pub status: u16,
     pub body: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
-    /// Pas de réseau, serveur arrêté ou réponse trop lente.
+    /// No network, server stopped or answer too slow.
     Unreachable,
-    /// Le serveur a répondu par une erreur.
+    /// The server answered with an error.
     Status(u16, String),
-    /// La réponse n'a pas la forme attendue.
+    /// The answer does not have the expected shape.
     Invalid(String),
 }
 
 impl Response {
-    /// Pour les tests.
+    /// For tests.
     pub fn new(status: u16, body: impl Into<String>) -> Self {
         Response { status, body: body.into() }
     }
 
-    /// Le texte de la réponse, si le serveur a répondu par un succès.
+    /// The text of the answer, if the server answered with a success.
     pub fn text(self) -> Result<String, Error> {
         match self.status {
             0 => Err(Error::Unreachable),
@@ -126,7 +126,7 @@ impl Response {
         }
     }
 
-    /// La valeur contenue dans la réponse JSON.
+    /// The value contained in the JSON answer.
     pub fn json<T: DeserializeOwned>(self) -> Result<T, Error> {
         let body = self.text()?;
         serde_json::from_str(&body).map_err(|e| Error::Invalid(e.to_string()))

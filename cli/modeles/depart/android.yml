@@ -1,4 +1,4 @@
-# Fabrique l'APK à chaque envoi. Il se télécharge dans l'onglet Actions.
+# Builds the APK on each push. Download it from the Actions tab.
 name: Android
 on: [push, workflow_dispatch]
 permissions:
@@ -11,7 +11,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: actions/cache@v4
-        with: { path: ~/.android/debug.keystore, key: signature-essai-v1 }
+        with: { path: ~/.android/debug.keystore, key: test-signature }
       - run: cargo install --git https://github.com/Yagiz243/p-rust p-rust-cli
       - run: cargo test
       - run: p-rust build android

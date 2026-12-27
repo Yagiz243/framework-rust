@@ -51,7 +51,7 @@
 				LastUpgradeCheck = 1600;
 			};
 			buildConfigurationList = A0000000000000000000000A;
-			developmentRegion = fr;
+			developmentRegion = @REGION@;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				fr,

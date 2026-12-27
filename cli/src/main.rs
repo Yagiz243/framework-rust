@@ -9,28 +9,27 @@ mod web;
 
 type Resultat<T = ()> = Result<T, String>;
 
-const AIDE: &str = "P-Rust : des applications écrites en Rust, pour téléphone, web et ordinateur
+const AIDE: &str = "P-Rust: write one app in Rust for phones, the web and computers
 
-  p-rust new <nom>              crée une application
-      --modele <modele>         depart (par défaut), compteur, taches, boutique,
-                                formulaire, telephone
-      --framework <dossier>     utilise une copie locale de P-Rust
-  p-rust run web                essaie l'application dans le navigateur
-  p-rust run android            l'installe sur un téléphone ou un émulateur
-  p-rust run ios                l'essaie dans le simulateur d'iPhone (sur un Mac)
-  p-rust run windows            l'ouvre dans une fenêtre (sur un PC)
-  p-rust run linux              l'ouvre dans une fenêtre (sur Linux)
-  p-rust run mac                l'ouvre dans une fenêtre (sur un Mac)
-  p-rust build web              fabrique les pages web
-  p-rust build android          fabrique l'APK, à installer ou à partager
-  p-rust build play             fabrique le fichier pour le Play Store
-  p-rust build windows          fabrique le .exe, à partager (sur un PC)
-  p-rust build linux            fabrique le programme pour Linux (sur Linux)
-  p-rust build mac              fabrique le .app et un .zip à partager (sur un Mac)
-  p-rust build ios              prépare le projet Xcode (sur un Mac)
-  p-rust doctor                 vérifie ce qui est installé
+  p-rust new <name>             create an app
+      --template <template>     starter (default), counter, todo, booking, phone, shop
+      --framework <folder>      use a local copy of P-Rust
+  p-rust run web                try the app in the browser
+  p-rust run android            install it on a phone or an emulator
+  p-rust run ios                try it in the iPhone simulator (on a Mac)
+  p-rust run windows            open it in a window (on a PC)
+  p-rust run linux              open it in a window (on Linux)
+  p-rust run mac                open it in a window (on a Mac)
+  p-rust build web              build the web pages
+  p-rust build android          build the APK, to install or share
+  p-rust build play             build the file for Google Play
+  p-rust build windows          build the .exe, to share (on a PC)
+  p-rust build linux            build the program for Linux (on Linux)
+  p-rust build mac              build the .app and a .zip to share (on a Mac)
+  p-rust build ios              prepare the Xcode project (on a Mac)
+  p-rust doctor                 check what is installed
 
-Guide : https://github.com/Yagiz243/p-rust-docs";
+Documentation: https://yagiz243.github.io/p-rust-docs/";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -43,13 +42,13 @@ fn main() {
         ["run", nom @ ("windows" | "linux" | "mac" | "desktop")] => bureau::systeme(nom).and_then(|()| bureau::lancer()),
         ["build", nom @ ("windows" | "linux" | "mac" | "desktop")] => bureau::systeme(nom)
             .and_then(|()| bureau::construire(true))
-            .map(|programme| println!("Application prête : {}", programme.display())),
+            .map(|programme| println!("App ready: {}", programme.display())),
         ["build", "ios"] => ios::construire().map(|d| {
-            println!("Projet Xcode prêt : {}\nOuvre App.xcodeproj, choisis ton équipe dans Signing, puis Product > Archive.", d.display())
+            println!("Xcode project ready: {}\nOpen App.xcodeproj, choose your team in Signing, then Product > Archive.", d.display())
         }),
-        ["build", "web"] => web::construire().map(|d| println!("Pages prêtes : {}", d.display())),
-        ["build", "android"] => android::construire(None).map(|apk| println!("APK prêt : {}", apk.display())),
-        ["build", "play"] => android::construire_play().map(|aab| println!("Fichier prêt pour le Play Store : {}", aab.display())),
+        ["build", "web"] => web::construire().map(|d| println!("Pages ready: {}", d.display())),
+        ["build", "android"] => android::construire(None).map(|apk| println!("APK ready: {}", apk.display())),
+        ["build", "play"] => android::construire_play().map(|aab| println!("Google Play file ready: {}", aab.display())),
         ["doctor"] => outils::verifier(),
         [] | ["help" | "--help" | "-h"] => {
             println!("{AIDE}");
@@ -59,10 +58,10 @@ fn main() {
             println!("p-rust {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        _ => Err(format!("Commande inconnue : {}\n\n{AIDE}", mots.join(" "))),
+        _ => Err(format!("unknown command: {}\n\n{AIDE}", mots.join(" "))),
     };
     if let Err(message) = resultat {
-        eprintln!("Erreur : {message}");
+        eprintln!("Error: {message}");
         std::process::exit(1);
     }
 }

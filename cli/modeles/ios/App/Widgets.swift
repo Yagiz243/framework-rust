@@ -162,7 +162,7 @@ struct NodeView: View {
                     Text((w.has("note") ? w.text("note") + " · " : "") + clock(at)).opacity(0.78)
                     if status > 0 {
                         Text(status > 1 ? "✓✓" : "✓").foregroundStyle(status == 3 ? theme.read : ink)
-                            .accessibilityLabel(["", "Envoyé", "Reçu", "Lu"][status])
+                            .accessibilityLabel(["", say("Sent", "Envoyé"), say("Received", "Reçu"), say("Read", "Lu")][status])
                     }
                 }
                 .font(theme.type(12))
@@ -201,7 +201,7 @@ struct NodeView: View {
             .frame(height: w.number("height")).clipShape(small)
             .overlay {
                 Button { Bridge.shared.click(w.id("click")) } label: { Color.clear.contentShape(Rectangle()) }
-                    .buttonStyle(.plain).accessibilityLabel("Ouvrir la carte")
+                    .buttonStyle(.plain).accessibilityLabel(say("Open the map", "Ouvrir la carte"))
             }
     }
 
@@ -247,9 +247,9 @@ struct NodeView: View {
                 .buttonStyle(Press()).disabled(id == nil).opacity(id == nil ? 0.35 : 1).accessibilityLabel(name)
         }
         return HStack(spacing: 0) {
-            side(lessPath, "Moins", w.id("less"))
+            side(lessPath, say("Less", "Moins"), w.id("less"))
             Text(w.text("value")).font(theme.type(16, .bold)).monospacedDigit().frame(minWidth: 22)
-            side(morePath, "Plus", w.id("more"))
+            side(morePath, say("More", "Plus"), w.id("more"))
         }
         .background(theme.ink.opacity(0.07), in: Capsule()).fixedSize()
     }
@@ -261,7 +261,7 @@ struct NodeView: View {
                 CheckMark(checked: checked).padding(16)
             }
             .buttonStyle(Press()).disabled(toggle == nil)
-            .accessibilityLabel(w.text("title")).accessibilityValue(checked ? "coché" : "non coché")
+            .accessibilityLabel(w.text("title")).accessibilityValue(checked ? say("ticked", "coché") : say("not ticked", "non coché"))
             Button { Bridge.shared.click(click) } label: {
                 Text(w.text("title")).multilineTextAlignment(.leading).padding(.trailing, 12)
                     .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
@@ -359,7 +359,7 @@ struct Waiting: View {
     @State private var asked = false
 
     var body: some View {
-        ProgressView().controlSize(.large).frame(maxWidth: .infinity).padding(14).accessibilityLabel("Chargement")
+        ProgressView().controlSize(.large).frame(maxWidth: .infinity).padding(14).accessibilityLabel(say("Loading", "Chargement"))
             .modifier(Seen(part: 0.1) { now in
                 guard now, !asked, let seen else { return }
                 asked = true
@@ -403,7 +403,7 @@ struct FieldView: View {
                 }
                 .accessibilityLabel(label.isEmpty ? placeholder : label)
                 if password {
-                    Button(visible ? "Masquer" : "Afficher") { visible.toggle() }.font(theme.type(14, .bold)).foregroundStyle(theme.ink)
+                    Button(visible ? say("Hide", "Masquer") : say("Show", "Afficher")) { visible.toggle() }.font(theme.type(14, .bold)).foregroundStyle(theme.ink)
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 14).frame(minHeight: 54)

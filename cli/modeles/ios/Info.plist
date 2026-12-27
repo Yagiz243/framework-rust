@@ -4,14 +4,18 @@
 <dict>
 	<key>CFBundleDisplayName</key>
 	<string>@NOM@</string>
+	<key>PRustLanguage</key>
+	<string>@LANGUE@</string>
+	<key>CFBundleLocalizations</key>
+	<array>@LANGUES@</array>
 	<key>PRustPermissions</key>
 	<array>@DECLARATIONS@</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Pour prendre une photo dans l'application.</string>
+	<string>@CAMERA@</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Pour enregistrer un son dans l'application.</string>
+	<string>@MICRO@</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Pour utiliser ta position dans l'application.</string>
+	<string>@POSITION@</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

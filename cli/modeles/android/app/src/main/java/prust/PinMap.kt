@@ -138,7 +138,7 @@ fun PinMap(w: JSONObject, modifier: Modifier) {
                 Box(
                     Modifier.size(44.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(Color.White)
                         .clickable { sight.closer(by, 0.0, 0.0) }
-                        .semantics { contentDescription = if (by > 0) "Agrandir" else "Réduire" },
+                        .semantics { contentDescription = if (by > 0) say("Zoom in", "Agrandir") else say("Zoom out", "Réduire") },
                     contentAlignment = Alignment.Center,
                 ) { Text(sign, color = Color(0xFF1C1C1C), fontSize = 22.sp) }
             }

@@ -505,7 +505,7 @@ private fun TitleBar(w: JSONObject, back: Int?) {
             ) {
                 CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
                     if (header.isNotEmpty()) {
-                        if (back != null) RoundButton(BACK, "Retour") { leave(back) }
+                        if (back != null) RoundButton(BACK, say("Back", "Retour")) { leave(back) }
                         header.forEach {
                             if (it.getString("type") == "text") {
                                 Text(it.getString("value"), Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -514,7 +514,7 @@ private fun TitleBar(w: JSONObject, back: Int?) {
                             }
                         }
                     } else {
-                        if (back != null) RoundButton(BACK, "Retour") { leave(back) }
+                        if (back != null) RoundButton(BACK, say("Back", "Retour")) { leave(back) }
                         Column(Modifier.weight(1f)) {
                             Text(w.getString("title"), style = style("title"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (subtitle.isNotEmpty()) Text(subtitle, style = style("caption"), color = colors.onSurfaceVariant, maxLines = 1)
@@ -532,7 +532,7 @@ private fun TitleBar(w: JSONObject, back: Int?) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (back != null) RoundButton(BACK, "Retour") { leave(back) }
+        if (back != null) RoundButton(BACK, say("Back", "Retour")) { leave(back) }
         Column(Modifier.weight(1f)) {
             Text(w.getString("title"), style = style("title"))
             if (subtitle.isNotEmpty()) {
@@ -1055,7 +1055,7 @@ private fun Field(w: JSONObject, modifier: Modifier, shape: RoundedCornerShape) 
             leadingIcon = if (lead.isEmpty()) null else ({ Icon(icon(lead), null) }),
             trailingIcon = if (!password) null else ({
                 TextButton({ hidden = !hidden }, Modifier.padding(end = 4.dp)) {
-                    Text(if (hidden) "Afficher" else "Masquer", style = style("small"), color = colors.onSurface)
+                    Text(if (hidden) say("Show", "Afficher") else say("Hide", "Masquer"), style = style("small"), color = colors.onSurface)
                 }
             }),
             visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,

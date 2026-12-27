@@ -6,6 +6,8 @@ const DEPOT: &str = "https://github.com/Yagiz243/p-rust";
 
 struct Modele {
     nom: &'static str,
+    /// Son nom avant le passage à l'anglais.
+    ancien: &'static str,
     couleur: &'static str,
     permissions: &'static str,
     fichiers: &'static [(&'static str, &'static str)],
@@ -13,45 +15,51 @@ struct Modele {
 
 const MODELES: [Modele; 6] = [
     Modele {
-        nom: "depart",
+        nom: "starter",
+        ancien: "depart",
         couleur: "#2447D6",
         permissions: "",
         fichiers: &[("src/lib.rs", include_str!("../modeles/depart/lib.rs"))],
     },
     Modele {
-        nom: "compteur",
+        nom: "counter",
+        ancien: "compteur",
         couleur: "#FFC91F",
         permissions: "",
-        fichiers: &[("src/lib.rs", include_str!("../modeles/exemples/compteur.rs"))],
+        fichiers: &[("src/lib.rs", include_str!("../modeles/exemples/counter.rs"))],
     },
     Modele {
-        nom: "taches",
+        nom: "todo",
+        ancien: "taches",
         couleur: "#FFC91F",
         permissions: "",
-        fichiers: &[("src/lib.rs", include_str!("../modeles/exemples/taches.rs"))],
+        fichiers: &[("src/lib.rs", include_str!("../modeles/exemples/todo.rs"))],
     },
     Modele {
-        nom: "formulaire",
+        nom: "booking",
+        ancien: "formulaire",
         couleur: "#0B6E8F",
         permissions: "",
-        fichiers: &[("src/lib.rs", include_str!("../modeles/exemples/formulaire.rs"))],
+        fichiers: &[("src/lib.rs", include_str!("../modeles/exemples/booking.rs"))],
     },
     Modele {
-        nom: "telephone",
+        nom: "phone",
+        ancien: "telephone",
         couleur: "#5B2A86",
-        permissions: r#""notifications", "position""#,
-        fichiers: &[("src/lib.rs", include_str!("../modeles/exemples/telephone.rs"))],
+        permissions: r#""notifications", "location""#,
+        fichiers: &[("src/lib.rs", include_str!("../modeles/exemples/phone.rs"))],
     },
     Modele {
-        nom: "boutique",
+        nom: "shop",
+        ancien: "boutique",
         couleur: "#0E4B33",
         permissions: "",
         fichiers: &[
-            ("src/lib.rs", include_str!("../modeles/exemples/boutique/lib.rs")),
-            ("src/dessins.rs", include_str!("../modeles/exemples/boutique/dessins.rs")),
+            ("src/lib.rs", include_str!("../modeles/exemples/shop/lib.rs")),
+            ("src/art.rs", include_str!("../modeles/exemples/shop/art.rs")),
             (
                 "android/app/src/main/res/drawable/icon_foreground.xml",
-                include_str!("../modeles/exemples/boutique/icon_foreground.xml"),
+                include_str!("../modeles/exemples/shop/icon_foreground.xml"),
             ),
         ],
     },
@@ -67,10 +75,10 @@ fn verifier_nom(nom: &str) -> Resultat {
     let correct = nom.starts_with(|c: char| c.is_ascii_lowercase())
         && nom.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
     if !correct {
-        return Err(format!("« {nom} » ne convient pas : utilise des minuscules sans accent, des chiffres et des tirets, comme mon-app."));
+        return Err(format!("\"{nom}\" does not work: use lowercase letters without accents, digits and hyphens, like my-app."));
     }
     if RESERVES.contains(&nom) {
-        return Err(format!("« {nom} » est un nom réservé. Essaie mon-{nom}."));
+        return Err(format!("\"{nom}\" is a reserved name. Try my-{nom}."));
     }
     Ok(())
 }
@@ -104,13 +112,13 @@ serde = {{ version = "1", features = ["derive"] }}
 serde_json = "1"
 
 [package.metadata.p-rust]
-nom = "{titre}"
-# Identifiant unique de l'application. Change « exemple » avant de la publier.
-id = "com.exemple.{id}"
-# Fond de l'icône.
-couleur = "{couleur}"
+name = "{titre}"
+# Unique identifier of the app. Change "example" before publishing it.
+id = "com.example.{id}"
+# Background of the icon.
+color = "{couleur}"
 description = ""
-# Ce que l'application demandera à l'utilisateur : "notifications", "position", "micro".
+# What the app will ask the user: "notifications", "location", "microphone".
 permissions = [{permissions}]
 
 [profile.release]
@@ -129,28 +137,28 @@ strip = true
 }
 
 pub fn creer(args: &[&str]) -> Resultat {
-    let (mut nom, mut modele, mut framework) = (None, "depart", None);
+    let (mut nom, mut modele, mut framework) = (None, "starter", None);
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match *arg {
-            "--modele" => modele = args.next().ok_or("--modele attend un nom.")?,
-            "--framework" => framework = Some(*args.next().ok_or("--framework attend un dossier.")?),
-            option if option.starts_with('-') => return Err(format!("option inconnue : {option}")),
+            "--template" | "--modele" => modele = args.next().ok_or("--template expects a name.")?,
+            "--framework" => framework = Some(*args.next().ok_or("--framework expects a folder.")?),
+            option if option.starts_with('-') => return Err(format!("unknown option: {option}")),
             texte if nom.is_none() => nom = Some(texte),
-            texte => return Err(format!("« {texte} » est en trop. Le nom doit être en un seul mot, comme mon-app.")),
+            texte => return Err(format!("\"{texte}\" is one word too many. The name must be a single word, like my-app.")),
         }
     }
-    let nom = nom.ok_or("donne un nom : p-rust new mon-app")?;
+    let nom = nom.ok_or("give a name: p-rust new my-app")?;
     verifier_nom(nom)?;
-    let modele = MODELES.iter().find(|m| m.nom == modele).ok_or_else(|| {
+    let modele = MODELES.iter().find(|m| m.nom == modele || m.ancien == modele).ok_or_else(|| {
         let noms: Vec<_> = MODELES.iter().map(|m| m.nom).collect();
-        format!("modèle « {modele} » inconnu. Choisis parmi : {}.", noms.join(", "))
+        format!("unknown template \"{modele}\". Choose from: {}.", noms.join(", "))
     })?;
     let framework = match framework {
         Some(chemin) => {
             let absolu = std::path::absolute(chemin).map_err(|e| e.to_string())?;
             if !absolu.join("Cargo.toml").exists() {
-                return Err(format!("{} ne contient pas P-Rust.", absolu.display()));
+                return Err(format!("{} does not contain P-Rust.", absolu.display()));
             }
             Some(absolu.to_string_lossy().into_owned())
         }
@@ -158,11 +166,11 @@ pub fn creer(args: &[&str]) -> Resultat {
     };
     let dossier = Path::new(nom);
     if dossier.exists() {
-        return Err(format!("le dossier {nom} existe déjà."));
+        return Err(format!("the folder {nom} already exists."));
     }
 
     let cargo = cargo_toml(nom, modele, framework.as_deref());
-    let lisez_moi = include_str!("../modeles/depart/LISEZMOI.md").replace("@NOM@", &titre(nom));
+    let lisez_moi = include_str!("../modeles/depart/README.md").replace("@NOM@", &titre(nom));
     let communs = [
         ("Cargo.toml", cargo.as_str()),
         ("README.md", &lisez_moi),
@@ -173,13 +181,13 @@ pub fn creer(args: &[&str]) -> Resultat {
     for (chemin, contenu) in communs.iter().chain(modele.fichiers) {
         ecrire(&dossier.join(chemin), contenu.as_bytes())?;
     }
-    println!("Application créée dans {nom}/\n\n  cd {nom}\n  p-rust run web\n");
+    println!("App created in {nom}/\n\n  cd {nom}\n  p-rust run web\n");
     Ok(())
 }
 
 /// Écrit un fichier et crée les dossiers qui manquent.
 pub fn ecrire(chemin: &Path, contenu: &[u8]) -> Resultat {
-    let erreur = |e: std::io::Error| format!("impossible d'écrire {} : {e}", chemin.display());
+    let erreur = |e: std::io::Error| format!("cannot write {}: {e}", chemin.display());
     if let Some(parent) = chemin.parent() {
         std::fs::create_dir_all(parent).map_err(erreur)?;
     }

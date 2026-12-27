@@ -14,13 +14,13 @@ const FENETRE: &str = include_str!("../modeles/bureau/src/main.rs");
 /// `windows` demande un PC sous Windows ; `desktop` fabrique pour l'ordinateur où l'on est.
 pub fn systeme(nom: &str) -> Resultat {
     if nom == "linux" && !cfg!(target_os = "linux") {
-        return Err("La version Linux se fabrique sur un ordinateur sous Linux. Sans Linux, GitHub peut le faire (voir le guide).".into());
+        return Err("the Linux version is built on a Linux computer. Without Linux, GitHub can do it (see the documentation).".into());
     }
     if nom == "mac" && !cfg!(target_os = "macos") {
-        return Err("Apple ne permet de fabriquer une application Mac que sur un Mac. Sans Mac, GitHub peut le faire (voir le guide).".into());
+        return Err("Apple only allows Mac apps to be built on a Mac. Without a Mac, GitHub can do it (see the documentation).".into());
     }
     if nom == "windows" && !cfg!(windows) {
-        return Err("il faut un ordinateur sous Windows pour fabriquer un .exe. Sans PC, GitHub peut le faire (voir le guide).".into());
+        return Err("a Windows computer is needed to build an .exe. Without a PC, GitHub can do it (see the documentation).".into());
     }
     Ok(())
 }
@@ -45,7 +45,7 @@ pub fn construire(partager: bool) -> Resultat<PathBuf> {
         .replace("@PAQUET@", &projet.paquet)
         .replace("@VERSION@", version)
         .replace("@DOSSIER@", &projet.dossier.display().to_string());
-    let mut reglages = format!("const NOM: &str = {};\nconst ID: &str = {};\n", texte(&projet.nom), texte(&projet.id));
+    let mut reglages = format!("const NOM: &str = {};\nconst ID: &str = {};\nconst LANGUE: &str = {};\n", texte(&projet.nom), texte(&projet.id), texte(&projet.langue));
     reglages += "static FICHIERS: &[(&str, &[u8])] = &[\n";
     let mut fichiers = Vec::new();
     lister(&page, "", &mut fichiers)?;
@@ -70,7 +70,7 @@ pub fn construire(partager: bool) -> Resultat<PathBuf> {
     let fabrique = cible.join("release").join(format!("bureau{}", std::env::consts::EXE_SUFFIX));
     let fini = projet.sortie().join(format!("{}{}", nom_de_fichier(&projet.nom), std::env::consts::EXE_SUFFIX));
     std::fs::copy(&fabrique, &fini).map_err(|e| {
-        format!("impossible d'écrire {} : {e}. Si l'application est ouverte, ferme-la.", fini.display())
+        format!("cannot write {}: {e}. If the app is open, close it.", fini.display())
     })?;
     Ok(fini)
 }
@@ -84,7 +84,7 @@ fn mac(projet: &Projet, dossier: &Path, cible: &Path, partager: bool) -> Resulta
     let mut programmes = Vec::new();
     for processeur in voulus {
         crate::outils::cible(processeur)?;
-        println!("Compilation pour {processeur}…");
+        println!("Compiling for {processeur}…");
         executer(
             Command::new("cargo")
                 .args(["build", "--release", "--target", processeur, "--target-dir"])
@@ -127,7 +127,7 @@ fn mac(projet: &Projet, dossier: &Path, cible: &Path, partager: bool) -> Resulta
         let zip = projet.sortie().join(format!("{nom}-mac.zip"));
         let _ = std::fs::remove_file(&zip);
         executer(Command::new("ditto").args(["-c", "-k", "--keepParent"]).arg(&app).arg(&zip))?;
-        println!("À partager : {}", zip.display());
+        println!("To share: {}", zip.display());
     }
     Ok(app)
 }
@@ -144,17 +144,19 @@ fn fiche_mac(projet: &Projet) -> String {
         ("CFBundleIconFile", "icone".into()),
         ("CFBundlePackageType", "APPL".into()),
         ("CFBundleInfoDictionaryVersion", "6.0".into()),
-        ("CFBundleDevelopmentRegion", "fr".into()),
+        ("CFBundleDevelopmentRegion", projet.region().into()),
         ("CFBundleShortVersionString", version.into()),
         ("CFBundleVersion", projet.code.to_string()),
         ("LSMinimumSystemVersion", "11.0".into()),
-        ("NSCameraUsageDescription", "Pour prendre une photo dans l'application.".into()),
-        ("NSMicrophoneUsageDescription", "Pour enregistrer un son dans l'application.".into()),
+        ("NSCameraUsageDescription", projet.mot("To take a photo in the app.", "Pour prendre une photo dans l'application.").into()),
+        ("NSMicrophoneUsageDescription", projet.mot("To record a sound in the app.", "Pour enregistrer un son dans l'application.").into()),
     ];
+    let langues: String = projet.langues().iter().map(|l| format!("<string>{l}</string>")).collect();
     let lignes: String = lignes.iter().map(|(cle, valeur)| format!("\t<key>{cle}</key>\n\t<string>{}</string>\n", propre(valeur))).collect();
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
          \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n{lignes}\
+         \t<key>CFBundleLocalizations</key>\n\t<array>{langues}</array>\n\
          \t<key>NSHighResolutionCapable</key>\n\t<true/>\n\
          \t<key>NSAppTransportSecurity</key>\n\t<dict>\n\t\t<key>NSAllowsLocalNetworking</key>\n\t\t<true/>\n\t</dict>\n\
          </dict>\n</plist>\n"
@@ -163,7 +165,7 @@ fn fiche_mac(projet: &Projet) -> String {
 
 pub fn lancer() -> Resultat {
     let programme = construire(false)?;
-    println!("\n{} s'ouvre. Ferme sa fenêtre pour revenir ici.", programme.display());
+    println!("\n{} is opening. Close its window to come back here.", programme.display());
     if cfg!(target_os = "macos") {
         return executer(Command::new("open").args(["-W", "-n"]).arg(programme));
     }
@@ -210,6 +212,7 @@ mod tests {
             id: "com.exemple.mes_notes".into(),
             couleur: "#000000".into(),
             icone: None,
+            langue: String::new(),
             description: String::new(),
             version: "1.2.3-beta".into(),
             code: 10203,

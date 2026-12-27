@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8">
+<html lang="@@LANGUE@@"><head><meta charset="utf-8">
 <title>@@TITRE@@</title>
 <meta name="description" content="@@RESUME@@">
 <meta property="og:title" content="@@TITRE@@"><meta property="og:description" content="@@RESUME@@">
@@ -285,12 +285,15 @@ nav b{position:absolute;top:1px;left:calc(50% + 5px);min-width:19px;padding:0 5p
 }
 @media(prefers-reduced-motion:reduce){.loading{animation-duration:2.4s!important}*:not(.loading),*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
-<main id="app"><div class="root"><p>Chargement…</p></div></main>
+<main id="app"><div class="root"><p>…</p></div></main>
 <script>
 {
 const app=document.getElementById('app');
 if(window.PRUST)document.documentElement.classList.add('desk');
 const key='p-rust:@@APP@@';
+// Les mots de P-Rust suivent la langue de l'application, ou celle de l'appareil.
+const root=document.documentElement;root.lang||=navigator.language;
+const say=(en,fr)=>root.lang.startsWith('fr')?fr:en;
 
 // Le code Rust, dans le navigateur : `act` lui transmet une action, puis `show` dessine le résultat.
 const inside=async()=>{
@@ -492,7 +495,7 @@ const screen=act=>{
     banner:{make(){const e=el('div','banner');e.append(el('div'),el('div'));return e},set(e,w){const u=w.cover?`url("${w.cover}")`:'';if(e.u!==u){e.u=u;e.firstChild.style.backgroundImage=u}face(e.lastChild,w)}},
     calendar:{
       make(){
-        const e=el('div','calendar'),m=el('div','months'),p=el('button'),n=el('button'),d=el('div','days');p.append(iconOf('M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z'));n.append(iconOf(NEXT));p.ariaLabel='Mois précédent';n.ariaLabel='Mois suivant';
+        const e=el('div','calendar'),m=el('div','months'),p=el('button'),n=el('button'),d=el('div','days');p.append(iconOf('M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z'));n.append(iconOf(NEXT));p.ariaLabel=say('Previous month','Mois précédent');n.ariaLabel=say('Next month','Mois suivant');
         p.onclick=()=>click(e.w.previous);n.onclick=()=>click(e.w.next);m.append(p,el('b'),n);e.append(m,d);return e},
       set(e,w){
         const[m,d]=e.children;m.firstChild.disabled=w.previous==null;m.lastChild.disabled=w.next==null;m.children[1].textContent=w.title;
@@ -507,7 +510,7 @@ const screen=act=>{
         e.lastChild.firstChild.textContent=w.from;e.lastChild.lastChild.textContent=w.to}},
     story:{
       make(){
-        const e=el('div','tale'),t=el('div','tap'),a=el('button'),b=el('button');a.ariaLabel='Précédente';b.ariaLabel='Suivante';a.onclick=()=>click(e.w.previous);b.onclick=()=>click(e.w.next);t.append(a,b);
+        const e=el('div','tale'),t=el('div','tap'),a=el('button'),b=el('button');a.ariaLabel=say('Previous','Précédente');b.ariaLabel=say('Next','Suivante');a.onclick=()=>click(e.w.previous);b.onclick=()=>click(e.w.next);t.append(a,b);
         e.append(el('div'),el('p'),t,el('div','bars'),el('div','over up'),el('div','over down'));return e},
       set(e,w){
         const[,p,,b,u,d]=e.children,k=w.photo??w.video??w.background;
@@ -519,7 +522,7 @@ const screen=act=>{
     chips:{make:()=>el('div'),set(e,w){e.className='chips'+(w.lines?' lines':'')+(w.swipe?' swipe':'');children(e,w.children)}},
     loading:{
       make(){
-        const e=el('div','loading');e.role='status';e.ariaLabel='Chargement';
+        const e=el('div','loading');e.role='status';e.ariaLabel=say('Loading','Chargement');
         new IntersectionObserver((l,o)=>{if(e.w?.seen!=null&&l[l.length-1].isIntersecting){o.disconnect();click(e.w.seen)}},{rootMargin:'600px'}).observe(e);return e},
       set(){}},
     divider:{make:()=>el('div','divider'),set(){}},
@@ -534,10 +537,10 @@ const screen=act=>{
       set(e,w){e.className='bubble'+(w.mine?' mine':'')+(w.sender!=null?' sent':'')+(w.highlight?' found':'')+(w.faded?' faded':'');const[h,c,p,s,f]=e.children;h.hidden=!w.sender&&!w.quote;h.firstChild.textContent=w.sender??'';h.firstChild.hidden=!w.sender||!!w.sender_hidden;const q=h.lastChild;q.hidden=!w.quote;q.firstChild.textContent=w.quote_name??'';q.lastChild.textContent=w.quote??'';f.hidden=!w.sender_last;if(w.sender_last)face(f,{photo:w.sender_photo||null,name:w.sender||'?'});c.hidden=!w.children.length;children(c,w.children);p.hidden=!w.text;p.textContent=w.text;s.firstChild.textContent=(w.note?w.note+' · ':'')+(w.at?clock(w.at):'');s.lastChild.textContent=w.status?(w.status>1?' ✓✓':' ✓'):'';s.lastChild.className=w.status===3?'read':'';s.lastChild.title=['','Envoyé','Reçu','Lu'][w.status]}},
     audio:{
       make(){
-        const e=el('div','audio'),b=el('button'),r=el('input'),t=el('small');b.append(svg());r.type='range';r.min=0;r.max=1000;r.ariaLabel='Position dans le son';e.append(b,r,t);
+        const e=el('div','audio'),b=el('button'),r=el('input'),t=el('small');b.append(svg());r.type='range';r.min=0;r.max=1000;r.ariaLabel=say('Position in the sound','Position dans le son');e.append(b,r,t);
         e.tick=()=>{
           const mine=speaker===e,play=mine&&!sound.paused,long=mine&&isFinite(sound.duration)&&sound.duration?sound.duration:e.w.seconds;
-          setIcon(b.firstChild,play?'M6 19h4V5H6v14zm8-14v14h4V5h-4z':'M8 5v14l11-7z');b.ariaLabel=play?'Pause':'Écouter';
+          setIcon(b.firstChild,play?'M6 19h4V5H6v14zm8-14v14h4V5h-4z':'M8 5v14l11-7z');b.ariaLabel=play?'Pause':say('Play','Écouter');
           r.value=mine&&long?sound.currentTime/long*1000:0;t.textContent=length(mine&&sound.currentTime?sound.currentTime:long||0)};
         b.onclick=async()=>{
           if(speaker===e){sound.paused?sound.play():sound.pause();return}
@@ -552,21 +555,21 @@ const screen=act=>{
         if(!w.quiet){v.controls=true;return v}
         // Lue sans le son dès qu'on la voit ; le bouton remet le son.
         const e=el('div','quiet'),b=el('button');v.loop=v.muted=true;b.append(svg());e.append(v,b);let tap;v.onclick=t=>{if(e.w.click==null)return;t.stopPropagation();clearTimeout(tap);tap=setTimeout(()=>click(e.w.click),e.w.double==null?0:240)};v.ondblclick=()=>{clearTimeout(tap);if(e.w.double!=null){burst(e);click(e.w.double)}};
-        const mark=()=>{setIcon(b.firstChild,v.muted?MUTE:LOUD);b.ariaLabel=v.muted?'Mettre le son':'Couper le son'};mark();
+        const mark=()=>{setIcon(b.firstChild,v.muted?MUTE:LOUD);b.ariaLabel=v.muted?say('Turn sound on','Mettre le son'):say('Turn sound off','Couper le son')};mark();
         b.onclick=t=>{t.stopPropagation();v.muted=!v.muted;mark()};
         new IntersectionObserver(l=>{const on=l[l.length-1].isIntersecting;on?v.play().catch(()=>{}):v.pause()},{threshold:.5}).observe(e);return e},
       set(e,w){
         if(w.quiet){e.style.cssText=w.ratio?'aspect-ratio:'+w.ratio:'height:'+w.height+'px';const v=e.firstChild;if(e.k!==w.src){e.k=w.src;source(w.src).then(s=>{v.src=s}).catch(()=>{})}return}
         e.style.height=w.height+'px';if(e.k!==w.src){e.k=w.src;source(w.src).then(s=>{e.src=s}).catch(()=>{})}}},
     map:{
-      make(){const e=el('div','map'),f=el('iframe'),b=el('button');f.title='Carte';f.loading='lazy';b.ariaLabel='Ouvrir la carte';b.onclick=()=>click(e.w.click);e.append(f,b);return e},
+      make(){const e=el('div','map'),f=el('iframe'),b=el('button');f.title=say('Map','Carte');f.loading='lazy';b.ariaLabel=say('Open the map','Ouvrir la carte');b.onclick=()=>click(e.w.click);e.append(f,b);return e},
       set(e,w){
         const a=w.latitude,o=w.longitude,u=`https://www.openstreetmap.org/export/embed.html?bbox=${o-.006}%2C${a-.004}%2C${o+.006}%2C${a+.004}&layer=mapnik&marker=${a}%2C${o}`;
         e.style.height=w.height+'px';if(e.firstChild.k!==u){e.firstChild.k=u;e.firstChild.src=u}e.lastChild.hidden=w.click===null}},
     pin_map:{
       make(){
         const e=el('div','pins'),land=el('div'),marks=el('div'),z=el('div','zoom'),plus=el('button'),less=el('button'),c=el('small');
-        plus.textContent='+';plus.ariaLabel='Agrandir';less.textContent='−';less.ariaLabel='Réduire';z.append(plus,less);c.textContent='© OpenStreetMap';e.append(land,marks,z,c);
+        plus.textContent='+';plus.ariaLabel=say('Zoom in','Agrandir');less.textContent='−';less.ariaLabel=say('Zoom out','Réduire');z.append(plus,less);c.textContent='© OpenStreetMap';e.append(land,marks,z,c);
         const S=256,v=e.v={x:.5427,y:.5121,z:11},tiles=new Map(),spot=p=>{const a=Math.min(85,Math.max(-85,p.latitude))*Math.PI/180;return[(p.longitude+180)/360,(1-Math.log(Math.tan(a)+1/Math.cos(a))/Math.PI)/2]};
         const place=e.place=()=>{
           const w=e.clientWidth,h=e.clientHeight,k=S*2**v.z,n=Math.round(v.z),side=k/2**n,m=2**n,seen=new Set();if(!w)return;
@@ -602,7 +605,7 @@ const screen=act=>{
         e.style.height=(w.size||w.height)+'px';e.style.width=w.size?w.size+'px':'';setArt(e.firstChild,w.art);let i=e.children[1];if(w.stamp&&!i){i=el('img','stamp');i.alt='';e.append(i)}if(i){i.hidden=!w.stamp;if(w.stamp&&i.k!==w.stamp)i.src=i.k=w.stamp}}},
     photo:{
       make(){
-        const e=el('div'),i=el('img'),h=el('button','heart');i.alt='Photo';i.loading='lazy';let tap;i.onclick=v=>{if(e.w.click==null)return;v.stopPropagation();if(e.w.double==null){click(e.w.click);return}clearTimeout(tap);tap=setTimeout(()=>click(e.w.click),240)};h.append(svg());h.ariaLabel='Favori';i.ondblclick=()=>{clearTimeout(tap);if(e.w.double!=null){burst(e);click(e.w.double)}};
+        const e=el('div'),i=el('img'),h=el('button','heart');i.alt='Photo';i.loading='lazy';let tap;i.onclick=v=>{if(e.w.click==null)return;v.stopPropagation();if(e.w.double==null){click(e.w.click);return}clearTimeout(tap);tap=setTimeout(()=>click(e.w.click),240)};h.append(svg());h.ariaLabel=say('Favourite','Favori');i.ondblclick=()=>{clearTimeout(tap);if(e.w.double!=null){burst(e);click(e.w.double)}};
         h.onclick=v=>{v.stopPropagation();click(e.w.heart)};i.onerror=()=>i.classList.add('broken');i.onload=()=>i.classList.remove('broken');e.append(i,el('span'),h,el('div','none letter'),el('div','over'));e.children[3].onclick=()=>click(e.w.click);e.lastChild.append(el('b'),el('small'));return e},
       set(e,w){
         const[i,b,h,n,o]=e.children;
@@ -632,7 +635,7 @@ const screen=act=>{
         let tap;v.onclick=()=>{clearTimeout(tap);tap=setTimeout(()=>v.paused?v.play():v.pause(),240)};
         v.ondblclick=()=>{clearTimeout(tap);if(e.w.double!=null){burst(e);click(e.w.double)}};const s=el('button','loud');s.append(svg());s.onclick=x=>{x.stopPropagation();const r=e.closest('.reels');r.quiet=!r.quiet;for(const c of r.children){c.firstChild.muted=r.quiet;setIcon(c.lastChild.firstChild,r.quiet?MUTE:LOUD)}};e.append(v,t,a,s);return e},
       set(e,w){
-        const[v,t,a,s]=e.children,q=e.closest('.reels')?.quiet??true;setIcon(s.firstChild,q?MUTE:LOUD);s.ariaLabel='Son';if(v.k!==w.src){v.k=w.src;source(w.src).then(u=>v.src=u).catch(()=>{})}
+        const[v,t,a,s]=e.children,q=e.closest('.reels')?.quiet??true;setIcon(s.firstChild,q?MUTE:LOUD);s.ariaLabel=say('Sound','Son');if(v.k!==w.src){v.k=w.src;source(w.src).then(u=>v.src=u).catch(()=>{})}
         children(t,w.children);children(a,w.actions)}},
     action:{
       make(){
@@ -653,7 +656,7 @@ const screen=act=>{
     stepper:{
       make(){
         const e=el('div','stepper fixed'),l=el('button'),m=el('button');
-        l.append(iconOf(LESS));m.append(iconOf(MORE));l.ariaLabel='Moins';m.ariaLabel='Plus';
+        l.append(iconOf(LESS));m.append(iconOf(MORE));l.ariaLabel=say('Less','Moins');m.ariaLabel=say('More','Plus');
         l.onclick=()=>click(e.w.less);m.onclick=()=>click(e.w.more);e.append(l,el('b'),m);return e},
       set(e,w){const[l,v,m]=e.children;v.textContent=w.value;l.disabled=w.less===null;m.disabled=w.more===null}},
     text_field:{
@@ -662,8 +665,8 @@ const screen=act=>{
         if(w.icon)box.append(iconOf(w.icon));
         box.append(f);e.f=f;
         if(w.password){
-          const b=el('button');b.type='button';b.textContent='Afficher';f.type='password';f.autocomplete='off';
-          b.onclick=v=>{v.preventDefault();const show=f.type==='password';f.type=show?'text':'password';b.textContent=show?'Masquer':'Afficher'};box.append(b)}
+          const b=el('button');b.type='button';b.textContent=say('Show','Afficher');f.type='password';f.autocomplete='off';
+          b.onclick=v=>{v.preventDefault();const show=f.type==='password';f.type=show?'text':'password';b.textContent=show?say('Hide','Masquer'):say('Show','Afficher')};box.append(b)}
         e.append(el('span'),box);
         f.oninput=()=>input(e.w.input,f.value);
         f.onkeydown=v=>{if(v.key==='Enter'&&!v.isComposing&&!e.w.multiline){v.preventDefault();if(e.w.submit===null)f.blur();else click(e.w.submit)}};
@@ -732,7 +735,7 @@ const screen=act=>{
     screen:{
       make(w){
         const e=el('div','screen'),b=el('button','icon'),a=el('button','icon'),t=el('div');
-        b.append(iconOf(BACK));b.ariaLabel='Retour';b.onclick=()=>{back=true;click(e.w.back)};
+        b.append(iconOf(BACK));b.ariaLabel=say('Back','Retour');b.onclick=()=>{back=true;click(e.w.back)};
         a.append(svg());a.onclick=()=>click(e.w.action.click);
         t.append(el('h1'),el('p'));
         const head=el('header',w.cover?'cover':'bar');
@@ -830,6 +833,6 @@ const screen=act=>{
   app.replaceChildren(root);setTimeout(()=>act('start'));
   return(ui,requests)=>{if(ui)paint(ui);send(requests)}};
 
-(async()=>window.PRUST?outside():inside())().catch(e=>{app.textContent='L\'application ne s\'est pas chargée : '+e.message});
+(async()=>window.PRUST?outside():inside())().catch(e=>{app.textContent=say('The app did not load: ','L\'application ne s\'est pas chargée : ')+e.message});
 }
 </script></body></html>
