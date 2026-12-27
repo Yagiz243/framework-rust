@@ -156,7 +156,7 @@ fun SelectField(w: JSONObject, modifier: Modifier, shape: Shape) {
     val selected = w.id("selected")
     var open by remember { mutableStateOf(false) }
     PickerField(
-        w.getString("label"), w.getString("value"), w.getString("placeholder"), OPEN, select != null, modifier, shape,
+        w.getString("label"), w.getString("value"), hint(w.getString("placeholder")), OPEN, select != null, modifier, shape,
         { open = true },
     ) {
         DropdownMenu(open, { open = false }, shape = shape, containerColor = colors.surface) {
@@ -198,7 +198,7 @@ fun DateField(w: JSONObject, modifier: Modifier, shape: Shape) {
         date(value)?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
     }
     PickerField(
-        w.getString("label"), shown ?: value, w.getString("placeholder"), if (clock) CLOCK else CALENDAR, input != null,
+        w.getString("label"), shown ?: value, hint(w.getString("placeholder")), if (clock) CLOCK else CALENDAR, input != null,
         modifier, shape, { open = true },
     )
     if (!open) return

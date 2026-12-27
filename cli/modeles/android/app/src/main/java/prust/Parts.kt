@@ -274,3 +274,11 @@ fun StoryView(w: JSONObject, paused: Boolean, item: @Composable (JSONObject) -> 
 private const val LANGUAGE = "@LANGUE@"
 
 fun say(en: String, fr: String) = if (LANGUAGE.ifEmpty { java.util.Locale.getDefault().language } == "fr") fr else en
+
+/// Ce que montre un choix encore vide, quand l'application ne l'a pas dit.
+fun hint(text: String) = when (text) {
+    "@choose" -> say("Choose", "Choisir")
+    "@date" -> say("Choose a date", "Choisir une date")
+    "@time" -> say("Choose a time", "Choisir une heure")
+    else -> text
+}

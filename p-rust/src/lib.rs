@@ -799,20 +799,20 @@ pub fn select<M, T: ToString>(
         label: label.to_string(),
         options: options.into_iter().map(|o| o.to_string()).collect(),
         selected,
-        placeholder: "Choisir".into(),
+        placeholder: "@choose".into(),
         on_select: None,
     }
 }
 
 /// `value` is written `2026-12-25`. Empty: nothing chosen yet.
 pub fn date_field<M>(label: impl ToString, value: impl ToString) -> Widget<M> {
-    let placeholder = "Choisir une date".into();
+    let placeholder = "@date".into();
     Widget::DateField { label: label.to_string(), value: value.to_string(), placeholder, clock: false, on_input: None }
 }
 
 /// `value` is written `14:30`. Empty: nothing chosen yet.
 pub fn time_field<M>(label: impl ToString, value: impl ToString) -> Widget<M> {
-    let placeholder = "Choisir une heure".into();
+    let placeholder = "@time".into();
     Widget::DateField { label: label.to_string(), value: value.to_string(), placeholder, clock: true, on_input: None }
 }
 

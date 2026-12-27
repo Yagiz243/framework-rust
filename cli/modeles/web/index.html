@@ -294,6 +294,7 @@ const key='p-rust:@@APP@@';
 // Les mots de P-Rust suivent la langue de l'application, ou celle de l'appareil.
 const root=document.documentElement;root.lang||=navigator.language;
 const say=(en,fr)=>root.lang.startsWith('fr')?fr:en;
+const hint=t=>({'@choose':say('Choose','Choisir'),'@date':say('Choose a date','Choisir une date'),'@time':say('Choose a time','Choisir une heure')})[t]??t;
 
 // Le code Rust, dans le navigateur : `act` lui transmet une action, puis `show` dessine le résultat.
 const inside=async()=>{
@@ -534,7 +535,7 @@ const screen=act=>{
       set(e,w){setIcon(e.firstChild,w.icon);const[,n,d]=e.children;n.textContent=w.count??'';n.hidden=w.count==null;d.textContent=w.dot??'';d.hidden=!w.dot;const on=!!w.active;if(e.on===false&&on){e.classList.remove('pop');void e.offsetWidth;e.pop=1}else if(!on)e.pop=0;e.on=on;e.className='icon fixed'+(e.pop?' pop':'')+(w.primary?' primary':'')+(w.plain?' plain':'')+(w.active?' active':'')+(w.count!=null?' counted':'');e.ariaLabel=w.label;e.ariaHidden=w.label?null:'true';e.disabled=w.click===null}},
     bubble:{
       make(){const e=el('div'),s=el('small');let hold;e.onpointerdown=()=>{if(e.w.long!=null)hold=setTimeout(()=>click(e.w.long),450)};e.onpointerup=e.onpointercancel=e.onpointermove=()=>clearTimeout(hold);e.oncontextmenu=v=>{if(e.w.long!=null)v.preventDefault()};s.append(el('span'),el('i'));const h=el('div','said');h.append(el('b'),el('div'));h.lastChild.append(el('b'),el('span'));e.append(h,el('div','inside'),el('p'),s,el('div','side'));return e},
-      set(e,w){e.className='bubble'+(w.mine?' mine':'')+(w.sender!=null?' sent':'')+(w.highlight?' found':'')+(w.faded?' faded':'');const[h,c,p,s,f]=e.children;h.hidden=!w.sender&&!w.quote;h.firstChild.textContent=w.sender??'';h.firstChild.hidden=!w.sender||!!w.sender_hidden;const q=h.lastChild;q.hidden=!w.quote;q.firstChild.textContent=w.quote_name??'';q.lastChild.textContent=w.quote??'';f.hidden=!w.sender_last;if(w.sender_last)face(f,{photo:w.sender_photo||null,name:w.sender||'?'});c.hidden=!w.children.length;children(c,w.children);p.hidden=!w.text;p.textContent=w.text;s.firstChild.textContent=(w.note?w.note+' · ':'')+(w.at?clock(w.at):'');s.lastChild.textContent=w.status?(w.status>1?' ✓✓':' ✓'):'';s.lastChild.className=w.status===3?'read':'';s.lastChild.title=['','Envoyé','Reçu','Lu'][w.status]}},
+      set(e,w){e.className='bubble'+(w.mine?' mine':'')+(w.sender!=null?' sent':'')+(w.highlight?' found':'')+(w.faded?' faded':'');const[h,c,p,s,f]=e.children;h.hidden=!w.sender&&!w.quote;h.firstChild.textContent=w.sender??'';h.firstChild.hidden=!w.sender||!!w.sender_hidden;const q=h.lastChild;q.hidden=!w.quote;q.firstChild.textContent=w.quote_name??'';q.lastChild.textContent=w.quote??'';f.hidden=!w.sender_last;if(w.sender_last)face(f,{photo:w.sender_photo||null,name:w.sender||'?'});c.hidden=!w.children.length;children(c,w.children);p.hidden=!w.text;p.textContent=w.text;s.firstChild.textContent=(w.note?w.note+' · ':'')+(w.at?clock(w.at):'');s.lastChild.textContent=w.status?(w.status>1?' ✓✓':' ✓'):'';s.lastChild.className=w.status===3?'read':'';s.lastChild.title=['',say('Sent','Envoyé'),say('Received','Reçu'),say('Read','Lu')][w.status]}},
     audio:{
       make(){
         const e=el('div','audio'),b=el('button'),r=el('input'),t=el('small');b.append(svg());r.type='range';r.min=0;r.max=1000;r.ariaLabel=say('Position in the sound','Position dans le son');e.append(b,r,t);
@@ -696,18 +697,18 @@ const screen=act=>{
         const e=el('label','field'),b=el('div','box'),f=el('select');b.append(f,iconOf('M7 10l5 5 5-5z'));e.append(el('span'),b);e.f=f;
         f.onchange=()=>input(e.w.select,f.value);return e},
       set(e,w){
-        const k=JSON.stringify([w.placeholder,w.options]);
+        const k=JSON.stringify([hint(w.placeholder),w.options]);
         if(e.k!==k){
-          e.k=k;const none=new Option(w.placeholder,'');none.disabled=none.hidden=true;
+          e.k=k;const none=new Option(hint(w.placeholder),'');none.disabled=none.hidden=true;
           e.f.replaceChildren(none,...w.options.map((o,i)=>new Option(o,i)))}
-        e.firstChild.textContent=w.label;e.firstChild.hidden=!w.label;e.f.ariaLabel=w.label||w.placeholder;e.f.value=w.selected??'';e.f.disabled=w.select===null;e.f.style.color=w.selected===null?'var(--soft)':''}},
+        e.firstChild.textContent=w.label;e.firstChild.hidden=!w.label;e.f.ariaLabel=w.label||hint(w.placeholder);e.f.value=w.selected??'';e.f.disabled=w.select===null;e.f.style.color=w.selected===null?'var(--soft)':''}},
     date_field:{
       make(w){
         const e=el('label','field'),b=el('div','box'),f=el('input','when');f.type=w.clock?'time':'date';b.append(f,el('span','hint'));e.append(el('span'),b);e.f=f;
         f.onclick=()=>{try{f.showPicker()}catch{}};f.onchange=()=>input(e.w.input,f.value);return e},
       set(e,w){
         e.firstChild.textContent=w.label;e.firstChild.hidden=!w.label;if(e.f.value!==w.value)e.f.value=w.value;
-        e.f.ariaLabel=w.label||w.placeholder;const none=!e.f.value,h=e.f.nextSibling;e.f.classList.toggle('empty',none);h.hidden=!none;h.textContent=w.placeholder;h.ariaHidden='true';e.f.disabled=w.input===null}},
+        e.f.ariaLabel=w.label||hint(w.placeholder);const none=!e.f.value,h=e.f.nextSibling;e.f.classList.toggle('empty',none);h.hidden=!none;h.textContent=hint(w.placeholder);h.ariaHidden='true';e.f.disabled=w.input===null}},
     progress:{
       make(){const e=el('div','progress');e.role='progressbar';e.ariaValueMin=0;e.ariaValueMax=100;e.append(el('i'));return e},
       set(e,w){e.firstChild.style.width=w.value*100+'%';e.ariaValueNow=Math.round(w.value*100)}},

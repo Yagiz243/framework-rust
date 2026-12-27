@@ -231,3 +231,13 @@ private let french: Bool = {
     let chosen = Bundle.main.infoDictionary?["PRustLanguage"] as? String ?? ""
     return (chosen.isEmpty ? Locale.preferredLanguages.first ?? "" : chosen).hasPrefix("fr")
 }()
+
+/// Ce que montre un choix encore vide, quand l'application ne l'a pas dit.
+func hint(_ text: String) -> String {
+    switch text {
+    case "@choose": say("Choose", "Choisir")
+    case "@date": say("Choose a date", "Choisir une date")
+    case "@time": say("Choose a time", "Choisir une heure")
+    default: text
+    }
+}

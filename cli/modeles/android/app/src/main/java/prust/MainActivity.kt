@@ -898,11 +898,11 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
             val less = w.id("less")
             val more = w.id("more")
             IconButton({ Bridge.click(less) }, Modifier.size(44.dp), enabled = less != null) {
-                Icon(icon(LESS), "Moins", Modifier.size(20.dp))
+                Icon(icon(LESS), say("Less", "Moins"), Modifier.size(20.dp))
             }
             Text(w.getString("value"), Modifier.widthIn(min = 22.dp), textAlign = TextAlign.Center, style = style("button"))
             IconButton({ Bridge.click(more) }, Modifier.size(44.dp), enabled = more != null) {
-                Icon(icon(MORE), "Plus", Modifier.size(20.dp))
+                Icon(icon(MORE), say("More", "Plus"), Modifier.size(20.dp))
             }
         }
 

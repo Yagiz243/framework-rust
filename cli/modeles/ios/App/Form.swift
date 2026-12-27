@@ -109,10 +109,10 @@ struct SelectField: View {
                     }
                 }
             } label: {
-                PickerLine(value: w.text("value"), placeholder: w.text("placeholder"), symbol: "chevron.up.chevron.down")
+                PickerLine(value: w.text("value"), placeholder: hint(w.text("placeholder")), symbol: "chevron.up.chevron.down")
             }
             .disabled(select == nil)
-            .accessibilityLabel(w.text("label").isEmpty ? w.text("placeholder") : w.text("label")).accessibilityValue(w.text("value"))
+            .accessibilityLabel(w.text("label").isEmpty ? hint(w.text("placeholder")) : w.text("label")).accessibilityValue(w.text("value"))
         }
     }
 }
@@ -141,10 +141,10 @@ struct DateField: View {
                 picked = date ?? Date()
                 open = true
             } label: {
-                PickerLine(value: shown ?? w.text("value"), placeholder: w.text("placeholder"), symbol: clock ? "clock" : "calendar")
+                PickerLine(value: shown ?? w.text("value"), placeholder: hint(w.text("placeholder")), symbol: clock ? "clock" : "calendar")
             }
             .buttonStyle(Press()).disabled(input == nil)
-            .accessibilityLabel(w.text("label").isEmpty ? w.text("placeholder") : w.text("label"))
+            .accessibilityLabel(w.text("label").isEmpty ? hint(w.text("placeholder")) : w.text("label"))
             .accessibilityValue(shown ?? w.text("value"))
         }
         .sheet(isPresented: $open) {
@@ -158,7 +158,7 @@ struct DateField: View {
                     Bridge.shared.input(input, format.string(from: picked))
                     open = false
                 } label: {
-                    Text("Valider").font(theme.type(16, .bold)).frame(maxWidth: .infinity, minHeight: 54)
+                    Text(say("Done", "Valider")).font(theme.type(16, .bold)).frame(maxWidth: .infinity, minHeight: 54)
                         .foregroundStyle(theme.onAccent).background(theme.accent, in: RoundedRectangle(cornerRadius: theme.radius * 0.8))
                 }
                 .buttonStyle(Press())
@@ -179,7 +179,7 @@ struct ProgressBar: View {
                 .overlay(alignment: .leading) { Capsule().fill(theme.accent).frame(width: space.size.width * done) }
         }
         .frame(height: 8).clipShape(Capsule()).animation(.easeOut(duration: 0.35), value: done)
-        .accessibilityElement().accessibilityLabel("Avancement").accessibilityValue("\(Int((done * 100).rounded())) %")
+        .accessibilityElement().accessibilityLabel(say("Progress", "Avancement")).accessibilityValue("\(Int((done * 100).rounded())) %")
     }
 }
 

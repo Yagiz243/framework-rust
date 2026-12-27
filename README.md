@@ -74,7 +74,7 @@ Android, iPhone, Windows and Mac tests run on GitHub with the [example apps](htt
 
 ## Status
 
-P-Rust is young. The API can still change, and apps have been tried on few real phones. The command line tool still speaks French, and an English version is on the way. Server push notifications in Android and iPhone apps, and Bluetooth, are not available yet.
+P-Rust is young. The API can still change, and apps have been tried on few real phones. Server push notifications in Android and iPhone apps, and Bluetooth, are not available yet.
 
 Questions, bugs and ideas are welcome in the [issues](https://github.com/Yagiz243/p-rust/issues).
 
