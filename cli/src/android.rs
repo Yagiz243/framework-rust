@@ -159,7 +159,7 @@ fn preparer(projet: &Projet, dossier: &Path) -> Resultat {
                 .replace("@LANGUE@", &projet.langue)
                 .replace("<!--@PERMISSIONS@-->", &projet.permissions)
                 .replace("//@PUSH_VALUES@", &projet.firebase)
-                .replace("//@PUSH_LIBRARY@", if projet.firebase.is_empty() { "" } else { "implementation(\"com.google.firebase:firebase-messaging:24.1.0\")" })
+                .replace("//@PUSH_LIBRARY@", if projet.firebase.is_empty() { "" } else { "implementation(\"com.google.firebase:firebase-messaging:24.1.0\")\n    // Firebase amène une version trop ancienne, qui gêne les demandes d'autorisation.\n    implementation(\"androidx.fragment:fragment:1.8.5\")" })
                 .replace("<!--@PUSH@-->", if projet.firebase.is_empty() { "" } else { PUSH })
                 .replace("<!--@LINKS@-->", &projet.liens)
                 // Un lien revient dans l'application déjà ouverte, au lieu d'en ouvrir une seconde.

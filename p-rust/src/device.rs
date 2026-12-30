@@ -81,6 +81,8 @@ pub enum Device {
     Open(String),
     Copy(String),
     Vibrate,
+    /// The page of this app in the settings of the phone.
+    OpenSettings,
     /// Waits, in milliseconds.
     Wait(u32),
     Connect { name: String, url: String },
@@ -110,6 +112,7 @@ impl Device {
             Device::Open(url) => json!({ "kind": "open", "url": url }),
             Device::Copy(text) => json!({ "kind": "copy", "text": text }),
             Device::Vibrate => json!({ "kind": "vibrate" }),
+            Device::OpenSettings => json!({ "kind": "open_settings" }),
             Device::Wait(delay) => json!({ "kind": "wait", "delay": delay }),
             Device::Connect { name, url } => json!({ "kind": "connect", "name": name, "url": url }),
             Device::Emit { name, text } => json!({ "kind": "emit", "name": name, "text": text }),

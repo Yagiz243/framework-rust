@@ -132,6 +132,9 @@ class Device(private val activity: ComponentActivity) {
                 "open" -> open(Uri.parse(request.getString("url")))
                 "copy" -> activity.getSystemService(ClipboardManager::class.java)
                     .setPrimaryClip(ClipData.newPlainText("texte", request.getString("text")))
+                "open_settings" -> activity.startActivity(
+                    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)),
+                )
                 "vibrate" -> activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             }
         } catch (e: ActivityNotFoundException) {

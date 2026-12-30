@@ -91,6 +91,7 @@ final class Device: NSObject {
             }
         case "open": open(request.text("url"))
         case "copy": UIPasteboard.general.string = request.text("text")
+        case "open_settings": if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
         case "vibrate": UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         default: break
         }

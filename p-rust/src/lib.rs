@@ -251,6 +251,12 @@ impl<M> Ctx<M> {
         self.tell(Device::Copy(text.into()));
     }
 
+    /// Opens the settings of this app, on a phone. After two refusals, the phone no longer
+    /// asks for a permission: only this page can give it.
+    pub fn open_settings(&mut self) {
+        self.tell(Device::OpenSettings);
+    }
+
     /// Vibrates briefly.
     pub fn vibrate(&mut self) {
         self.tell(Device::Vibrate);
