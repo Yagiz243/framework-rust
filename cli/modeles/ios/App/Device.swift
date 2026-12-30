@@ -54,6 +54,9 @@ final class Device: NSObject {
         case "http": fetch(id, request)
         case "wait":
             DispatchQueue.main.asyncAfter(deadline: .now() + request.number("delay") / 1000) { self.reply(id, self.ok) }
+        // Les appels ne sont pas encore écrits pour iPhone.
+        case "allow_microphone": reply(id, 503)
+        case "call": DispatchQueue.main.async { self.reply(id, 3) }
         case "connect": connect(id, request)
         case "emit":
             sockets[request.text("name")]?.task.send(.string(request.text("text"))) { _ in }

@@ -1,5 +1,10 @@
 package prust
 
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -281,4 +286,59 @@ fun hint(text: String) = when (text) {
     "@date" -> say("Choose a date", "Choisir une date")
     "@time" -> say("Choose a time", "Choisir une heure")
     else -> text
+}
+
+// Appel vocal
+
+@Composable
+fun CallPage(w: JSONObject) {
+    val colors = MaterialTheme.colorScheme
+    val glow = fill().copy(alpha = 0.2f).compositeOver(colors.background)
+    val waiting = w.on("waiting")
+    Column(
+        Modifier.fillMaxSize().background(colors.background)
+            .background(Brush.verticalGradient(listOf(glow, colors.background)))
+            .systemBarsPadding().padding(horizontal = 24.dp).padding(bottom = 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.weight(0.5f))
+        Box(contentAlignment = Alignment.Center) {
+            if (waiting) Waves(136.dp)
+            Face(w.optString("photo"), w.getString("name"), 136.dp)
+        }
+        Spacer(Modifier.height(28.dp))
+        Text(w.getString("name"), fontSize = 27.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = colors.onBackground)
+        Spacer(Modifier.height(8.dp))
+        Text(w.getString("status"), fontSize = 17.sp, textAlign = TextAlign.Center, color = colors.onBackground.copy(alpha = 0.72f))
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.widthIn(max = 340.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            w.nodes("buttons").forEach { CallKey(it) }
+        }
+    }
+}
+
+@Composable
+private fun Waves(size: Dp) {
+    val color = fill()
+    val step by rememberInfiniteTransition(label = "waves").animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearOutSlowInEasing)), label = "wave")
+    Canvas(Modifier.size(size)) { drawCircle(color.copy(alpha = 0.4f * (1f - step)), this.size.minDimension / 2 + 46.dp.toPx() * step) }
+}
+
+@Composable
+private fun CallKey(w: JSONObject) {
+    val colors = MaterialTheme.colorScheme
+    val on = w.on("on")
+    val tint = w.optString("tint")
+    val click by rememberUpdatedState(w.id("click"))
+    val back = if (tint.isNotEmpty()) hex(tint) else if (on) colors.onBackground else colors.onBackground.copy(alpha = 0.11f)
+    val ink = if (tint.isNotEmpty()) Color.White else if (on) colors.background else colors.onBackground
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(min = 84.dp)) {
+        Box(
+            Modifier.size(66.dp).clip(CircleShape).background(back).clickable { Bridge.click(click) }
+                .semantics { contentDescription = w.getString("label") },
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon(w.getString("icon")), null, Modifier.size(27.dp), tint = ink) }
+        Spacer(Modifier.height(9.dp))
+        Text(w.getString("label"), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.onBackground)
+    }
 }

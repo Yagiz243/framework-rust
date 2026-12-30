@@ -56,4 +56,5 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     //@PUSH_LIBRARY@
+    //@CALLS_LIBRARY@
 }

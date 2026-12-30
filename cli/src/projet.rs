@@ -175,11 +175,19 @@ fn permissions(liste: &Value) -> Resultat<String> {
         let android: &[&str] = match nom.as_str().map(nom_interne) {
             Some("notifications") => &["POST_NOTIFICATIONS"],
             Some("micro") => &["RECORD_AUDIO"],
+            Some("calls") => &[
+                "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "ACCESS_NETWORK_STATE", "WAKE_LOCK", "VIBRATE",
+                "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MICROPHONE",
+            ],
             Some("updates") => &["REQUEST_INSTALL_PACKAGES"],
             Some("position") => &["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
-            _ => return Err(format!("unknown permission {nom}. Choose from: notifications, location, microphone, updates.")),
+            _ => return Err(format!("unknown permission {nom}. Choose from: notifications, location, microphone, calls, updates.")),
         };
-        lignes.extend(android.iter().map(|p| format!("<uses-permission android:name=\"android.permission.{p}\" />")));
+        for ligne in android.iter().map(|p| format!("<uses-permission android:name=\"android.permission.{p}\" />")) {
+            if !lignes.contains(&ligne) {
+                lignes.push(ligne);
+            }
+        }
     }
     Ok(lignes.join("\n    "))
 }

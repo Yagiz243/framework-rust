@@ -69,6 +69,10 @@ private object Recording {
 
 /** Les fonctions du téléphone. À créer dans `onCreate`. */
 class Device(private val activity: ComponentActivity) {
+    init {
+        Call.context = activity.applicationContext
+    }
+
     private val camera = activity.registerForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         keep(if (taken) Uri.fromFile(cameraFile()) else null)
     }
@@ -104,6 +108,7 @@ class Device(private val activity: ComponentActivity) {
                     files.launch("*/*")
                 }
                 "record" -> allow(id, Manifest.permission.RECORD_AUDIO) { record(id) }
+                "allow_microphone" -> allow(id, Manifest.permission.RECORD_AUDIO) { Bridge.reply(id, OK, "null".toByteArray()) }
                 "stop_record" -> stopRecord(id)
                 "cancel_record" -> {
                     endRecord()

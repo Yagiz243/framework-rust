@@ -372,6 +372,10 @@ private fun Screen(w: JSONObject, place: String) {
         }
         return
     }
+    children.firstOrNull { it.getString("type") == "call_page" }?.let {
+        CallPage(it)
+        return
+    }
     val round = w.nodes("floating").firstOrNull()
     val scope = rememberCoroutineScope()
     // Toucher l'onglet où l'on est déjà remonte en haut de la page.

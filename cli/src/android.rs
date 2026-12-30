@@ -6,7 +6,7 @@ use crate::Resultat;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const FICHIERS: [(&str, &[u8]); 31] = [
+const FICHIERS: [(&str, &[u8]); 32] = [
     ("app/build.gradle.kts", include_bytes!("../modeles/android/app/build.gradle.kts")),
     ("app/src/main/AndroidManifest.xml", include_bytes!("../modeles/android/app/src/main/AndroidManifest.xml")),
     ("app/src/main/java/prust/Browser.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Browser.kt")),
@@ -20,6 +20,7 @@ const FICHIERS: [(&str, &[u8]); 31] = [
     ("app/src/main/java/prust/Network.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Network.kt")),
     ("app/src/main/java/prust/Parts.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Parts.kt")),
     ("app/src/main/java/prust/PinMap.kt", include_bytes!("../modeles/android/app/src/main/java/prust/PinMap.kt")),
+    ("app/src/main/java/prust/Call.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Call.kt")),
     ("app/src/main/java/prust/Push.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Push.kt")),
     ("app/src/main/res/drawable/icon_background.xml", include_bytes!("../modeles/android/app/src/main/res/drawable/icon_background.xml")),
     ("app/src/main/res/drawable/icon_foreground.xml", include_bytes!("../modeles/android/app/src/main/res/drawable/icon_foreground.xml")),
@@ -51,6 +52,29 @@ import android.content.Context
 
 object Push {
     fun token(context: Context, answer: (String?) -> Unit) = answer(null)
+}
+";
+
+/// Garde le micro ouvert pendant un appel.
+const APPELS: &str = "<service android:name=\"prust.CallService\" android:exported=\"false\" android:foregroundServiceType=\"microphone\" />";
+
+/// Sans `permissions = ["calls"]`, l'application n'emporte pas la bibliothèque des appels, qui est lourde.
+const SANS_APPELS: &[u8] = b"package prust
+
+import android.annotation.SuppressLint
+import android.content.Context
+import org.json.JSONObject
+
+@SuppressLint(\"StaticFieldLeak\")
+object Call {
+    val KINDS = setOf(\"call\", \"call_signal\", \"mute_call\", \"call_speaker\", \"hang_up\", \"ring\")
+    lateinit var context: Context
+
+    fun handle(id: Int, request: JSONObject) {
+        if (request.getString(\"kind\") == \"call\") Bridge.onMain { Bridge.reply(id, 3) }
+    }
+
+    fun channel(context: Context) = Unit
 }
 ";
 
@@ -149,8 +173,10 @@ fn assembler(projet: &Projet, seulement: Option<&str>, cle: Option<&Path>) -> Re
 
 /// Écrit le projet Gradle, puis les fichiers du dossier `android/` de l'application par-dessus.
 fn preparer(projet: &Projet, dossier: &Path) -> Resultat {
+    let appels = projet.declarations.iter().any(|d| d == "calls");
     for (chemin, contenu) in FICHIERS {
         let destination = dossier.join(chemin);
+        let contenu = if !appels && chemin.ends_with("/Call.kt") { SANS_APPELS } else { contenu };
         let contenu = if projet.firebase.is_empty() && chemin.ends_with("/Push.kt") { SANS_PUSH } else { contenu };
         let contenu = match std::str::from_utf8(contenu) {
             Ok(texte) if texte.contains('@') && !chemin.starts_with("gradlew") => texte
@@ -161,6 +187,8 @@ fn preparer(projet: &Projet, dossier: &Path) -> Resultat {
                 .replace("//@PUSH_VALUES@", &projet.firebase)
                 .replace("//@PUSH_LIBRARY@", if projet.firebase.is_empty() { "" } else { "implementation(\"com.google.firebase:firebase-messaging:24.1.0\")\n    // Firebase amène une version trop ancienne, qui gêne les demandes d'autorisation.\n    implementation(\"androidx.fragment:fragment:1.8.5\")" })
                 .replace("<!--@PUSH@-->", if projet.firebase.is_empty() { "" } else { PUSH })
+                .replace("//@CALLS_LIBRARY@", if appels { "implementation(\"io.getstream:stream-webrtc-android:1.3.10\")" } else { "" })
+                .replace("<!--@CALLS@-->", if appels { APPELS } else { "" })
                 .replace("<!--@LINKS@-->", &projet.liens)
                 // Un lien revient dans l'application déjà ouverte, au lieu d'en ouvrir une seconde.
                 .replace("@LAUNCH@", if projet.liens.is_empty() && projet.firebase.is_empty() { "standard" } else { "singleTask" })

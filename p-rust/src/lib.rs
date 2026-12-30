@@ -5,6 +5,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jni;
 
+pub mod call;
 pub mod device;
 pub mod http;
 pub mod live;
@@ -121,6 +122,9 @@ enum Call {
 }
 
 type Reply<M> = Box<dyn FnOnce(Response) -> M>;
+/// Le nom de l'appel parmi les connexions en temps réel.
+const CALL: &str = "@call";
+
 type Listener<M> = Rc<dyn Fn(live::Event) -> M>;
 
 /// What an app can ask of the phone during `update`.
@@ -321,9 +325,58 @@ impl<M> Ctx<M> {
         self.tell(Device::Disconnect(name.to_string()));
     }
 
+    /// Asks permission for the microphone before a call. Needs `permissions = ["calls"]` in Cargo.toml.
+    pub fn allow_microphone(&mut self, reply: impl FnOnce(Result<(), device::Error>) -> M + 'static) {
+        self.ask(Device::AllowMicrophone, |r| reply(device::result(r)));
+    }
+
+    /// Starts the sound of a voice call, once the other person has answered. The person who
+    /// calls passes `offer: true`, the other one `false`. `servers` is the JSON list of ICE
+    /// servers, as a browser takes it. Needs `permissions = ["calls"]` in Cargo.toml.
+    pub fn start_call(&mut self, offer: bool, servers: impl Into<String>, listener: impl Fn(call::Event) -> M + 'static) {
+        self.listeners.insert(CALL.to_string(), Rc::new(move |e| listener(call::Event::from(e))));
+        self.tell(Device::Call { offer, servers: servers.into() });
+    }
+
+    /// Gives the call a signal received from the other person.
+    pub fn call_signal(&mut self, text: impl Into<String>) {
+        self.tell(Device::CallSignal(text.into()));
+    }
+
+    /// The other person no longer hears you.
+    pub fn mute_call(&mut self, on: bool) {
+        self.tell(Device::MuteCall(on));
+    }
+
+    /// The sound comes out of the loudspeaker instead of the earpiece.
+    pub fn call_speaker(&mut self, on: bool) {
+        self.tell(Device::CallSpeaker(on));
+    }
+
+    /// Ends the sound of the call, and any ringing.
+    pub fn hang_up(&mut self) {
+        self.listeners.remove(CALL);
+        self.tell(Device::HangUp);
+    }
+
+    /// Rings while someone waits for an answer.
+    pub fn ring(&mut self, ring: call::Ring) {
+        self.tell(Device::Ring(ring));
+    }
+
+    /// For tests: simulates an event of the call.
+    pub fn call_event(&self, event: live::Event) -> M {
+        self.listeners[CALL](event)
+    }
+
     /// For tests: simulates an event on a connection.
     pub fn event(&self, name: &str, event: live::Event) -> M {
         self.listeners[name](event)
+    }
+
+    /// For tests: how many requests wait for an answer.
+    pub fn waiting(&self) -> usize {
+        self.calls.len()
     }
 
     /// For tests: takes the first Internet request and answers it.
@@ -969,6 +1022,28 @@ pub fn story<M>(s: StoryPage<M>) -> Widget<M> {
         .extra(Extra::Nodes("bottom", s.bottom));
     let story = if let Some(p) = s.photo { story.extra(Extra::Text("photo", p)) } else { story };
     if let Some(v) = s.video { story.extra(Extra::Text("video", v)) } else { story }
+}
+
+/// The page of a voice call, on the whole screen. Alone in a screen.
+/// `waiting` draws waves around the face while the phone rings.
+pub fn call_page<M>(photo: Option<String>, name: impl ToString, status: impl ToString, waiting: bool, buttons: impl Into<Vec<Widget<M>>>) -> Widget<M> {
+    let page = Widget::Kind("call_page")
+        .extra(Extra::Text("name", name.to_string()))
+        .extra(Extra::Text("status", status.to_string()))
+        .extra(Extra::Nodes("buttons", buttons.into()));
+    let page = if waiting { page.extra(Extra::Flag("waiting")) } else { page };
+    if let Some(p) = photo { page.extra(Extra::Text("photo", p)) } else { page }
+}
+
+/// A round button of `call_page`, with its name below. `color` fills it, as for hanging up;
+/// `on` shows that a setting is active.
+pub fn call_button<M>(icon: Icon, label: impl ToString, color: Option<Color>, on: bool, on_click: M) -> Widget<M> {
+    let button = Widget::Kind("call_button")
+        .extra(Extra::Text("icon", icon.path().into()))
+        .extra(Extra::Text("label", label.to_string()))
+        .extra(Extra::Send("click", on_click));
+    let button = if on { button.extra(Extra::Flag("on")) } else { button };
+    if let Some(c) = color { button.extra(Extra::Text("tint", c.hex())) } else { button }
 }
 
 /// A point of `pin_map`.
@@ -1743,6 +1818,9 @@ impl<A: App> Runtime<A> {
             }
             if let Call::Device(Device::Connect { name, .. }) = &call {
                 self.connections.insert(self.next_request, name.clone());
+            }
+            if let Call::Device(Device::Call { .. }) = &call {
+                self.connections.insert(self.next_request, CALL.to_string());
             }
             self.requests.push_str(&match call {
                 Call::Http(request) => request.to_json(self.next_request),

@@ -122,6 +122,10 @@ object Bridge {
                 Live.handle(id, request)
                 continue
             }
+            if (kind in Call.KINDS) {
+                Call.handle(id, request)
+                continue
+            }
             if (kind != "http") {
                 device?.handle(id, request) ?: reply(id, 503)
                 continue

@@ -103,6 +103,15 @@ pub enum Device {
     Connect { name: String, url: String },
     Emit { name: String, text: String },
     Disconnect(String),
+    /// Asks permission for the microphone, without recording.
+    AllowMicrophone,
+    /// Starts the sound of a voice call. `servers` is the JSON list of ICE servers.
+    Call { offer: bool, servers: String },
+    CallSignal(String),
+    MuteCall(bool),
+    CallSpeaker(bool),
+    HangUp,
+    Ring(crate::call::Ring),
 }
 
 impl Device {
@@ -133,6 +142,17 @@ impl Device {
             Device::Connect { name, url } => json!({ "kind": "connect", "name": name, "url": url }),
             Device::Emit { name, text } => json!({ "kind": "emit", "name": name, "text": text }),
             Device::Disconnect(name) => json!({ "kind": "disconnect", "name": name }),
+            Device::AllowMicrophone => json!({ "kind": "allow_microphone" }),
+            Device::Call { offer, servers } => json!({ "kind": "call", "offer": offer, "servers": servers }),
+            Device::CallSignal(text) => json!({ "kind": "call_signal", "text": text }),
+            Device::MuteCall(on) => json!({ "kind": "mute_call", "on": on }),
+            Device::CallSpeaker(on) => json!({ "kind": "call_speaker", "on": on }),
+            Device::HangUp => json!({ "kind": "hang_up" }),
+            Device::Ring(ring) => json!({ "kind": "ring", "ring": match ring {
+                crate::call::Ring::Incoming => "incoming",
+                crate::call::Ring::Outgoing => "outgoing",
+                crate::call::Ring::Off => "off",
+            } }),
         };
         json["id"] = Value::from(id);
         json.to_string()
