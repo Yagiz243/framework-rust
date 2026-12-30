@@ -111,7 +111,7 @@ In `update`, with `use p_rust::device::{Error, Media, Notification, Photo, Posit
 - voice, video and document: `ctx.record(f)` (`Result<(), Error>`), `ctx.stop_recording(f)`, `ctx.pick_video(f)` and `ctx.pick_file(f)` (`Result<Media, Error>`),
   `ctx.cancel_recording()`; send with `Request::post(url).media(&media)`, and `.form("field")` for a form
 - without an answer: `ctx.call(number)`, `ctx.sms(number, text)`, `ctx.email(address, subject, text)`, `ctx.open(url)`,
-  `ctx.share(text)`, `ctx.copy(text)`, `ctx.vibrate()`, `ctx.open_settings()` (after a refused permission), `ctx.cancel_notification(id)`, `ctx.delete_photo(&photo)`
+  `ctx.share(text)`, `ctx.copy(text)`, `ctx.vibrate()`, `ctx.open_settings()` (after a refused permission), `ctx.cancel_notification(id)`, `ctx.delete_photo(&photo)`, `ctx.clear_files()` (all the files kept by the app)
 
 `f` is often a variant of `Msg`. `Error` is `Denied`, `Cancelled`, `Unavailable` or `NotDeclared`.
 Notifications, location and microphone: add `permissions = ["notifications", "location", "microphone"]` under `[package.metadata.p-rust]`.

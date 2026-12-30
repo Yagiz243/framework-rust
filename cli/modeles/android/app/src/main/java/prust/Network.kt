@@ -151,13 +151,34 @@ object Network {
 
     private fun name(src: String) = MessageDigest.getInstance("SHA-256").digest(src.toByteArray()).joinToString("") { "%02x".format(it) }
 
+    /** Ce que les photos, les sons et les vidéos déjà vus peuvent prendre, en tout. */
+    private const val CACHE_LIMIT = 25_000_000L
+    @Volatile private var written = 0
+
+    /** Garde les fichiers vus le plus récemment, dans la limite. Le dernier écrit reste : il est peut-être en lecture. */
+    @Synchronized
+    fun trim(context: Context, keep: File? = null) {
+        val old = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(7)
+        val files = listOf("photos", "media").flatMap { File(context.cacheDir, it).listFiles().orEmpty().toList() }
+        var total = 0L
+        // Les dates sont lues une fois : un fichier revu pendant le tri ne le dérange pas.
+        for ((file, seen) in files.map { it to it.lastModified() }.sortedByDescending { it.second }) {
+            total += file.length()
+            if (file != keep && (total > CACHE_LIMIT || seen < old)) {
+                total -= file.length()
+                file.delete()
+            }
+        }
+    }
+
     /** Une photo d'Internet, gardée sur le téléphone : la revoir ne coûte plus de connexion. */
     fun photo(context: Context, src: String): ByteArray {
         val folder = File(context.cacheDir, "photos").apply { mkdirs() }
         val file = File(folder, name(src))
-        if (file.exists()) {
+        // Le fichier peut partir entre-temps, si le cache est plein.
+        runCatching { file.readBytes() }.getOrNull()?.let {
             file.setLastModified(System.currentTimeMillis())
-            return file.readBytes()
+            return it
         }
         val agent = "P-Rust/0.1 (${context.packageName}; +https://github.com/Yagiz243/p-rust)"
         val answer = call(Demand("GET", src, listOf("User-Agent" to agent)))
@@ -165,11 +186,7 @@ object Network {
         val part = File(file.path + ".${System.nanoTime()}")
         part.writeBytes(answer.body)
         part.renameTo(file)
-        // Au-delà de 120 Mo, les plus anciennes s'en vont.
-        val all = folder.listFiles().orEmpty()
-        if (all.size % 20 == 0 && all.sumOf { it.length() } > 120_000_000L) {
-            all.sortedBy { it.lastModified() }.take(all.size / 3).forEach { it.delete() }
-        }
+        if (++written % 10 == 0) trim(context, file)
         return answer.body
     }
 
@@ -183,6 +200,9 @@ object Network {
             val part = File(file.path + ".part")
             part.writeBytes(answer.body)
             part.renameTo(file)
+            trim(context, file)
+        } else {
+            file.setLastModified(System.currentTimeMillis())
         }
         return file.path
     }

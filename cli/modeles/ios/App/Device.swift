@@ -76,6 +76,12 @@ final class Device: NSObject {
         case "subscribe_push", "install": reply(id, unavailable)
         case "delete_photo":
             if let file = Device.photo(request.text("photo")) { try? FileManager.default.removeItem(at: file) }
+        case "clear_files":
+            if let folder = Device.photo(UUID().uuidString)?.deletingLastPathComponent() {
+                for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+                    try? FileManager.default.removeItem(at: file)
+                }
+            }
         case "notify": notify(id, request)
         case "cancel_notification":
             let name = String(Int(request.number("notification")))

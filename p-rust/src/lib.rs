@@ -174,6 +174,13 @@ impl<M> Ctx<M> {
         self.tell(Device::DeletePhoto(photo.clone()));
     }
 
+    /// Deletes all the photos, sounds, videos and documents kept by the app. Taken and picked
+    /// files stay on the phone until they are deleted: call this in `start` if the app
+    /// sends them to a server and does not need them afterwards.
+    pub fn clear_files(&mut self) {
+        self.tell(Device::ClearFiles);
+    }
+
     /// Shows a notification. Needs `permissions = ["notifications"]` in Cargo.toml.
     pub fn notify(
         &mut self,

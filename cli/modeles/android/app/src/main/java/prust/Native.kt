@@ -40,6 +40,11 @@ object Bridge {
             last = it
             Native.load(it.toByteArray())
         }
+        background {
+            Network.trim(app)
+            // Restes d'une mise à jour ou d'une prise de vue.
+            java.io.File(app.cacheDir, "update.apk").delete()
+        }
         Native.start()
         refresh()
     }

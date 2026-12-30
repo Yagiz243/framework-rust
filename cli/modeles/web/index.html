@@ -337,7 +337,7 @@ const screen=act=>{
     o.onsuccess=()=>{
       const t=o.result.transaction('photos',mode),r=run(t.objectStore('photos'));
       t.oncomplete=()=>{o.result.close();ok(r.result)};t.onerror=t.onabort=()=>no(t.error)}});
-  const photos={get:id=>store('readonly',s=>s.get(id)),put:(id,b)=>store('readwrite',s=>s.put(b,id)),del:id=>store('readwrite',s=>s.delete(id))};
+  const photos={get:id=>store('readonly',s=>s.get(id)),put:(id,b)=>store('readwrite',s=>s.put(b,id)),del:id=>store('readwrite',s=>s.delete(id)),clear:()=>store('readwrite',s=>s.clear())};
   const choose=(id,camera)=>{
     const f=document.createElement('input');f.type='file';f.accept='image/*';if(camera)f.capture='environment';
     f.oncancel=()=>reply(id,499);
@@ -394,6 +394,7 @@ const screen=act=>{
       c.r.onstop=()=>keepMedia(id,new Blob(c.parts,{type}),type,seconds);c.end()}
     else if(q.kind==='cancel_record')recording?.end();
     else if(q.kind==='delete_photo')photos.del(q.photo).catch(()=>{});
+    else if(q.kind==='clear_files')photos.clear().catch(()=>{});
     else if(q.kind==='notify'){
       // Sur le web, une notification prévue ne part que si la page reste ouverte.
       if(!('Notification' in window)){reply(id,503);return}

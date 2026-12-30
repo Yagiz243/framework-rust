@@ -81,6 +81,8 @@ pub enum Device {
     Open(String),
     Copy(String),
     Vibrate,
+    /// Deletes every photo and media kept by the app.
+    ClearFiles,
     /// The page of this app in the settings of the phone.
     OpenSettings,
     /// Waits, in milliseconds.
@@ -112,6 +114,7 @@ impl Device {
             Device::Open(url) => json!({ "kind": "open", "url": url }),
             Device::Copy(text) => json!({ "kind": "copy", "text": text }),
             Device::Vibrate => json!({ "kind": "vibrate" }),
+            Device::ClearFiles => json!({ "kind": "clear_files" }),
             Device::OpenSettings => json!({ "kind": "open_settings" }),
             Device::Wait(delay) => json!({ "kind": "wait", "delay": delay }),
             Device::Connect { name, url } => json!({ "kind": "connect", "name": name, "url": url }),

@@ -115,6 +115,12 @@ class Device(private val activity: ComponentActivity) {
                     }
                 }
                 "delete_photo" -> photoFile(activity, request.getString("photo")).delete()
+                "clear_files" -> {
+                    // Un fichier tout juste arrivé peut encore servir.
+                    val before = System.currentTimeMillis() - 60_000
+                    val folder = File(activity.filesDir, "photos")
+                    Bridge.background { folder.listFiles().orEmpty().filter { it.lastModified() < before }.forEach { it.delete() } }
+                }
                 "notify" -> notify(id, request)
                 "cancel_notification" -> {
                     val number = request.getInt("notification")
