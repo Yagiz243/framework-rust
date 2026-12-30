@@ -353,7 +353,7 @@ const screen=act=>{
   let recording=null;
   const keepMedia=(id,blob,mime,seconds,title='')=>{
     const end=title.split('.').pop().toLowerCase(),name=crypto.randomUUID()+'.'+(title?/^[a-z0-9]{3,4}$/.test(end)?end:'bin':{'audio/mp4':'m4a','audio/webm':'webm','video/webm':'webm','video/quicktime':'mov'}[mime]||'mp4');
-    photos.put(name,blob).then(()=>reply(id,200,JSON.stringify({id:name,mime,seconds,name:title})),()=>reply(id,503))};
+    photos.put(name,blob).then(()=>reply(id,200,JSON.stringify({id:name,mime,seconds,name:title,size:blob.size})),()=>reply(id,503))};
   // Une adresse Internet s'utilise directement ; un nom désigne un fichier gardé ici.
   const source=async src=>/[:/]/.test(src)?src:URL.createObjectURL(await photos.get(src));
   const sound=new Audio();let speaker=null;
@@ -437,7 +437,7 @@ const screen=act=>{
   // Internet : chaque requête préparée par Rust part une seule fois.
   // Sur un ordinateur, elle passe par la fenêtre.
   const net=async(q,body)=>{
-    let{url,method,headers}=q;const signal=AbortSignal.timeout(q.photo?60000:15000);
+    let{url,method,headers}=q;const signal=AbortSignal.timeout(q.part?600000:q.photo?60000:15000);
     if(q.form&&body){
       const f=new FormData(),name=q.file_name?q.file_name:/[.]/.test(q.photo)?q.photo:q.photo+'.jpg';f.append(q.form,body,name);
       // `Response` prépare le formulaire et son en-tête, à transmettre tels quels.
@@ -448,7 +448,7 @@ const screen=act=>{
     for(const q of requests){
       if(q.kind!=='http'){device(q);continue}
       (async()=>q.photo?await photos.get(q.photo):q.body??undefined)()
-        .then(body=>net(q,body))
+        .then(body=>net(q,q.part&&body?.slice?body.slice(q.part[0],q.part[0]+q.part[1]):body))
         .then(async a=>[+(a.headers.get('x-statut')??a.status),await a.text()],()=>[0,'']).catch(()=>[0,''])
         .then(([status,body])=>reply(q.id,status,body))}};
   const reply=(id,status,body='')=>act('response',id,body,status);

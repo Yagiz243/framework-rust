@@ -14,11 +14,13 @@ pub struct Request {
     pub form: Option<&'static str>,
     /// The name of the file in this form. Empty: a name is chosen.
     pub file_name: String,
+    /// Only this part of the file is sent: where it starts and its length, in bytes.
+    pub part: Option<(u64, u64)>,
 }
 
 impl Request {
     fn new(method: &'static str, url: impl Into<String>) -> Self {
-        Request { method, url: url.into(), headers: Vec::new(), body: None, photo: None, form: None, file_name: String::new() }
+        Request { method, url: url.into(), headers: Vec::new(), body: None, photo: None, form: None, file_name: String::new(), part: None }
     }
 
     pub fn get(url: impl Into<String>) -> Self {
@@ -78,6 +80,14 @@ impl Request {
         self.header("Content-Type", &media.mime)
     }
 
+    /// Sends only a part of the media, starting at this byte. Big files travel in parts:
+    /// after a network cut, only the missing parts are sent again.
+    /// Storages such as S3 or R2 give one address per part. Not for forms.
+    pub fn part(mut self, start: u64, length: u64) -> Self {
+        self.part = Some((start, length));
+        self
+    }
+
     pub(crate) fn to_json(&self, id: u32) -> String {
         serde_json::json!({
             "id": id,
@@ -89,6 +99,7 @@ impl Request {
             "photo": self.photo.as_ref().map(|p| &p.id),
             "form": self.form,
             "file_name": self.file_name,
+            "part": self.part,
         })
         .to_string()
     }
@@ -136,6 +147,13 @@ impl Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn envoie_un_morceau_de_video() {
+        let film: Media = serde_json::from_str(r#"{"id":"v.mp4","mime":"video/mp4","size":40}"#).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&Request::put("https://r2/2").media(&film).part(16, 16).to_json(1)).unwrap();
+        assert_eq!((film.size, &v["part"], &v["photo"]), (40, &serde_json::json!([16, 16]), &serde_json::json!("v.mp4")));
+    }
 
     #[test]
     fn lit_les_reponses() {

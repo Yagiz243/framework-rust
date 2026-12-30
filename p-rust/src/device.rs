@@ -23,6 +23,9 @@ pub struct Media {
     /// The name of a document, such as `quote.pdf`. Empty for the rest.
     #[serde(default)]
     pub name: String,
+    /// The size of the file, in bytes. Zero if unknown.
+    #[serde(default)]
+    pub size: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

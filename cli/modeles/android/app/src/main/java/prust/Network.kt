@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import okhttp3.Call
@@ -17,6 +18,7 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.dnsoverhttps.DnsOverHttps
 import okio.BufferedSink
+import okio.buffer
 import okio.source
 
 /** Une demande, écrite de la même façon pour tous les chemins. */
@@ -24,15 +26,27 @@ class Demand(
     val method: String, val url: String, val headers: List<Pair<String, String>> = emptyList(), private val content: ByteArray? = null,
     /** Un fichier à envoyer, avec ce qu'un formulaire écrit avant et après lui. Il est lu au fur et à mesure. */
     val file: File? = null, val before: ByteArray = ByteArray(0), val after: ByteArray = ByteArray(0),
+    /** Un morceau du fichier : où il commence, et sa taille. Négative : jusqu'au bout. */
+    val start: Long = 0, val size: Long = -1,
 ) {
-    val body: ByteArray? get() = file?.let { before + it.readBytes() + after } ?: content
+    val body: ByteArray? get() = file?.let { before + part(it) + after } ?: content
+
+    private val length: Long get() = if (size >= 0) size else file!!.length() - start
+
+    private fun part(file: File): ByteArray = if (start == 0L && size < 0) file.readBytes() else RandomAccessFile(file, "r").use {
+        it.seek(start)
+        ByteArray(length.toInt()).apply { it.readFully(this) }
+    }
 
     fun stream(type: MediaType?): RequestBody? = if (file == null) content?.toRequestBody(type) else object : RequestBody() {
         override fun contentType() = type
-        override fun contentLength() = before.size + file.length() + after.size
+        override fun contentLength() = before.size + length + after.size
         override fun writeTo(sink: BufferedSink) {
             sink.write(before)
-            file.source().use { sink.writeAll(it) }
+            file.inputStream().use {
+                it.channel.position(start)
+                sink.write(it.source().buffer(), length)
+            }
             sink.write(after)
         }
     }

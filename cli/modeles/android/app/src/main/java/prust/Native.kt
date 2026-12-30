@@ -132,7 +132,11 @@ object Bridge {
             return Network.call(Demand(method, url, headers, body)).let { Pair(it.status, it.body) }
         }
         val file = photoFile(context!!, request.getString("photo"))
-        if (request.isNull("form")) return Network.call(Demand(method, url, headers, file = file)).let { Pair(it.status, it.body) }
+        if (request.isNull("form")) {
+            val part = request.optJSONArray("part")
+            val demand = Demand(method, url, headers, file = file, start = part?.getLong(0) ?: 0, size = part?.getLong(1) ?: -1)
+            return Network.call(demand).let { Pair(it.status, it.body) }
+        }
         // Le fichier part dans un formulaire, comme depuis une page web.
         val type = headers.firstOrNull { it.first.equals("Content-Type", true) }?.second ?: "image/jpeg"
         val end = when {

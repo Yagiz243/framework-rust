@@ -135,7 +135,12 @@ final class Device: NSObject {
             request.setValue(header[1], forHTTPHeaderField: header[0])
         }
         if let name = w.fields["photo"] as? String {
-            guard let file = Device.photo(name), let data = try? Data(contentsOf: file) else { return reply(id, 0) }
+            // Le fichier n'est pas chargé en entier : seul le morceau demandé est lu.
+            guard let file = Device.photo(name), var data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return reply(id, 0) }
+            if let part = (w.fields["part"] as? [NSNumber])?.map({ $0.intValue }), part.count == 2 {
+                guard part[0] >= 0, part[1] >= 0, part[0] + part[1] <= data.count else { return reply(id, 0) }
+                data = data.subdata(in: part[0]..<(part[0] + part[1]))
+            }
             request.timeoutInterval = 300
             if let field = w.fields["form"] as? String { request.form(field, w.text("file_name"), data) } else { request.httpBody = data }
         } else if let body = w.fields["body"] as? String {
@@ -230,8 +235,13 @@ final class Device: NSObject {
         present(picker, for: id)
     }
 
+    /// La taille d'un fichier gardé par l'application, en octets.
+    nonisolated fileprivate static func size(_ name: String) -> Int {
+        photo(name).flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize } ?? 0
+    }
+
     nonisolated private static func media(_ name: String, _ mime: String, _ seconds: Int) -> Data {
-        Data("{\"id\":\"\(name)\",\"mime\":\"\(mime)\",\"seconds\":\(seconds)}".utf8)
+        Data("{\"id\":\"\(name)\",\"mime\":\"\(mime)\",\"seconds\":\(seconds),\"size\":\(size(name))}".utf8)
     }
 
     private func record(_ id: Int) {
@@ -402,7 +412,7 @@ extension Device: UIDocumentPickerDelegate {
         let name = UUID().uuidString.lowercased() + "." + (simple ? end : "bin")
         guard let target = Device.photo(name), (try? FileManager.default.copyItem(at: file, to: target)) != nil else { return finish(503) }
         let mime = UTType(filenameExtension: end)?.preferredMIMEType ?? "application/octet-stream"
-        let values: [String: Any] = ["id": name, "mime": mime, "seconds": 0, "name": file.lastPathComponent]
+        let values: [String: Any] = ["id": name, "mime": mime, "seconds": 0, "name": file.lastPathComponent, "size": Device.size(name)]
         finish(200, (try? JSONSerialization.data(withJSONObject: values)) ?? Data())
     }
 }

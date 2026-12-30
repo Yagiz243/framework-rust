@@ -223,7 +223,8 @@ class Device(private val activity: ComponentActivity) {
     // Sons et vidéos
 
     private fun media(name: String, mime: String, seconds: Long, title: String = "") =
-        JSONObject().put("id", name).put("mime", mime).put("seconds", seconds).put("name", title).toString().toByteArray()
+        JSONObject().put("id", name).put("mime", mime).put("seconds", seconds).put("name", title)
+            .put("size", photoFile(activity, name).length()).toString().toByteArray()
 
     /** Le nom d'un document choisi. */
     private fun title(uri: Uri): String = try {
