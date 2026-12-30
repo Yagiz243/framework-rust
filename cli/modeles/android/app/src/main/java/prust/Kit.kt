@@ -464,7 +464,7 @@ fun Words(w: JSONObject, place: Modifier, base: TextStyle, ink: Color) {
         ) {
             if (mark.isNotEmpty()) Icon(icon(mark), null, Modifier.size(if (value.isEmpty()) 19.dp else 16.dp), tint = color)
             if (value.isNotEmpty()) text(Modifier.weight(1f, fill = false))
-            if (badges.isNotEmpty()) Badges(badges, (type.fontSize.value * 1.05f).dp)
+            if (badges.isNotEmpty()) Badges(badges, (type.fontSize.value * 1.05f).coerceAtMost(18f).dp)
         }
         return
     }

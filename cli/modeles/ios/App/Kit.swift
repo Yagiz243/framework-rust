@@ -188,7 +188,7 @@ struct Words: View {
                     .multilineTextAlignment(center ? .center : .leading)
                     .fixedSize(horizontal: false, vertical: name != "display")
             }
-            if !badges.isEmpty { Badges(colors: badges, size: size * 1.05) }
+            if !badges.isEmpty { Badges(colors: badges, size: min(size * 1.05, 18)) }
             if w.flag("verified") { Icon(path: badgePath, size: 16).foregroundStyle(theme.accent).accessibilityLabel(say("Verified", "Vérifié")) }
         }
         .foregroundStyle(ink).opacity(name == "caption" && !w.has("tint") && !w.flag("accent") ? 0.74 : 1)
