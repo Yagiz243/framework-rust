@@ -1274,7 +1274,7 @@ impl<M> Widget<M> {
         self.extra(Extra::Text("count", text.to_string()))
     }
 
-    /// Red dot with a number on an `icon_button`. Zero: nothing.
+    /// A dot with a number, in the colour of the buttons, on an `icon_button`. Zero: nothing.
     pub fn dot(self, count: u64) -> Self {
         if count == 0 { self } else { self.extra(Extra::Text("dot", count.to_string())) }
     }

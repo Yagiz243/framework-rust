@@ -7,15 +7,15 @@ let badgeLine = "~M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78
 let badgePath = "M23 12l-2.44-2.79.34-3.69-3.61-.82-1.89-3.2L12 2.96 8.6 1.5 6.71 4.69 3.1 5.5l.34 3.7L1 12l2.44 2.79-.34 3.7 3.61.82L8.6 22.5l3.4-1.47 3.4 1.46 1.89-3.19 3.61-.82-.34-3.69L23 12zm-12.91 4.72l-3.8-3.81 1.48-1.48 2.32 2.33 5.85-5.87 1.48 1.48-7.33 7.35z"
 private let findPath = "~M21 21l-4.34-4.34M11 3a8 8 0 1 0 0 16a8 8 0 0 0 0-16"
 
-/// Un petit nombre rouge, comme sur les messages non lus.
+/// Un petit nombre, comme sur les messages non lus.
 struct Dot: View {
     let text: String
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Text(text).font(theme.type(11, .bold)).foregroundStyle(Color(hex: theme.dark ? "#3a0a04" : "#ffffff"))
+        Text(text).font(theme.type(11, .bold)).foregroundStyle(theme.onFill)
             .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
-            .background(Color(hex: theme.dark ? "#ff8b78" : "#d43c2a"), in: Capsule()).fixedSize()
+            .background(theme.fill, in: Capsule()).fixedSize()
     }
 }
 
@@ -157,7 +157,7 @@ struct Badges: View {
 
     var body: some View {
         let list = colors.split(separator: ",").map(String.init)
-        HStack(spacing: size * 0.22) {
+        HStack(spacing: 0) {
             ForEach(list.indices, id: \.self) { Icon(path: badgeLine, size: size).foregroundStyle(Color(hex: list[$0])) }
         }
         .accessibilityElement().accessibilityLabel(say("Verified", "Certifié"))

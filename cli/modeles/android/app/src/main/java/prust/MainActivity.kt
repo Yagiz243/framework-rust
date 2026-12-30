@@ -616,10 +616,9 @@ private fun Dock(footer: List<JSONObject>, allTabs: List<JSONObject>) {
                             icon = {
                                 BadgedBox({
                                     if (badge > 0) {
-                                        val dark = colors.background.luminance() < 0.5f
                                         Badge(
-                                            containerColor = hex(if (dark) "#ff8b78" else "#d43c2a"),
-                                            contentColor = hex(if (dark) "#3a0a04" else "#ffffff"),
+                                            containerColor = fill(),
+                                            contentColor = onFill(),
                                         ) { Text("$badge", style = style("small").copy(fontSize = 11.sp, lineHeight = 14.sp)) }
                                     }
                                 }) { Icon(icon(t.getString("icon")), null) }

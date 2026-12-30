@@ -550,9 +550,9 @@ struct Dock: View {
                 Icon(path: t.text("icon"), size: 25)
                     .overlay(alignment: .topTrailing) {
                         if badge > 0 {
-                            Text("\(badge)").font(theme.type(12, .bold)).foregroundStyle(Color(hex: theme.dark ? "#3a0a04" : "#ffffff"))
+                            Text("\(badge)").font(theme.type(12, .bold)).foregroundStyle(theme.onFill)
                                 .padding(.horizontal, 5).frame(minWidth: 19, minHeight: 19)
-                                .background(Color(hex: theme.dark ? "#ff8b78" : "#d43c2a"), in: Capsule())
+                                .background(theme.fill, in: Capsule())
                                 .offset(x: 10, y: -6)
                         }
                     }

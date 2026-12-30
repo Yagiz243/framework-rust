@@ -90,7 +90,7 @@ fun People(w: JSONObject, modifier: Modifier) {
 /** Les badges de couleur après un nom. */
 @Composable
 fun Badges(colors: String, size: Dp) {
-    Row(horizontalArrangement = Arrangement.spacedBy((size.value * 0.22f).dp)) {
+    Row {
         colors.split(',').forEach { Icon(icon(BADGE_LINE), say("Verified", "Certifié"), Modifier.size(size), tint = hex(it)) }
     }
 }

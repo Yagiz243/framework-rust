@@ -118,15 +118,14 @@ const val BADGE =
 
 fun JSONObject.on(name: String) = optBoolean(name)
 
-/** Un petit nombre rouge, comme sur les messages non lus. */
+/** Un petit nombre de la couleur des boutons, comme sur les messages non lus. */
 @Composable
 fun Dot(text: String, modifier: Modifier) {
-    val dark = MaterialTheme.colorScheme.background.red < 0.5f
     Box(
-        modifier.heightIn(min = 18.dp).widthIn(min = 18.dp).background(if (dark) Color(0xFFFF8B78) else Color(0xFFD43C2A), CircleShape)
+        modifier.heightIn(min = 18.dp).widthIn(min = 18.dp).background(fill(), CircleShape)
             .padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, color = if (dark) Color(0xFF3A0A04) else Color.White) }
+    ) { Text(text, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, color = onFill()) }
 }
 
 // L'endroit qu'on lisait
