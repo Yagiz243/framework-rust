@@ -28,6 +28,19 @@ pub struct Media {
     pub size: u64,
 }
 
+/// A file picked just before the phone closed the app. See `App::picked`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Picked {
+    Photo(Photo),
+    Media(Media),
+}
+
+impl Picked {
+    pub(crate) fn read(json: &[u8]) -> Option<Self> {
+        serde_json::from_slice(json).map(Picked::Media).or_else(|_| serde_json::from_slice(json).map(Picked::Photo)).ok()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Position {
     pub latitude: f64,

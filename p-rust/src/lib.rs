@@ -9,7 +9,7 @@ pub mod device;
 pub mod http;
 pub mod live;
 
-use device::{Device, Media, Notification, Photo, Position};
+use device::{Device, Media, Notification, Photo, Picked, Position};
 use http::{Request, Response};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -92,6 +92,21 @@ pub trait App: Default {
 
     /// The page goes to the background (`false`) or comes back (`true`). On the web and iPhone.
     fn visible(&mut self, _visible: bool, _ctx: &mut Ctx<Self::Msg>) {}
+
+    /// Where the user is: open screens, text being typed. Android can close an app while a file is being
+    /// picked or another app is open, and gives this back to `restore` when the user returns.
+    /// Keep passwords out of it. On Android.
+    fn place(&self) -> Option<String> {
+        None
+    }
+
+    /// Goes back to what `place` returned. Called after `start`.
+    fn restore(&mut self, _place: &str, _ctx: &mut Ctx<Self::Msg>) {}
+
+    /// A file picked just before the app was closed by the phone. Called after `restore`. The message goes to `update`.
+    fn picked(&self, _file: Picked) -> Option<Self::Msg> {
+        None
+    }
 
     /// Someone opened a link of the app, such as `https://example.com/p/12`. The message goes to `update`.
     /// Needs `links = ["example.com/p/"]` in Cargo.toml. On Android.
@@ -1684,6 +1699,26 @@ impl<A: App> Runtime<A> {
         self.render();
     }
 
+    /// Where the user is, to keep in case the phone closes the app.
+    pub fn place(&self) -> String {
+        self.app.place().unwrap_or_default()
+    }
+
+    /// The phone had closed the app: `input_buffer` holds what `place` gave.
+    pub fn restore(&mut self) {
+        let place = String::from_utf8_lossy(&self.input).into_owned();
+        self.app.restore(&place, &mut self.ctx);
+        self.render();
+    }
+
+    /// A file asked for before the phone closed the app, described in `input_buffer`.
+    pub fn picked(&mut self) {
+        let Some(file) = Picked::read(&self.input) else { return };
+        if let Some(msg) = self.app.picked(file) {
+            self.update(msg);
+        }
+    }
+
     /// Someone opened a link of the app, written in `input_buffer`.
     pub fn link(&mut self) {
         let url = String::from_utf8_lossy(&self.input).into_owned();
@@ -2377,6 +2412,46 @@ mod tests {
         rt.input_buffer(text.len()).copy_from_slice(text.as_bytes());
         rt.input(id);
         serde_json::from_str::<serde_json::Value>(rt.json()).unwrap()["root"]["children"].clone()
+    }
+
+    /// Notes : ce qui est ouvert revient, et le fichier choisi arrive au bon endroit.
+    #[derive(Default)]
+    struct Notes(String);
+
+    impl App for Notes {
+        type Msg = String;
+        fn update(&mut self, msg: String, _: &mut Ctx<String>) {
+            self.0 += &msg;
+        }
+        fn view(&self) -> Widget<String> {
+            text(&self.0)
+        }
+        fn place(&self) -> Option<String> {
+            Some(self.0.clone())
+        }
+        fn restore(&mut self, place: &str, _: &mut Ctx<String>) {
+            self.0 = place.into();
+        }
+        fn picked(&self, file: Picked) -> Option<String> {
+            Some(match file {
+                Picked::Photo(p) => format!(" photo {}", p.id),
+                Picked::Media(m) => format!(" {}", m.name),
+            })
+        }
+    }
+
+    #[test]
+    fn a_closed_app_goes_back_to_its_place() {
+        let mut rt = Runtime::<Notes>::default();
+        let give = |rt: &mut Runtime<Notes>, text: &str, then: fn(&mut Runtime<Notes>)| {
+            rt.input_buffer(text.len()).copy_from_slice(text.as_bytes());
+            then(rt);
+        };
+        give(&mut rt, "chat 4", Runtime::restore);
+        give(&mut rt, r#"{"id":"a.pdf","mime":"application/pdf","name":"devis.pdf"}"#, Runtime::picked);
+        give(&mut rt, r#"{"id":"b"}"#, Runtime::picked);
+        give(&mut rt, "?", Runtime::picked);
+        assert_eq!(rt.place(), "chat 4 devis.pdf photo b");
     }
 
     #[derive(Default)]

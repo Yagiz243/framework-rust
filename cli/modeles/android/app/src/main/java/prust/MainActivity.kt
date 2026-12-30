@@ -83,6 +83,12 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    // Android peut fermer l'application pendant qu'on choisit un fichier ou qu'on répond à un appel.
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("place", Bridge.place())
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         follow(intent)
@@ -102,7 +108,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         device = Device(this)
         Bridge.device = device
-        Bridge.start(applicationContext)
+        Bridge.start(applicationContext, savedInstanceState?.getString("place"))
         // Après une rotation, le lien a déjà été ouvert.
         if (savedInstanceState == null) follow(intent)
         setContent {

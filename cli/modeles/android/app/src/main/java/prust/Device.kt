@@ -174,14 +174,16 @@ class Device(private val activity: ComponentActivity) {
         launch()
     }
 
+    /** Sans numéro : Android avait fermé l'application pendant le choix. Rust ne se souvient plus de la demande. */
+    private fun answer(id: Int?, status: Int, body: ByteArray = ByteArray(0)) {
+        if (id != null) Bridge.reply(id, status, body) else if (status == OK) Bridge.picked(body)
+    }
+
     /** Copie la photo dans l'application : à l'endroit, réduite, et sans ses informations cachées. */
     private fun keep(uri: Uri?) {
-        val id = Pending.photo ?: return
+        val id = Pending.photo
         Pending.photo = null
-        if (uri == null) {
-            Bridge.reply(id, CANCELLED)
-            return
-        }
+        if (uri == null) return answer(id, CANCELLED)
         val app = activity.applicationContext
         Bridge.background {
             val name = UUID.randomUUID().toString()
@@ -194,8 +196,7 @@ class Device(private val activity: ComponentActivity) {
             }
             File(app.cacheDir, "camera/photo.jpg").delete()
             Bridge.onMain {
-                if (saved) Bridge.reply(id, OK, JSONObject().put("id", name).toString().toByteArray())
-                else Bridge.reply(id, UNAVAILABLE)
+                if (saved) answer(id, OK, JSONObject().put("id", name).toString().toByteArray()) else answer(id, UNAVAILABLE)
             }
         }
     }
@@ -245,12 +246,9 @@ class Device(private val activity: ComponentActivity) {
     }
 
     private fun keepVideo(uri: Uri?) {
-        val id = Pending.video ?: return
+        val id = Pending.video
         Pending.video = null
-        if (uri == null) {
-            Bridge.reply(id, CANCELLED)
-            return
-        }
+        if (uri == null) return answer(id, CANCELLED)
         val app = activity.applicationContext
         val type = app.contentResolver.getType(uri) ?: "application/octet-stream"
         val title = if (type.startsWith("video/")) "" else title(uri).ifEmpty { "document" }
@@ -270,7 +268,7 @@ class Device(private val activity: ComponentActivity) {
             } catch (e: Exception) {
                 false
             }
-            Bridge.onMain { if (saved) Bridge.reply(id, OK, media(name, mime, 0, title)) else Bridge.reply(id, UNAVAILABLE) }
+            Bridge.onMain { if (saved) answer(id, OK, media(name, mime, 0, title)) else answer(id, UNAVAILABLE) }
         }
     }
 

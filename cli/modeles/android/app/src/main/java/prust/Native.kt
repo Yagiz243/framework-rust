@@ -20,6 +20,9 @@ object Native {
     @JvmStatic external fun input(id: Int, text: ByteArray)
     @JvmStatic external fun load(text: ByteArray)
     @JvmStatic external fun link(url: ByteArray)
+    @JvmStatic external fun place(): ByteArray
+    @JvmStatic external fun restore(place: ByteArray)
+    @JvmStatic external fun picked(file: ByteArray)
     @JvmStatic external fun start()
     @JvmStatic external fun requests(): ByteArray
     @JvmStatic external fun response(id: Int, status: Int, body: ByteArray)
@@ -33,7 +36,8 @@ object Bridge {
     private var context: Context? = null
     val app: Context? get() = context
 
-    fun start(app: Context) {
+    /** `place` : où était la personne quand Android a fermé l'application, s'il l'a fait. */
+    fun start(app: Context, place: String?) {
         if (context != null) return
         context = app
         prefs(app).getString("saved", null)?.let {
@@ -46,6 +50,7 @@ object Bridge {
             java.io.File(app.cacheDir, "update.apk").delete()
         }
         Native.start()
+        if (!place.isNullOrEmpty()) Native.restore(place.toByteArray())
         refresh()
     }
 
@@ -64,6 +69,14 @@ object Bridge {
     /** Un lien de l'application, ouvert depuis une autre. */
     fun link(url: String) {
         Native.link(url.toByteArray())
+        refresh()
+    }
+
+    fun place(): String = String(Native.place())
+
+    /** Un fichier demandé avant qu'Android ferme l'application. */
+    fun picked(file: ByteArray) {
+        Native.picked(file)
         refresh()
     }
 
