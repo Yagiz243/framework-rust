@@ -12,6 +12,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -56,6 +57,7 @@ private object Pending {
     var photo: Int? = null
     var video: Int? = null
     var permission: ((Boolean) -> Unit)? = null
+    var install: Int? = null
 }
 
 /** Le message vocal en cours. */
@@ -115,6 +117,7 @@ class Device(private val activity: ComponentActivity) {
                     activity.getSystemService(AlarmManager::class.java).cancel(reminder(activity, number, "", ""))
                     NotificationManagerCompat.from(activity).cancel(number)
                 }
+                "install" -> install(id, request.getString("url"))
                 "locate" -> locate(id)
                 "share" -> activity.startActivity(
                     Intent.createChooser(
@@ -350,6 +353,46 @@ class Device(private val activity: ComponentActivity) {
         if (Build.VERSION.SDK_INT >= 33) allow(id, Manifest.permission.POST_NOTIFICATIONS, then = then) else then()
     }
 
+    // Mise à jour de l'application
+
+    private fun install(id: Int, url: String) {
+        if (!declared(Manifest.permission.REQUEST_INSTALL_PACKAGES)) return Bridge.reply(id, NOT_DECLARED)
+        if (!url.startsWith("https://")) return Bridge.reply(id, UNAVAILABLE)
+        if (Pending.install != null) return Bridge.reply(id, CANCELLED)
+        Pending.install = id
+        val context = activity.applicationContext
+        Bridge.background {
+            val file = File(context.cacheDir, "update.apk")
+            try {
+                Network.download(url, file)
+                val installer = context.packageManager.packageInstaller
+                // Une installation abandonnée plus tôt ne prend plus de place.
+                installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                // Android refuse alors le fichier d'une autre application.
+                params.setAppPackageName(context.packageName)
+                val number = installer.createSession(params)
+                installer.openSession(number).use { session ->
+                    session.openWrite("app", 0, file.length()).use { out ->
+                        file.inputStream().use { it.copyTo(out) }
+                        session.fsync(out)
+                    }
+                    // Android complète cet Intent avec le résultat : il doit pouvoir le changer.
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+                    session.commit(PendingIntent.getBroadcast(context, number, Intent(context, Installed::class.java), flags).intentSender)
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("PRust", "install", e)
+                Bridge.onMain { installed(UNAVAILABLE) }
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
+    /** Montre la question d'Android : installer cette mise à jour ? */
+    fun confirm(question: Intent) = activity.startActivity(question)
+
     // Position
 
     @SuppressLint("MissingPermission")
@@ -378,6 +421,32 @@ class Device(private val activity: ComponentActivity) {
             LocationManagerCompat.getCurrentLocation(
                 manager, provider, null as CancellationSignal?, ContextCompat.getMainExecutor(activity),
             ) { answer(it ?: manager.getLastKnownLocation(provider)) }
+        }
+    }
+}
+
+private fun installed(status: Int) {
+    val id = Pending.install ?: return
+    Pending.install = null
+    Bridge.reply(id, status, if (status == OK) "null".toByteArray() else ByteArray(0))
+}
+
+/** Android y dit où en est l'installation. */
+class Installed : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val question = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                val device = Bridge.device
+                if (question == null || device == null) installed(UNAVAILABLE) else device.confirm(question)
+            }
+            PackageInstaller.STATUS_SUCCESS -> installed(OK)
+            PackageInstaller.STATUS_FAILURE_ABORTED -> installed(CANCELLED)
+            else -> {
+                android.util.Log.w("PRust", "install: ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
+                installed(UNAVAILABLE)
+            }
         }
     }
 }

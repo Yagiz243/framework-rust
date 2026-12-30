@@ -200,6 +200,14 @@ impl<M> Ctx<M> {
         self.ask(Device::SubscribePush(key.into()), |r| reply(device::result(r)));
     }
 
+    /// Downloads a new version of the app (an APK, at an `https:` address) and installs it. The phone asks the user
+    /// to confirm, and Android refuses an APK of another app or with another signature. The app closes during the
+    /// installation, so the answer matters only when it fails. Needs `permissions = ["updates"]` in Cargo.toml.
+    /// Only on Android, for an app given outside the Play Store: the Play Store forbids it and updates apps itself.
+    pub fn install_update(&mut self, url: impl Into<String>, reply: impl FnOnce(Result<(), device::Error>) -> M + 'static) {
+        self.ask(Device::Install(url.into()), |r| reply(device::result(r)));
+    }
+
     /// Asks for the location. Needs `permissions = ["location"]` in Cargo.toml.
     pub fn locate(&mut self, reply: impl FnOnce(Result<Position, device::Error>) -> M + 'static) {
         self.ask(Device::Locate, |r| reply(device::result(r)));

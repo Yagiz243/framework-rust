@@ -110,6 +110,31 @@ object Network {
         return call.execute().use { Answer(it.code, it.body?.bytes() ?: ByteArray(0)) }
     }
 
+    /** Un gros fichier, écrit au fur et à mesure. À appeler hors du fil principal. */
+    fun download(url: String, file: File) {
+        val first = path(url)
+        var reason: IOException? = null
+        for (path in List(3) { (first + it) % 3 }) {
+            try {
+                if (path == BROWSER) {
+                    val answer = Browser.call(Demand("GET", url))
+                    if (answer.status != 200) throw IOException("HTTP ${answer.status}")
+                    file.writeBytes(answer.body)
+                } else {
+                    client(path).newCall(Request.Builder().url(url).build()).execute().use { answer ->
+                        if (answer.code != 200) throw IOException("HTTP ${answer.code}")
+                        file.outputStream().use { out -> answer.body!!.byteStream().copyTo(out) }
+                    }
+                }
+                keep(url, path)
+                return
+            } catch (e: IOException) {
+                reason = e
+            }
+        }
+        throw reason!!
+    }
+
     private fun name(src: String) = MessageDigest.getInstance("SHA-256").digest(src.toByteArray()).joinToString("") { "%02x".format(it) }
 
     /** Une photo d'Internet, gardée sur le téléphone : la revoir ne coûte plus de connexion. */

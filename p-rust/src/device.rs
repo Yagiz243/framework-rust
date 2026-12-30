@@ -71,6 +71,8 @@ pub enum Device {
     CancelNotification(u32),
     /// Asks permission for notifications sent by a server.
     SubscribePush(String),
+    /// Downloads a new version of the app and installs it.
+    Install(String),
     Locate,
     Share(String),
     Open(String),
@@ -99,6 +101,7 @@ impl Device {
             }),
             Device::CancelNotification(n) => json!({ "kind": "cancel_notification", "notification": n }),
             Device::SubscribePush(key) => json!({ "kind": "subscribe_push", "key": key }),
+            Device::Install(url) => json!({ "kind": "install", "url": url }),
             Device::Locate => json!({ "kind": "locate" }),
             Device::Share(text) => json!({ "kind": "share", "text": text }),
             Device::Open(url) => json!({ "kind": "open", "url": url }),

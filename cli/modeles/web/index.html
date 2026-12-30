@@ -401,6 +401,7 @@ const screen=act=>{
         if(a!=='granted')reply(id,403);
         else if(q.delay){clearTimeout(timers[q.notification]);timers[q.notification]=setTimeout(show,q.delay*1000,q);reply(id,200,'null')}
         else show(q).then(ok=>reply(id,ok?200:503,'null'))})}
+    else if(q.kind==='install')reply(id,503);
     else if(q.kind==='subscribe_push'){
       if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){reply(id,503);return}
       Notification.requestPermission().then(async a=>{

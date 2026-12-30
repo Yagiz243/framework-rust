@@ -73,7 +73,7 @@ final class Device: NSObject {
             let file = recorder?.url
             endRecord()
             if let file { try? FileManager.default.removeItem(at: file) }
-        case "subscribe_push": reply(id, unavailable)
+        case "subscribe_push", "install": reply(id, unavailable)
         case "delete_photo":
             if let file = Device.photo(request.text("photo")) { try? FileManager.default.removeItem(at: file) }
         case "notify": notify(id, request)
