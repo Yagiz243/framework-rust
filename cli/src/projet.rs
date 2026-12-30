@@ -27,6 +27,8 @@ pub struct Projet {
     pub permissions: String,
     /// Les filtres du manifeste Android pour les liens de l'application.
     pub liens: String,
+    /// Les réglages de Firebase pour Gradle. Vide : pas de notifications envoyées par un serveur.
+    pub firebase: String,
     /// Les mêmes, telles qu'écrites dans Cargo.toml.
     pub declarations: Vec<String>,
 }
@@ -84,6 +86,13 @@ impl Projet {
             code: code_version(&version),
             permissions: permissions(&paquet["metadata"]["p-rust"]["permissions"])?,
             liens: liens(&paquet["metadata"]["p-rust"]["links"])?,
+            firebase: match reglage("google_services", "google_services") {
+                None => String::new(),
+                Some(chemin) => {
+                    let texte = std::fs::read_to_string(manifeste.with_file_name(chemin)).map_err(|e| format!("\"{chemin}\": {e}"))?;
+                    firebase(&texte, reglage("id", "id").unwrap_or_default()).ok_or(format!("\"{chemin}\" does not describe this app. Download it from Firebase for the same id."))?
+                }
+            },
             declarations: paquet["metadata"]["p-rust"]["permissions"]
                 .as_array()
                 .into_iter()
@@ -194,6 +203,23 @@ fn liens(liste: &Value) -> Resultat<String> {
     Ok(filtres.join("\n            "))
 }
 
+/// Lit `google-services.json` comme le fait l'outil de Google : ces textes suffisent à Firebase pour démarrer.
+fn firebase(texte: &str, id: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(texte).ok()?;
+    let client = v["client"].as_array()?.iter().find(|c| c["client_info"]["android_client_info"]["package_name"] == id)?;
+    let valeurs = [
+        ("google_app_id", client["client_info"]["mobilesdk_app_id"].as_str()?),
+        ("google_api_key", client["api_key"][0]["current_key"].as_str()?),
+        ("gcm_defaultSenderId", v["project_info"]["project_number"].as_str()?),
+        ("project_id", v["project_info"]["project_id"].as_str()?),
+    ];
+    let propre = |t: &str| !t.is_empty() && t.chars().all(|c| c.is_ascii_alphanumeric() || ":_-.".contains(c));
+    if !valeurs.iter().all(|(_, t)| propre(t)) {
+        return None;
+    }
+    Some(valeurs.map(|(nom, t)| format!("resValue(\"string\", \"{nom}\", \"{t}\")")).join("\n        "))
+}
+
 /// 1.2.3 devient 10203. Android refuse d'installer une version plus petite que l'actuelle.
 fn code_version(version: &str) -> u32 {
     let base = version.split(['-', '+']).next().unwrap_or_default();
@@ -230,6 +256,16 @@ mod tests {
         assert_eq!(permissions(&serde_json::json!(["location"])).unwrap(), position);
         assert_eq!(permissions(&Value::Null).unwrap(), "");
         assert!(permissions(&serde_json::json!(["camera"])).is_err());
+    }
+
+    #[test]
+    fn lit_les_reglages_de_firebase() {
+        let texte = r#"{"project_info":{"project_number":"12","project_id":"essai-1"},"client":[{"client_info":{"mobilesdk_app_id":"1:12:android:ab",
+            "android_client_info":{"package_name":"com.exemple.app"}},"api_key":[{"current_key":"AIza_x-1"}]}]}"#;
+        let valeurs = firebase(texte, "com.exemple.app").unwrap();
+        assert!(valeurs.contains("resValue(\"string\", \"gcm_defaultSenderId\", \"12\")") && valeurs.matches("resValue").count() == 4);
+        assert!(firebase(texte, "com.exemple.autre").is_none() && firebase("{}", "com.exemple.app").is_none());
+        assert!(firebase(&texte.replace("essai-1", "a\\\"b"), "com.exemple.app").is_none());
     }
 
     #[test]

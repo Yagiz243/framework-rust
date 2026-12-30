@@ -218,6 +218,7 @@ mod tests {
             code: 10203,
             permissions: String::new(),
             liens: String::new(),
+            firebase: String::new(),
             declarations: Vec::new(),
         };
         let fiche = fiche_mac(&projet);

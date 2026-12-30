@@ -21,6 +21,7 @@
         </activity>
         <receiver android:name="prust.Reminder" android:exported="false" />
         <receiver android:name="prust.Installed" android:exported="false" />
+        <!--@PUSH@-->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.photos"

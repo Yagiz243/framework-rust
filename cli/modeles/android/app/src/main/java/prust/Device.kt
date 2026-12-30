@@ -109,7 +109,11 @@ class Device(private val activity: ComponentActivity) {
                     endRecord()
                     if (Recording.name.isNotEmpty()) photoFile(activity, Recording.name).delete()
                 }
-                "subscribe_push" -> Bridge.reply(id, UNAVAILABLE)
+                "subscribe_push" -> allowNotifications(id) {
+                    Push.token(activity.applicationContext) { token ->
+                        if (token == null) Bridge.reply(id, UNAVAILABLE) else Bridge.reply(id, OK, JSONObject.quote(token).toByteArray())
+                    }
+                }
                 "delete_photo" -> photoFile(activity, request.getString("photo")).delete()
                 "notify" -> notify(id, request)
                 "cancel_notification" -> {
@@ -466,13 +470,16 @@ class Reminder : BroadcastReceiver() {
     )
 }
 
+/** Le canal de toutes les notifications. Le créer deux fois ne change rien. */
+fun channel(context: Context) = NotificationManagerCompat.from(context).createNotificationChannel(
+    NotificationChannel("general", "Notifications", NotificationManager.IMPORTANCE_HIGH),
+)
+
 @SuppressLint("MissingPermission")
 private fun showNotification(context: Context, id: Int, title: String, body: String) {
     val manager = NotificationManagerCompat.from(context)
     if (!manager.areNotificationsEnabled()) return
-    manager.createNotificationChannel(
-        NotificationChannel("general", "Notifications", NotificationManager.IMPORTANCE_HIGH),
-    )
+    channel(context)
     val open = PendingIntent.getActivity(
         context, 0,
         Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),

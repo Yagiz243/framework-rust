@@ -6,7 +6,7 @@ use crate::Resultat;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const FICHIERS: [(&str, &[u8]); 30] = [
+const FICHIERS: [(&str, &[u8]); 31] = [
     ("app/build.gradle.kts", include_bytes!("../modeles/android/app/build.gradle.kts")),
     ("app/src/main/AndroidManifest.xml", include_bytes!("../modeles/android/app/src/main/AndroidManifest.xml")),
     ("app/src/main/java/prust/Browser.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Browser.kt")),
@@ -20,6 +20,7 @@ const FICHIERS: [(&str, &[u8]); 30] = [
     ("app/src/main/java/prust/Network.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Network.kt")),
     ("app/src/main/java/prust/Parts.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Parts.kt")),
     ("app/src/main/java/prust/PinMap.kt", include_bytes!("../modeles/android/app/src/main/java/prust/PinMap.kt")),
+    ("app/src/main/java/prust/Push.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Push.kt")),
     ("app/src/main/res/drawable/icon_background.xml", include_bytes!("../modeles/android/app/src/main/res/drawable/icon_background.xml")),
     ("app/src/main/res/drawable/icon_foreground.xml", include_bytes!("../modeles/android/app/src/main/res/drawable/icon_foreground.xml")),
     ("app/src/main/res/drawable/icon_notification.xml", include_bytes!("../modeles/android/app/src/main/res/drawable/icon_notification.xml")),
@@ -38,6 +39,20 @@ const FICHIERS: [(&str, &[u8]); 30] = [
     ("gradlew.bat", include_bytes!("../modeles/android/gradlew.bat")),
     ("settings.gradle.kts", include_bytes!("../modeles/android/settings.gradle.kts")),
 ];
+
+/// Le canal et l'icône des notifications que Firebase montre quand l'application est fermée.
+const PUSH: &str = "<meta-data android:name=\"com.google.firebase.messaging.default_notification_channel_id\" android:value=\"general\" />
+        <meta-data android:name=\"com.google.firebase.messaging.default_notification_icon\" android:resource=\"@drawable/icon_notification\" />";
+
+/// Sans Firebase, l'application n'emporte pas sa bibliothèque.
+const SANS_PUSH: &[u8] = b"package prust
+
+import android.content.Context
+
+object Push {
+    fun token(context: Context, answer: (String?) -> Unit) = answer(null)
+}
+";
 
 /// Cible Rust, nom Android de l'architecture, préfixe du compilateur du NDK.
 const ARCHITECTURES: [(&str, &str, &str); 3] = [
@@ -136,15 +151,19 @@ fn assembler(projet: &Projet, seulement: Option<&str>, cle: Option<&Path>) -> Re
 fn preparer(projet: &Projet, dossier: &Path) -> Resultat {
     for (chemin, contenu) in FICHIERS {
         let destination = dossier.join(chemin);
+        let contenu = if projet.firebase.is_empty() && chemin.ends_with("/Push.kt") { SANS_PUSH } else { contenu };
         let contenu = match std::str::from_utf8(contenu) {
             Ok(texte) if texte.contains('@') && !chemin.starts_with("gradlew") => texte
                 .replace("@NOM@", &chaine(&projet.nom))
                 .replace("@ID@", &projet.id)
                 .replace("@LANGUE@", &projet.langue)
                 .replace("<!--@PERMISSIONS@-->", &projet.permissions)
+                .replace("//@PUSH_VALUES@", &projet.firebase)
+                .replace("//@PUSH_LIBRARY@", if projet.firebase.is_empty() { "" } else { "implementation(\"com.google.firebase:firebase-messaging:24.1.0\")" })
+                .replace("<!--@PUSH@-->", if projet.firebase.is_empty() { "" } else { PUSH })
                 .replace("<!--@LINKS@-->", &projet.liens)
                 // Un lien revient dans l'application déjà ouverte, au lieu d'en ouvrir une seconde.
-                .replace("@LAUNCH@", if projet.liens.is_empty() { "standard" } else { "singleTask" })
+                .replace("@LAUNCH@", if projet.liens.is_empty() && projet.firebase.is_empty() { "standard" } else { "singleTask" })
                 .replace("@COULEUR@", &projet.couleur)
                 .replace("@TRAIT@", trait_visible(&projet.couleur))
                 .replace("@VERSION@", &chaine(&projet.version))

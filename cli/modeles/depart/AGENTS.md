@@ -120,7 +120,7 @@ There are two `Error` types: `p_rust::http::Error` and `p_rust::device::Error`. 
 Links (Android): `links = ["example.com/p/"]` under `[package.metadata.p-rust]`, then `fn link(&self, url: &str) -> Option<Msg>` in `App`.
 The site must also publish `/.well-known/assetlinks.json` with the `id` and signature of the app.
 New version (Android, outside the Play Store): `ctx.install_update(url, f)` with the `"updates"` permission downloads an APK and installs it.
-Notifications from a server: on the web only, with `ctx.subscribe_push`. Not available: Bluetooth.
+Notifications from a server: on the web and Android, with `ctx.subscribe_push(key, f)`. Android needs `google_services = "google-services.json"` (Firebase). Not available: Bluetooth.
 
 ## Settings
 

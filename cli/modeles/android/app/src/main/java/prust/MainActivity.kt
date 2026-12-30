@@ -90,7 +90,10 @@ class MainActivity : ComponentActivity() {
 
     private fun follow(intent: Intent?) {
         val again = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (intent?.action == Intent.ACTION_VIEW && !again) intent.dataString?.let { Bridge.link(it) }
+        if (intent == null || again) return
+        // Une notification du serveur, touchée, donne son lien dans « link ».
+        val link = if (intent.action == Intent.ACTION_VIEW) intent.dataString else intent.getStringExtra("link")
+        link?.let { Bridge.link(it) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

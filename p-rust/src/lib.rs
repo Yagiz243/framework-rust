@@ -190,8 +190,12 @@ impl<M> Ctx<M> {
 
     /// Asks permission for notifications sent by a server, even when the page is closed.
     /// `key` is the server's public VAPID key. The answer is the subscription, in JSON, to give to the server.
-    /// Call it after a tap on a button. Only available on the web; on iPhone, the page
-    /// must first be added to the Home Screen.
+    /// Call it after a tap on a button. On the web on iPhone, the page must first be added to the Home Screen.
+    ///
+    /// On Android, `key` is not used and the answer is the Firebase token of the phone. Needs
+    /// `google_services = "google-services.json"` and `permissions = ["notifications"]` in Cargo.toml.
+    /// Android shows these notifications while the app is closed or hidden, not while it is on screen. A tap
+    /// opens the app and gives `link`, from the data of the notification, to `App::link`.
     pub fn subscribe_push(
         &mut self,
         key: impl Into<String>,
