@@ -25,6 +25,8 @@ pub struct Projet {
     pub code: u32,
     /// Les lignes à mettre dans le manifeste Android.
     pub permissions: String,
+    /// Les filtres du manifeste Android pour les liens de l'application.
+    pub liens: String,
     /// Les mêmes, telles qu'écrites dans Cargo.toml.
     pub declarations: Vec<String>,
 }
@@ -81,6 +83,7 @@ impl Projet {
             cible: PathBuf::from(meta["target_directory"].as_str().unwrap_or("target")),
             code: code_version(&version),
             permissions: permissions(&paquet["metadata"]["p-rust"]["permissions"])?,
+            liens: liens(&paquet["metadata"]["p-rust"]["links"])?,
             declarations: paquet["metadata"]["p-rust"]["permissions"]
                 .as_array()
                 .into_iter()
@@ -171,6 +174,25 @@ fn permissions(liste: &Value) -> Resultat<String> {
     Ok(lignes.join("\n    "))
 }
 
+/// Traduit `links = ["exemple.com/p/"]` pour Android : les adresses qui commencent ainsi s'ouvrent dans l'application.
+fn liens(liste: &Value) -> Resultat<String> {
+    let mut filtres = Vec::new();
+    for lien in liste.as_array().into_iter().flatten() {
+        let texte = lien.as_str().unwrap_or_default();
+        let (site, chemin) = texte.split_once('/').unwrap_or((texte, ""));
+        let propre = |t: &str, plus: &str| t.chars().all(|c| c.is_ascii_alphanumeric() || plus.contains(c));
+        if !site.contains('.') || !propre(site, ".-") || !propre(chemin, "/._-@~") {
+            return Err(format!("invalid link {lien}. Example: example.com/p/"));
+        }
+        filtres.push(format!(
+            "<intent-filter android:autoVerify=\"true\">\n                <action android:name=\"android.intent.action.VIEW\" />\n                \
+             <category android:name=\"android.intent.category.DEFAULT\" />\n                <category android:name=\"android.intent.category.BROWSABLE\" />\n                \
+             <data android:scheme=\"https\" android:host=\"{site}\" android:pathPrefix=\"/{chemin}\" />\n            </intent-filter>"
+        ));
+    }
+    Ok(filtres.join("\n            "))
+}
+
 /// 1.2.3 devient 10203. Android refuse d'installer une version plus petite que l'actuelle.
 fn code_version(version: &str) -> u32 {
     let base = version.split(['-', '+']).next().unwrap_or_default();
@@ -207,6 +229,15 @@ mod tests {
         assert_eq!(permissions(&serde_json::json!(["location"])).unwrap(), position);
         assert_eq!(permissions(&Value::Null).unwrap(), "");
         assert!(permissions(&serde_json::json!(["camera"])).is_err());
+    }
+
+    #[test]
+    fn traduit_les_liens() {
+        let l = liens(&serde_json::json!(["exemple.com/@", "www.exemple.com/p/"])).unwrap();
+        assert_eq!(l.matches("<intent-filter").count(), 2);
+        assert!(l.contains("android:host=\"exemple.com\" android:pathPrefix=\"/@\""));
+        assert_eq!(liens(&Value::Null).unwrap(), "");
+        assert!(liens(&serde_json::json!(["https://exemple.com"])).is_err() && liens(&serde_json::json!(["a.com/\"x"])).is_err());
     }
 
     #[test]

@@ -80,6 +80,15 @@ macro_rules! export_jni {
                 })
             }
             #[unsafe(no_mangle)]
+            pub unsafe extern "system" fn Java_prust_Native_link(env: *mut JNIEnv, _: jclass, text: jbyteArray) {
+                let bytes = unsafe { from_java(env, text) };
+                RUNTIME.with(|r| {
+                    let mut r = r.borrow_mut();
+                    r.input_buffer(bytes.len()).copy_from_slice(&bytes);
+                    r.link()
+                })
+            }
+            #[unsafe(no_mangle)]
             pub unsafe extern "system" fn Java_prust_Native_load(env: *mut JNIEnv, _: jclass, text: jbyteArray) {
                 let bytes = unsafe { from_java(env, text) };
                 RUNTIME.with(|r| {

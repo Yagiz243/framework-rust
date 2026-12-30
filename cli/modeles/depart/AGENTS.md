@@ -27,7 +27,7 @@ Forms: `checkbox(label, ticked)`, `slider(label, value, 0.0..=100.0)`, `select(l
 `date_field(label, "2026-12-25")`, `time_field(label, "14:30")` (empty text: nothing chosen).
 Social feed: `banner(cover, photo, name)`, `people([(photo, name)], text)`, `story(StoryPage { .. })`,
 `reels([reel(url).with([..]).action(Icon, label, active, msg)])`, `search_bar(title, detail)`,
-`pin_map([pin(latitude, longitude, name, selected, msg)])`, `calendar(title, offset, [(DayLook::Free, Some(msg))])`,
+`pin_map([pin(latitude, longitude, name, selected, msg)])` (`.on_pick(|latitude, longitude| msg)` to choose a place), `calendar(title, offset, [(DayLook::Free, Some(msg))])`,
 `curve([1.0, 2.0], from, to)`. `story` and `reels` go alone in a screen; `reels` accepts `chips` above it.
 Animations: `reveal(visible, [..])` opens and closes; keep it in the view even when closed.
 `.animate(Animation::Fade / Rise / Zoom)`, placed last, animates the arrival of a component.
@@ -117,6 +117,8 @@ In `update`, with `use p_rust::device::{Error, Media, Notification, Photo, Posit
 Notifications, location and microphone: add `permissions = ["notifications", "location", "microphone"]` under `[package.metadata.p-rust]`.
 A `Photo` is kept with `save` and sent with `Request::post(url).photo(&photo)`.
 There are two `Error` types: `p_rust::http::Error` and `p_rust::device::Error`. Rename one of them if you use both.
+Links (Android): `links = ["example.com/p/"]` under `[package.metadata.p-rust]`, then `fn link(&self, url: &str) -> Option<Msg>` in `App`.
+The site must also publish `/.well-known/assetlinks.json` with the `id` and signature of the app.
 Notifications from a server: on the web only, with `ctx.subscribe_push`. Not available: Bluetooth.
 
 ## Settings

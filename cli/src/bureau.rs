@@ -217,6 +217,7 @@ mod tests {
             version: "1.2.3-beta".into(),
             code: 10203,
             permissions: String::new(),
+            liens: String::new(),
             declarations: Vec::new(),
         };
         let fiche = fiche_mac(&projet);

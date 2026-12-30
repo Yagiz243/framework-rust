@@ -142,6 +142,9 @@ fn preparer(projet: &Projet, dossier: &Path) -> Resultat {
                 .replace("@ID@", &projet.id)
                 .replace("@LANGUE@", &projet.langue)
                 .replace("<!--@PERMISSIONS@-->", &projet.permissions)
+                .replace("<!--@LINKS@-->", &projet.liens)
+                // Un lien revient dans l'application déjà ouverte, au lieu d'en ouvrir une seconde.
+                .replace("@LAUNCH@", if projet.liens.is_empty() { "standard" } else { "singleTask" })
                 .replace("@COULEUR@", &projet.couleur)
                 .replace("@TRAIT@", trait_visible(&projet.couleur))
                 .replace("@VERSION@", &chaine(&projet.version))

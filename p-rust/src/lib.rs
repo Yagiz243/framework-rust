@@ -92,6 +92,12 @@ pub trait App: Default {
 
     /// The page goes to the background (`false`) or comes back (`true`). On the web and iPhone.
     fn visible(&mut self, _visible: bool, _ctx: &mut Ctx<Self::Msg>) {}
+
+    /// Someone opened a link of the app, such as `https://example.com/p/12`. The message goes to `update`.
+    /// Needs `links = ["example.com/p/"]` in Cargo.toml. On Android.
+    fn link(&self, _url: &str) -> Option<Self::Msg> {
+        None
+    }
 }
 
 enum Call {
@@ -428,7 +434,7 @@ pub enum Widget<M> {
     /// Map centred on a place.
     Map { latitude: f64, longitude: f64, height: u16, on_click: Option<M> },
     /// Map with several points, moved with a finger.
-    PinMap { pins: Vec<Pin<M>>, height: u16 },
+    PinMap { pins: Vec<Pin<M>>, height: u16, on_pick: Option<fn(f64, f64) -> M> },
     /// Filter buttons, on a scrolling row.
     Chips(Vec<Chip<M>>),
     /// Quantity with minus and plus. Keeps its size in a row.
@@ -942,7 +948,7 @@ pub fn pin<M>(latitude: f64, longitude: f64, label: impl ToString, selected: boo
 /// A map moved and zoomed with the fingers, with several points.
 /// It opens wide enough to show them all. Needs the Internet.
 pub fn pin_map<M>(pins: impl Into<Vec<Pin<M>>>) -> Widget<M> {
-    Widget::PinMap { pins: pins.into(), height: 420 }
+    Widget::PinMap { pins: pins.into(), height: 420, on_pick: None }
 }
 
 /// The current time, in seconds since 1970, as `time` and `bubble` expect it.
@@ -1373,6 +1379,14 @@ impl<M> Widget<M> {
         self
     }
 
+    /// A tap on an empty place of `pin_map` gives its latitude and longitude, to choose an address.
+    pub fn on_pick(mut self, make: fn(f64, f64) -> M) -> Self {
+        if let Widget::PinMap { on_pick, .. } = self.inner() {
+            *on_pick = Some(make);
+        }
+        self
+    }
+
     pub fn on_less(mut self, msg: M) -> Self {
         if let Widget::Stepper { on_less, .. } = self.inner() {
             *on_less = Some(msg);
@@ -1558,6 +1572,7 @@ enum Handler<M> {
     Input(fn(String) -> M),
     Number(fn(f64) -> M),
     Index(fn(usize) -> M),
+    Place(fn(f64, f64) -> M),
 }
 
 /// Runs an app and talks to the renderer in JSON.
@@ -1630,6 +1645,7 @@ impl<A: App> Runtime<A> {
             Some(Handler::Input(make)) => Some(make(text)),
             Some(Handler::Number(make)) => text.parse().ok().map(make),
             Some(Handler::Index(make)) => text.parse().ok().map(make),
+            Some(Handler::Place(make)) => text.split_once(',').and_then(|(a, b)| Some(make(a.parse().ok()?, b.parse().ok()?))),
             _ => None,
         };
         if let Some(msg) = msg {
@@ -1641,6 +1657,14 @@ impl<A: App> Runtime<A> {
     pub fn start(&mut self) {
         self.app.start(&mut self.ctx);
         self.render();
+    }
+
+    /// Someone opened a link of the app, written in `input_buffer`.
+    pub fn link(&mut self) {
+        let url = String::from_utf8_lossy(&self.input).into_owned();
+        if let Some(msg) = self.app.link(&url) {
+            self.update(msg);
+        }
     }
 
     /// The renderer says the app is hidden or back.
@@ -1898,8 +1922,9 @@ fn write_widget<M>(widget: Widget<M>, out: &mut String, handlers: &mut Vec<Handl
             }
             write_handler("click", on_click.map(Handler::Send), out, handlers);
         }
-        Widget::PinMap { pins, height } => {
+        Widget::PinMap { pins, height, on_pick } => {
             write_type("pin_map", out);
+            write_handler("pick", on_pick.map(Handler::Place), out, handlers);
             write_number("height", height.into(), out);
             write_key("pins", out);
             out.push('[');
@@ -2327,6 +2352,36 @@ mod tests {
         rt.input_buffer(text.len()).copy_from_slice(text.as_bytes());
         rt.input(id);
         serde_json::from_str::<serde_json::Value>(rt.json()).unwrap()["root"]["children"].clone()
+    }
+
+    #[derive(Default)]
+    struct Places(String);
+
+    impl App for Places {
+        type Msg = String;
+        fn update(&mut self, msg: String, _: &mut Ctx<String>) {
+            self.0 = msg;
+        }
+        fn view(&self) -> Widget<String> {
+            column([pin_map([]).on_pick(|a, b| format!("{a} {b}")), text(&self.0)])
+        }
+        fn link(&self, url: &str) -> Option<String> {
+            url.strip_prefix("https://example.com/").map(String::from)
+        }
+    }
+
+    #[test]
+    fn a_place_and_a_link_reach_the_app() {
+        let mut rt = Runtime::<Places>::default();
+        let mut tell = |act: fn(&mut Runtime<Places>), text: &str| {
+            rt.input_buffer(text.len()).copy_from_slice(text.as_bytes());
+            act(&mut rt);
+            rt.app.0.clone()
+        };
+        assert_eq!(tell(|r| r.input(0), "-4.32,15.31"), "-4.32 15.31");
+        assert_eq!(tell(|r| r.input(0), "-4.32"), "-4.32 15.31");
+        assert_eq!(tell(Runtime::link, "https://example.com/p/1"), "p/1");
+        assert_eq!(tell(Runtime::link, "https://other.com/"), "p/1");
     }
 
     #[test]

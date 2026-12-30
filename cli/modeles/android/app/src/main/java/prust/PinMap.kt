@@ -3,6 +3,7 @@ package prust
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +37,12 @@ private fun spot(pin: JSONObject): Pair<Double, Double> {
     return Pair((pin.getDouble("longitude") + 180) / 360, (1 - ln(tan(a) + 1 / cos(a)) / Math.PI) / 2)
 }
 
+/** L'inverse de `spot` : « latitude,longitude ». */
+private fun place(x: Double, y: Double): String {
+    val latitude = Math.toDegrees(atan(sinh(Math.PI * (1 - 2 * y))))
+    return "$latitude,${((x % 1 + 1) % 1) * 360 - 180}"
+}
+
 /** Où l'on regarde. Gardé à part, pour revenir au même endroit après avoir ouvert un point. */
 private class Sight {
     var x by mutableDoubleStateOf(0.5427)
@@ -63,6 +70,8 @@ fun PinMap(w: JSONObject, modifier: Modifier) {
         val width = maxWidth.value.toDouble()
         val height = maxHeight.value.toDouble()
         LaunchedEffect(pins.size) {
+            // Plus aucun point : le prochain sera montré au centre.
+            if (pins.isEmpty()) sight.done = false
             if (sight.done || pins.isEmpty()) return@LaunchedEffect
             sight.done = true
             val all = pins.map { spot(it) }
@@ -74,8 +83,17 @@ fun PinMap(w: JSONObject, modifier: Modifier) {
             sight.zoom = log2(room / TILE).coerceIn(3.0, 14.0)
         }
         val world = TILE * 2.0.pow(sight.zoom)
+        val pick by rememberUpdatedState(w.id("pick"))
         Box(
-            Modifier.fillMaxSize().pointerInput(Unit) {
+            Modifier.fillMaxSize().pointerInput(width, height) {
+                detectTapGestures { at ->
+                    if (pick == null) return@detectTapGestures
+                    val scale = TILE * 2.0.pow(sight.zoom)
+                    // La carte reste où elle est quand le premier point arrive.
+                    sight.done = true
+                    Bridge.input(pick, place(sight.x + (at.x.toDp().value - width / 2) / scale, sight.y + (at.y.toDp().value - height / 2) / scale))
+                }
+            }.pointerInput(Unit) {
                 detectTransformGestures { centroid: Offset, pan: Offset, zoom: Float, _ ->
                     val scale = TILE * 2.0.pow(sight.zoom)
                     sight.x -= pan.x.toDp().value / scale

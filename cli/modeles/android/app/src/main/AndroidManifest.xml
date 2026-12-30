@@ -11,11 +11,13 @@
         <activity
             android:name="prust.MainActivity"
             android:exported="true"
+            android:launchMode="@LAUNCH@"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!--@LINKS@-->
         </activity>
         <receiver android:name="prust.Reminder" android:exported="false" />
         <provider

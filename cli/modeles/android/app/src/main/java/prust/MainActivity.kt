@@ -1,5 +1,6 @@
 package prust
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
@@ -82,6 +83,16 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        follow(intent)
+    }
+
+    private fun follow(intent: Intent?) {
+        val again = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (intent?.action == Intent.ACTION_VIEW && !again) intent.dataString?.let { Bridge.link(it) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -89,6 +100,8 @@ class MainActivity : ComponentActivity() {
         device = Device(this)
         Bridge.device = device
         Bridge.start(applicationContext)
+        // Après une rotation, le lien a déjà été ouvert.
+        if (savedInstanceState == null) follow(intent)
         setContent {
             val state = Bridge.state
             RustTheme(state.getJSONObject("theme")) { Root(state.getJSONObject("root")) }

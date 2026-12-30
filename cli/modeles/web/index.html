@@ -587,15 +587,20 @@ const screen=act=>{
         plus.onclick=()=>zoom(1);less.onclick=()=>zoom(-1);
         e.onwheel=t=>{t.preventDefault();const b=e.getBoundingClientRect();zoom(-t.deltaY/300,t.clientX-b.left,t.clientY-b.top)};
         const fingers=new Map();
-        e.onpointerdown=t=>{if(t.target.closest('button'))return;e.setPointerCapture(t.pointerId);fingers.set(t.pointerId,[t.clientX,t.clientY])};
+        let from=null;
+        e.onpointerdown=t=>{if(t.target.closest('button'))return;from=fingers.size?null:[t.clientX,t.clientY];e.setPointerCapture(t.pointerId);fingers.set(t.pointerId,[t.clientX,t.clientY])};
         e.onpointermove=t=>{
           const f=fingers.get(t.pointerId);if(!f)return;const k=S*2**v.z,other=[...fingers].find(([i])=>i!==t.pointerId)?.[1],share=other?.5:1,b=e.getBoundingClientRect();
           v.x-=(t.clientX-f[0])*share/k;v.y-=(t.clientY-f[1])*share/k;
           const d=other&&Math.hypot(f[0]-other[0],f[1]-other[1]),g=other&&Math.hypot(t.clientX-other[0],t.clientY-other[1]);fingers.set(t.pointerId,[t.clientX,t.clientY]);
           d&&g?zoom(Math.log2(g/d),(t.clientX+other[0])/2-b.left,(t.clientY+other[1])/2-b.top):place()};
-        e.onpointerup=e.onpointercancel=t=>fingers.delete(t.pointerId);
+        e.onpointercancel=t=>{fingers.delete(t.pointerId);from=null};
+        e.onpointerup=t=>{
+          fingers.delete(t.pointerId);const f=from;from=null;if(!f||e.w.pick==null||Math.hypot(t.clientX-f[0],t.clientY-f[1])>8)return;
+          const b=e.getBoundingClientRect(),k=S*2**v.z,x=v.x+(t.clientX-b.left-e.clientWidth/2)/k,y=v.y+(t.clientY-b.top-e.clientHeight/2)/k;
+          e.done=true;input(e.w.pick,Math.atan(Math.sinh(Math.PI*(1-2*y)))*180/Math.PI+','+(((x%1+1)%1)*360-180))};
         new ResizeObserver(()=>{if(!e.done&&e.w)e.fit();place()}).observe(e);return e},
-      set(e,w){e.w=w;e.style.height=w.height+'px';children(e.children[1],w.pins);if(!e.done)e.fit();e.place()}},
+      set(e,w){e.w=w;e.style.height=w.height+'px';children(e.children[1],w.pins);if(!w.pins.length)e.done=false;if(!e.done)e.fit();e.place()}},
     pin:{make(){const e=el('button','pin');e.append(el('b'),el('i'));e.onclick=()=>click(e.w.click);return e},set(e,w){e.firstChild.textContent=w.label;e.classList.toggle('on',w.selected)}},
     time:{make:()=>el('small','time fixed'),set(e,w){e.textContent=clock(w.at)}},
     avatar:{make(){const e=el('div','avatar fixed');e.ariaHidden='true';return e},set(e,w){e.textContent=w.label;e.classList.toggle('small',!!w.small)}},

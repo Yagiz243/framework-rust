@@ -121,6 +121,7 @@ struct PinMap: View {
 
     var body: some View {
         let pins = w.nodes("pins")
+        MapReader { map in
         Map(position: $camera) {
             ForEach(pins.indices, id: \.self) { i in
                 let pin = pins[i], on = pin.flag("selected")
@@ -137,6 +138,11 @@ struct PinMap: View {
                     .buttonStyle(Press()).accessibilityLabel(pin.text("label"))
                 }
             }
+        }
+        .onTapGesture { at in
+            guard let pick = w.id("pick"), let place = map.convert(at, from: .local) else { return }
+            Bridge.shared.input(pick, "\(place.latitude),\(place.longitude)")
+        }
         }
         .frame(height: w.number("height"))
     }

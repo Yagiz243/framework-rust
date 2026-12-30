@@ -19,6 +19,7 @@ object Native {
     @JvmStatic external fun click(id: Int)
     @JvmStatic external fun input(id: Int, text: ByteArray)
     @JvmStatic external fun load(text: ByteArray)
+    @JvmStatic external fun link(url: ByteArray)
     @JvmStatic external fun start()
     @JvmStatic external fun requests(): ByteArray
     @JvmStatic external fun response(id: Int, status: Int, body: ByteArray)
@@ -52,6 +53,12 @@ object Bridge {
     fun input(id: Int?, text: String) {
         if (id == null) return
         Native.input(id, text.toByteArray())
+        refresh()
+    }
+
+    /** Un lien de l'application, ouvert depuis une autre. */
+    fun link(url: String) {
+        Native.link(url.toByteArray())
         refresh()
     }
 
