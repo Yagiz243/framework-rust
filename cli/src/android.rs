@@ -188,6 +188,9 @@ fn preparer(projet: &Projet, dossier: &Path) -> Resultat {
                 .replace("//@PUSH_LIBRARY@", if projet.firebase.is_empty() { "" } else { "implementation(\"com.google.firebase:firebase-messaging:24.1.0\")\n    // Firebase amène une version trop ancienne, qui gêne les demandes d'autorisation.\n    implementation(\"androidx.fragment:fragment:1.8.5\")" })
                 .replace("<!--@PUSH@-->", if projet.firebase.is_empty() { "" } else { PUSH })
                 .replace("//@CALLS_LIBRARY@", if appels { "implementation(\"io.getstream:stream-webrtc-android:1.3.10\")" } else { "" })
+                // La bibliothèque des appels pèse 11 Mo par processeur : seulement ceux de l'application, et compressée.
+                .replace("//@CALLS_FILTER@", if appels { "ndk { abiFilters += listOf(\"arm64-v8a\", \"armeabi-v7a\", \"x86_64\") }" } else { "" })
+                .replace("//@CALLS_PACKING@", if appels { "packaging { jniLibs { useLegacyPackaging = true } }" } else { "" })
                 .replace("<!--@CALLS@-->", if appels { APPELS } else { "" })
                 .replace("<!--@LINKS@-->", &projet.liens)
                 // Un lien revient dans l'application déjà ouverte, au lieu d'en ouvrir une seconde.

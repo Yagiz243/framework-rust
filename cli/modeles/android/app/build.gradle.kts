@@ -16,7 +16,9 @@ android {
         versionCode = @CODE@
         versionName = "@VERSION@"
         //@PUSH_VALUES@
+        //@CALLS_FILTER@
     }
+    //@CALLS_PACKING@
 
     // Clé du Play Store, donnée par `p-rust build play`. Sinon, signature d'essai.
     val playKey: String? = System.getenv("P_RUST_KEY")
