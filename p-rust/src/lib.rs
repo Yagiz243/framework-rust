@@ -1026,6 +1026,7 @@ pub fn story<M>(s: StoryPage<M>) -> Widget<M> {
 
 /// The page of a voice call, on the whole screen. Alone in a screen.
 /// `waiting` draws waves around the face while the phone rings.
+/// With `on_back` on the screen, a button leaves the page without hanging up.
 pub fn call_page<M>(photo: Option<String>, name: impl ToString, status: impl ToString, waiting: bool, buttons: impl Into<Vec<Widget<M>>>) -> Widget<M> {
     let page = Widget::Kind("call_page")
         .extra(Extra::Text("name", name.to_string()))
@@ -1295,6 +1296,14 @@ impl<M> Widget<M> {
     /// Short message that floats at the bottom of the screen. Remove it with `ctx.after`.
     pub fn notice(self, text: impl ToString) -> Self {
         self.extra(Extra::Text("notice", text.to_string()))
+    }
+
+    /// A thin bar under the title of a screen that stays in place, such as « Call in progress ».
+    /// Touching it sends `msg`.
+    pub fn ribbon(self, icon: Icon, text: impl ToString, msg: M) -> Self {
+        self.extra(Extra::Text("ribbon", text.to_string()))
+            .extra(Extra::Text("ribbon_icon", icon.path().into()))
+            .extra(Extra::Send("ribbon_click", msg))
     }
 
     /// Shape of a photo, width then height: `ratio(4.0, 5.0)` for a poster.
@@ -1877,6 +1886,15 @@ impl<A: App> Runtime<A> {
         write_widget(self.app.view(), &mut self.json, &mut self.handlers);
         self.json.push('}');
         self.saved = self.app.save().unwrap_or_default();
+    }
+}
+
+impl<M> Widget<M> {
+    /// What the renderer receives, handy in the tests of an app: `app.view().to_json().contains("Hello")`.
+    pub fn to_json(self) -> String {
+        let mut json = String::new();
+        write_widget(self, &mut json, &mut Vec::new());
+        json
     }
 }
 

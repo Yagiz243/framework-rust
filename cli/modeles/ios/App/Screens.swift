@@ -161,7 +161,12 @@ struct ScreenView: View {
                 }
             } else {
                 PageView(w: w, hold: hold, shift: drag + arrive, quiet: swiped).id(Places.of(w))
-                    .safeAreaInset(edge: .top, spacing: 0) { if w.node("cover") == nil { TitleBar(w: w).background(theme.background) } }
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        VStack(spacing: 0) {
+                            if w.node("cover") == nil { TitleBar(w: w).background(theme.background) }
+                            if w.has("ribbon") { Ribbon(w: w) }
+                        }
+                    }
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if floating {
                             if !keyboard { FloatingTabs(tabs: tabs, again: hold.toTop) }
@@ -439,6 +444,20 @@ struct Press: ButtonStyle {
         configuration.label.contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? 0.975 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// Une barre fine qui reste sous le titre, comme un appel en cours.
+struct Ribbon: View {
+    let w: Node
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button { Bridge.shared.click(w.id("ribbon_click")) } label: {
+            Text(w.text("ribbon")).font(.system(size: 14.5, weight: .semibold)).lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 20)
+                .background(theme.fill).foregroundStyle(theme.onFill)
+        }
     }
 }
 

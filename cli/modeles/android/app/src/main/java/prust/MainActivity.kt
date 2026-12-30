@@ -373,7 +373,12 @@ private fun Screen(w: JSONObject, place: String) {
         return
     }
     children.firstOrNull { it.getString("type") == "call_page" }?.let {
-        CallPage(it)
+        Box(Modifier.fillMaxSize()) {
+            CallPage(it)
+            if (back != null) {
+                Box(Modifier.statusBarsPadding().padding(16.dp)) { RoundButton(BACK, say("Back", "Retour")) { leave(back) } }
+            }
+        }
         return
     }
     val round = w.nodes("floating").firstOrNull()
@@ -391,7 +396,12 @@ private fun Screen(w: JSONObject, place: String) {
     Scaffold(
         containerColor = if (films != null) Color.Black else colors.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { if (cover == null) TitleBar(w, back) },
+        topBar = {
+            Column {
+                if (cover == null) TitleBar(w, back)
+                if (w.has("ribbon")) Ribbon(w, if (cover == null) Modifier else Modifier.statusBarsPadding())
+            }
+        },
         bottomBar = { if (floating) FloatingTabs(tabs, top) else if (docked) Dock(footer, tabs) },
         floatingActionButton = {
             if (round != null) {
@@ -514,6 +524,19 @@ private fun Question(w: JSONObject) {
             TextButton({ Bridge.click(w.id("no")) }) { Text(w.getString("cancel"), style = style("button"), color = colors.onSurface) }
         },
     )
+}
+
+/** Une barre fine qui reste sous le titre, comme un appel en cours. */
+@Composable
+private fun Ribbon(w: JSONObject, modifier: Modifier) {
+    Row(
+        Modifier.fillMaxWidth().background(fill()).clickable { Bridge.click(w.id("ribbon_click")) }.then(modifier)
+            .heightIn(min = 44.dp).padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon(w.getString("ribbon_icon")), null, Modifier.size(18.dp), tint = onFill())
+        Text(w.getString("ribbon"), color = onFill(), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
