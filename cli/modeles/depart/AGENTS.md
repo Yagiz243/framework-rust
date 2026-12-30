@@ -18,7 +18,7 @@ The state must implement `Default`. Navigation: keep the current screen in an `e
 
 Layout: `screen(title, [..])`, `column([..])`, `row([..])`, `list([..])`, `grid([..])` (2 columns),
 `card([..])`, `divider()`, `wrap([..])` (wraps to the next line), `strip(width, [..])` (scrolls sideways).
-Display: `text(x)`, `pair(label, value)`, `tag(x)`, `avatar(name)`, `picture(art)`, `photo(&photo)`, `loading()`,
+Display: `text(x)`, `pair(label, value)`, `tag(x)` (`.icon` `.tint(color)` `.on_click(msg)`), `avatar(name)`, `picture(art)`, `photo(&photo)`, `loading()`,
 `time(seconds)` (Unix time), `bubble(text, from_me)` (chat message), `progress(0.0 to 1.0)`, `photo_at(url)`,
 `audio(url, seconds)`, `video(url)`, `map(latitude, longitude)`.
 Actions: `button(x)`, `icon_button(Icon, label)`, `text_field(label, value)`, `switch(label, on)`, `item(title, ticked)`,

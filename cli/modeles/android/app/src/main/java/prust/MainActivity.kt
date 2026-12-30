@@ -736,10 +736,12 @@ private fun Node(w: JSONObject, place: Modifier = Modifier, section: Boolean = f
 
         "tag" -> {
             val tint = if (w.has("tint")) hex(w.getString("tint")) else null
-            // Une étiquette de couleur garde un fond clair, en sombre aussi.
-            val box = if (tint == null) modifier.background(colors.primary.copy(alpha = 0.13f), CircleShape) else {
-                modifier.background(tint.copy(alpha = 0.09f).compositeOver(Color.White), CircleShape).border(1.dp, tint.copy(alpha = 0.35f), CircleShape)
+            val shape = modifier.clip(CircleShape)
+            val fill = if (tint == null) shape.background(colors.primary.copy(alpha = 0.13f)) else {
+                shape.background(tint.copy(alpha = 0.1f)).border(1.dp, tint.copy(alpha = 0.4f), CircleShape)
             }
+            val click = w.id("click")
+            val box = if (click == null) fill else fill.clickable { Bridge.click(click) }
             Row(
                 box.padding(horizontal = 11.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically,

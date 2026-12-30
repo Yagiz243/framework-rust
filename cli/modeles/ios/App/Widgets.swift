@@ -74,10 +74,13 @@ struct NodeView: View {
                 Text(w.text("label")).font(theme.type(tint == nil ? 13 : 12, .semibold)).lineLimit(1)
             }
             .foregroundStyle(tint.map { Color($0) } ?? ink).padding(.horizontal, 11).padding(.vertical, 5)
-            // Une étiquette de couleur garde un fond clair, en sombre aussi.
-            .background(tint.map { Color(UIColor.white.mixed(with: $0, 0.09)) } ?? theme.accent.opacity(0.13), in: Capsule())
-            .overlay { if let tint { Capsule().strokeBorder(Color(tint).opacity(0.35)) } }
+            .background(tint.map { Color($0).opacity(0.1) } ?? theme.accent.opacity(0.13), in: Capsule())
+            .overlay { if let tint { Capsule().strokeBorder(Color(tint).opacity(0.4)) } }
             .fixedSize()
+            .contentShape(Capsule())
+            .onTapGesture { if let click = w.id("click") { Bridge.shared.click(click) } }
+            .allowsHitTesting(w.id("click") != nil)
+            .accessibilityAddTraits(w.id("click") != nil ? .isButton : [])
         case "avatar":
             let little = w.flag("small")
             Text(w.text("label")).font(theme.type(little ? 15 : 23, .heavy)).foregroundStyle(theme.onAccent)
