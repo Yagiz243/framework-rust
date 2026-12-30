@@ -62,8 +62,8 @@ impl Request {
     /// Sends the photo or media in a form (`multipart/form-data`), under this field name.
     /// Many Node or PHP servers expect files this way.
     pub fn form(mut self, field: &'static str) -> Self {
+        // The Content-Type stays: it is the type of the file, which goes in the form.
         self.form = Some(field);
-        self.headers.retain(|(name, _)| !name.eq_ignore_ascii_case("content-type"));
         self
     }
 
