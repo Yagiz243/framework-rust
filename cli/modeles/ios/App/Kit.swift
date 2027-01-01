@@ -426,6 +426,7 @@ final class FilmBox: UIView {
     private var player: AVPlayer?
     private var src = ""
     private var wanted = false
+    private var fills = false
     private var watch: NSKeyValueObservation?
     private var notes: [NSObjectProtocol] = []
     private let wait = UIActivityIndicatorView(style: .medium)
@@ -439,7 +440,10 @@ final class FilmBox: UIView {
         addSubview(wait)
         watch = film.observe(\.isReadyForDisplay) { [weak self] film, _ in
             let ready = film.isReadyForDisplay
-            DispatchQueue.main.async { self?.wait.isHidden = ready }
+            DispatchQueue.main.async {
+                self?.wait.isHidden = ready
+                self?.fit()
+            }
         }
         notes.append(NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.apply() }
@@ -454,7 +458,7 @@ final class FilmBox: UIView {
     }
 
     func show(_ new: String, playing: Bool, muted: Bool, fill: Bool) {
-        film.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+        fills = fill
         if new != src {
             src = new
             close()
@@ -470,6 +474,7 @@ final class FilmBox: UIView {
                 }
             })
         }
+        fit()
         wanted = playing
         player?.isMuted = muted
         // Sans le son, la musique de la personne continue ; avec le son, on l'entend même en silencieux.
@@ -479,6 +484,12 @@ final class FilmBox: UIView {
             if audio.category != need { try? audio.setCategory(need) }
         }
         apply()
+    }
+
+    /// Filmée debout, elle remplit aussi le cadre, sans bande noire ; couchée, on la montre entière.
+    private func fit() {
+        let size = player?.currentItem?.presentationSize ?? .zero
+        film.videoGravity = fills || size.width > 0 && size.height >= size.width * 1.5 ? .resizeAspectFill : .resizeAspect
     }
 
     private func apply() { if wanted { player?.play() } else { player?.pause() } }
@@ -569,7 +580,7 @@ struct QuietVideo: View {
 
 /// Une vidéo par écran, qu'on fait défiler vers le haut.
 struct Reels: View {
-    let w: Node, bottom: CGFloat
+    let w: Node, top: CGFloat, bottom: CGFloat
     @State private var shown: Int?
     @State private var muted = true
 
@@ -579,7 +590,7 @@ struct Reels: View {
             ScrollView(showsIndicators: false) {
                 LazyVStack(spacing: 0) {
                     ForEach(items.indices, id: \.self) { i in
-                        ReelPage(w: items[i], here: (shown ?? 0) == i, bottom: bottom, muted: $muted)
+                        ReelPage(w: items[i], here: (shown ?? 0) == i, top: top, bottom: bottom, muted: $muted)
                             .frame(width: area.size.width, height: area.size.height)
                     }
                 }
@@ -592,7 +603,7 @@ struct Reels: View {
 }
 
 private struct ReelPage: View {
-    let w: Node, here: Bool, bottom: CGFloat
+    let w: Node, here: Bool, top: CGFloat, bottom: CGFloat
     @Binding var muted: Bool
     @State private var paused = false
     @State private var bursts = 0
@@ -632,7 +643,7 @@ private struct ReelPage: View {
             .padding(.trailing, 8).padding(.bottom, bottom + 12)
         }
         // Le son, en haut : loin des gestes du pouce.
-        .overlay(alignment: .topTrailing) { SoundButton(muted: $muted, size: 44).padding(12) }
+        .overlay(alignment: .topTrailing) { SoundButton(muted: $muted, size: 44).padding(12).padding(.top, top) }
         .onChange(of: here) { paused = false }
     }
 }

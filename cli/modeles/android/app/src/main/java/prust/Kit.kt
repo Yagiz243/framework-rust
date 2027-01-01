@@ -678,7 +678,8 @@ private class FilmView(context: Context, val fill: Boolean) : TextureView(contex
         val (vw, vh) = size.width * size.pixelWidthHeightRatio to size.height.toFloat()
         if (vw == 0f || vh == 0f || width == 0 || height == 0) return
         val (x, y) = width / vw to height / vh
-        val scale = if (fill) maxOf(x, y) else minOf(x, y)
+        // Filmée debout, elle remplit aussi le cadre, sans bande noire ; couchée, on la montre entière.
+        val scale = if (fill || vh >= vw * 1.5f) maxOf(x, y) else minOf(x, y)
         setTransform(Matrix().apply { setScale(vw * scale / width, vh * scale / height, width / 2f, height / 2f) })
     }
 
@@ -762,7 +763,7 @@ fun QuietVideo(w: JSONObject, modifier: Modifier, radius: Dp) {
 
 /** Une vidéo par écran, qu'on fait défiler vers le haut. */
 @Composable
-fun Reels(w: JSONObject, place: String, bottom: Dp, modifier: Modifier, words: @Composable (JSONObject) -> Unit) {
+fun Reels(w: JSONObject, place: String, top: Dp, bottom: Dp, modifier: Modifier, words: @Composable (JSONObject) -> Unit) {
     val items = w.nodes()
     val first = remember { if (Places.back) (Places.pages[place] ?: 0).coerceIn(0, (items.size - 1).coerceAtLeast(0)) else 0 }
     val shown = rememberPagerState(first) { items.size }
@@ -803,7 +804,7 @@ fun Reels(w: JSONObject, place: String, bottom: Dp, modifier: Modifier, words: @
                 }
                 // Le son, en haut : loin des gestes du pouce.
                 Box(
-                    Modifier.align(Alignment.TopEnd).padding(12.dp).size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
+                    Modifier.align(Alignment.TopEnd).padding(top = top + 12.dp, end = 12.dp).size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
                         .clickable { muted = !muted }.semantics { contentDescription = if (muted) say("Turn sound on", "Mettre le son") else say("Turn sound off", "Couper le son") },
                     contentAlignment = Alignment.Center,
                 ) { Icon(icon(if (muted) MUTE else LOUD), null, Modifier.size(22.dp), tint = Color.White) }
@@ -852,13 +853,13 @@ fun Notice(text: String, modifier: Modifier) {
 
 /** Les onglets du bas, dans une barre arrondie qui flotte. */
 @Composable
-fun FloatingTabs(tabs: List<JSONObject>, again: () -> Unit) {
+fun FloatingTabs(tabs: List<JSONObject>, over: Boolean, again: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     // Au plus près des trois boutons d'Android ; avec les gestes, la barre descend un peu dans leur marge.
     val below = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(Modifier.fillMaxWidth()) {
-    // Derrière les trois boutons, un fond plein : la page ne passe pas dessous.
-    if (below > 32.dp) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(below).background(colors.background))
+    // Derrière les trois boutons, un fond plein : la page ne passe pas dessous, sauf une vidéo en grand.
+    if (below > 32.dp && !over) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(below).background(colors.background))
     Surface(
         Modifier.padding(start = 14.dp, end = 14.dp, bottom = if (below > 32.dp) below + 3.dp else maxOf(below - 10.dp, 8.dp)).fillMaxWidth().height(62.dp),
         shape = RoundedCornerShape(32.dp), color = colors.surface.copy(alpha = 0.95f), shadowElevation = 10.dp,

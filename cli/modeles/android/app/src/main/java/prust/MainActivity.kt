@@ -404,7 +404,7 @@ private fun Screen(w: JSONObject, place: String) {
                 if (w.has("ribbon")) Ribbon(w, if (cover == null && !bare) Modifier else Modifier.statusBarsPadding())
             }
         },
-        bottomBar = { if (floating) FloatingTabs(tabs, top) else if (docked) Dock(footer, tabs) },
+        bottomBar = { if (floating) FloatingTabs(tabs, bare, top) else if (docked) Dock(footer, tabs) },
         floatingActionButton = {
             if (round != null) {
                 FloatingActionButton(
@@ -434,11 +434,13 @@ private fun Screen(w: JSONObject, place: String) {
         val above = if (children.firstOrNull()?.let { it.getString("type") == "banner" || sticky(it) } == true) 0.dp else 10.dp
         val page: @Composable () -> Unit = {
             when {
-                bare -> Box(frame.statusBarsPadding()) {
-                    Reels(films!!, place, under, swipe.follow.fillMaxSize()) { Node(it) }
+                // La vidéo passe sous l'heure ; seuls les boutons s'en écartent.
+                bare -> Box(frame) {
+                    val clear = if (w.has("ribbon")) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                    Reels(films!!, place, clear, under, swipe.follow.fillMaxSize()) { Node(it) }
                     if (back != null) {
                         Box(
-                            Modifier.padding(12.dp).size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
+                            Modifier.padding(start = 12.dp, top = clear + 12.dp).size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
                                 .clickable { leave(back) }.semantics { contentDescription = say("Back", "Retour") },
                             contentAlignment = Alignment.Center,
                         ) { Icon(icon(BACK), null, Modifier.size(23.dp), tint = Color.White) }
@@ -446,7 +448,7 @@ private fun Screen(w: JSONObject, place: String) {
                 }
                 films != null -> Column(frame) {
                     children.filter { it !== films }.forEach { Chips(it, if (it.on("lines")) Modifier else Modifier.padding(vertical = 10.dp), night = true) }
-                    Reels(films, place, under, swipe.follow.fillMaxWidth().weight(1f)) { Node(it) }
+                    Reels(films, place, 0.dp, under, swipe.follow.fillMaxWidth().weight(1f)) { Node(it) }
                 }
                 cover == null && !w.getBoolean("stick") && children.any { heavy(it) || sticky(it) } -> LazyColumn(
                     frame.then(entering), list,

@@ -154,17 +154,18 @@ struct ScreenView: View {
                             }
                         }
                         .background(.black)
-                        Reels(w: films, bottom: floating ? 70 + bottomInset : 0).offset(x: drag + arrive).background(.black)
+                        Reels(w: films, top: w.flag("bare") ? topInset : 0, bottom: floating ? 70 + bottomInset : 0).offset(x: drag + arrive).background(.black)
                             .overlay(alignment: .topLeading) {
                                 if w.flag("bare"), let back = w.id("back") {
                                     Button { Bridge.shared.leave(back) } label: {
                                         Icon(path: backPath, size: 23).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle())
                                     }
-                                    .buttonStyle(Press()).padding(12).accessibilityLabel(say("Back", "Retour"))
+                                    .buttonStyle(Press()).padding(12).padding(.top, topInset).accessibilityLabel(say("Back", "Retour"))
                                 }
                             }
                     }
-                    .ignoresSafeArea(.container, edges: .bottom)
+                    // La vidéo passe sous l'heure ; seuls les boutons s'en écartent.
+                    .ignoresSafeArea(.container, edges: w.flag("bare") ? .vertical : .bottom)
                     if floating { FloatingTabs(tabs: tabs) {} } else { Dock(footer: footer, tabs: tabs) }
                 }
             } else {
@@ -207,6 +208,7 @@ struct ScreenView: View {
     }
 
     private var bottomInset: CGFloat { Device.window?.safeAreaInsets.bottom ?? 0 }
+    private var topInset: CGFloat { Device.window?.safeAreaInsets.top ?? 0 }
 
     private func fab(_ round: Node) -> some View {
         Button { Bridge.shared.click(round.id("click")) } label: {
