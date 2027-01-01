@@ -3,9 +3,7 @@ package prust
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Matrix
-import android.graphics.SurfaceTexture
-import android.media.MediaPlayer
-import android.view.Surface as Screen
+import android.net.Uri
 import android.view.TextureView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -65,6 +63,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -607,21 +614,34 @@ fun Strip(w: JSONObject, modifier: Modifier, item: @Composable (JSONObject, Modi
 
 // Vidéos qui se lancent toutes seules
 
+/**
+ * Lit une vidéo au fur et à mesure qu'elle arrive, sans l'attendre en entier.
+ * Ce qui est déjà vu reste un moment sur le téléphone.
+ */
 @SuppressLint("ViewConstructor")
-private class FilmView(context: Context, val fill: Boolean) : TextureView(context), TextureView.SurfaceTextureListener {
-    private var player: MediaPlayer? = null
-    private var ready = false
-    private var path: String? = null
+@androidx.annotation.OptIn(UnstableApi::class)
+private class FilmView(context: Context, val fill: Boolean) : TextureView(context), Player.Listener {
+    private var player: ExoPlayer? = null
     private var wanted = false
     private var quiet = true
     private var hidden = false
-    var onReady: (Boolean) -> Unit = {}
+    private var size = VideoSize.UNKNOWN
+    var onReady: () -> Unit = {}
+    var onFail: () -> Unit = {}
 
-    init { surfaceTextureListener = this }
-
-    fun open(new: String) {
-        path = new
-        launch()
+    fun open(path: String) {
+        close()
+        // Une petite avance suffit pour démarrer ; la réserve grandit pendant la lecture.
+        val reserve = DefaultLoadControl.Builder().setBufferDurationsMs(10_000, 20_000, 700, 1_500).build()
+        val fresh = ExoPlayer.Builder(context).setLoadControl(reserve)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(Films.source(context, path))).build()
+        player = fresh
+        fresh.addListener(this)
+        fresh.setVideoTextureView(this)
+        fresh.repeatMode = Player.REPEAT_MODE_ONE
+        fresh.setMediaItem(MediaItem.fromUri(if (remote(path)) Uri.parse(path) else Uri.fromFile(File(path))))
+        fresh.prepare()
+        apply()
     }
 
     fun play(on: Boolean, muted: Boolean) {
@@ -632,69 +652,39 @@ private class FilmView(context: Context, val fill: Boolean) : TextureView(contex
 
     private fun apply() {
         val p = player ?: return
-        if (!ready) return
-        try {
-            val volume = if (quiet) 0f else 1f
-            p.setVolume(volume, volume)
-            if (wanted && !hidden) { if (!p.isPlaying) p.start() } else if (p.isPlaying) p.pause()
-        } catch (e: IllegalStateException) {
-            close()
-        }
+        p.volume = if (quiet) 0f else 1f
+        p.playWhenReady = wanted && !hidden
     }
 
-    private fun launch() {
-        val source = path ?: return
-        val texture = surfaceTexture ?: return
+    override fun onRenderedFirstFrame() = onReady()
+
+    override fun onPlayerError(error: PlaybackException) {
         close()
-        val p = MediaPlayer()
-        player = p
-        try {
-            val screen = Screen(texture)
-            p.setSurface(screen)
-            screen.release()
-            p.isLooping = true
-            p.setOnVideoSizeChangedListener { _, _, _ -> fit() }
-            p.setOnPreparedListener {
-                ready = true
-                fit()
-                it.seekTo(1)
-                apply()
-                onReady(true)
-            }
-            p.setOnErrorListener { _, _, _ ->
-                close()
-                onReady(true)
-                true
-            }
-            p.setDataSource(source)
-            p.prepareAsync()
-        } catch (e: Exception) {
-            close()
-        }
+        onFail()
+    }
+
+    override fun onVideoSizeChanged(videoSize: VideoSize) {
+        size = videoSize
+        fit()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        fit()
     }
 
     /** Remplit le cadre, ou montre toute la vidéo, sans la déformer. */
     private fun fit() {
-        val p = player ?: return
-        val (vw, vh) = try { p.videoWidth to p.videoHeight } catch (e: IllegalStateException) { return }
-        if (vw == 0 || vh == 0 || width == 0 || height == 0) return
-        val (x, y) = width.toFloat() / vw to height.toFloat() / vh
+        val (vw, vh) = size.width * size.pixelWidthHeightRatio to size.height.toFloat()
+        if (vw == 0f || vh == 0f || width == 0 || height == 0) return
+        val (x, y) = width / vw to height / vh
         val scale = if (fill) maxOf(x, y) else minOf(x, y)
         setTransform(Matrix().apply { setScale(vw * scale / width, vh * scale / height, width / 2f, height / 2f) })
     }
 
     fun close() {
-        ready = false
         player?.release()
         player = null
-    }
-
-    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, w: Int, h: Int) = launch()
-    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, w: Int, h: Int) = fit()
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
-    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-        close()
-        return true
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
@@ -704,11 +694,14 @@ private class FilmView(context: Context, val fill: Boolean) : TextureView(contex
     }
 }
 
+/** `load` à faux : la vidéo attend son tour, pour laisser la connexion à celle qu'on regarde. */
 @Composable
-fun Film(src: String, playing: Boolean, muted: Boolean, fill: Boolean, modifier: Modifier) {
+fun Film(src: String, playing: Boolean, muted: Boolean, fill: Boolean, modifier: Modifier, load: Boolean = true, onReady: () -> Unit = {}) {
     val context = LocalContext.current
     var ready by remember(src) { mutableStateOf(false) }
-    val path by produceState<String?>(null, src) { value = playable(context, src) }
+    var tries by remember(src) { mutableIntStateOf(0) }
+    val told by rememberUpdatedState(onReady)
+    val path by produceState<String?>(null, src, tries, load) { if (load && value == null || tries > 0) value = Films.path(context, src) }
     Box(modifier.background(Color.Black)) {
         key(src) {
             AndroidView(
@@ -716,8 +709,22 @@ fun Film(src: String, playing: Boolean, muted: Boolean, fill: Boolean, modifier:
                 modifier = Modifier.fillMaxSize().semantics { contentDescription = say("Video", "Vidéo") },
                 onRelease = { it.close() },
                 update = { view ->
-                    view.onReady = { ready = it }
-                    path?.let { if (view.tag != it) { view.tag = it; view.open(it) } }
+                    val turn = tries
+                    view.onReady = {
+                        ready = true
+                        told()
+                    }
+                    view.onFail = {
+                        // Un réseau qui coupe ce chemin : le suivant prend la relève.
+                        if (turn < 2 && remote(src)) {
+                            Network.next(src, Network.path(src))
+                            tries = turn + 1
+                        } else {
+                            ready = true
+                            told()
+                        }
+                    }
+                    path?.let { if (view.tag != turn to it) { view.tag = turn to it; view.open(it) } }
                     view.play(playing, muted)
                 },
             )
@@ -761,15 +768,23 @@ fun Reels(w: JSONObject, place: String, bottom: Dp, modifier: Modifier, words: @
     val shown = rememberPagerState(first) { items.size }
     LaunchedEffect(shown.currentPage) { Places.pages[place] = shown.currentPage }
     var muted by remember { mutableStateOf(true) }
-    VerticalPager(shown, modifier.background(Color.Black)) { i ->
+    // La dernière vidéo prête : la suivante se prépare seulement après elle.
+    var loaded by remember { mutableIntStateOf(-1) }
+    VerticalPager(shown, modifier.background(Color.Black), beyondViewportPageCount = 1) { i ->
         val reel = items.getOrNull(i) ?: return@VerticalPager
         var paused by remember { mutableStateOf(false) }
         var bursts by remember { mutableIntStateOf(0) }
+        var ready by remember { mutableStateOf(false) }
         val twice = reel.id("double")
         Box(
             Modifier.fillMaxSize().touches(reel, { paused = !paused }, twice?.let { { bursts++; Bridge.click(it) } }),
         ) {
-            Film(reel.getString("src"), shown.settledPage == i && !paused, muted, false, Modifier.fillMaxSize())
+            val here = shown.settledPage == i
+            Film(
+                reel.getString("src"), here && !paused, muted, false, Modifier.fillMaxSize(),
+                load = here || shown.targetPage == i || i == shown.settledPage + 1 && loaded == shown.settledPage,
+            ) { ready = true }
+            LaunchedEffect(ready, here) { if (ready && here) loaded = i }
             if (paused) Icon(icon("M8 5v14l11-7z"), say("Paused", "En pause"), Modifier.size(78.dp).align(Alignment.Center), tint = Color.White.copy(alpha = 0.8f))
             Burst(bursts, Modifier.align(Alignment.Center))
             CompositionLocalProvider(LocalContentColor provides Color.White) {

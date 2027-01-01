@@ -42,7 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-private fun remote(src: String) = "://" in src
+fun remote(src: String) = "://" in src
 
 /** Le plus grand côté utile à l'écran : une photo de douze millions de points n'y gagne rien. */
 private const val SIDE = 1440

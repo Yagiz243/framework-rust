@@ -147,14 +147,22 @@ struct ScreenView: View {
             } else if let films {
                 ZStack(alignment: .bottom) {
                     VStack(spacing: 0) {
-                        TitleBar(w: w)
+                        if !w.flag("bare") { TitleBar(w: w) }
                         ForEach(children.indices, id: \.self) { i in
-                            if children[i].type == "chips" {
+                            if children[i].type == "chips", !w.flag("bare") {
                                 Chips(w: children[i], side: 16, night: true).padding(.vertical, children[i].flag("lines") ? 0 : 10)
                             }
                         }
                         .background(.black)
                         Reels(w: films, bottom: floating ? 70 + bottomInset : 0).offset(x: drag + arrive).background(.black)
+                            .overlay(alignment: .topLeading) {
+                                if w.flag("bare"), let back = w.id("back") {
+                                    Button { Bridge.shared.leave(back) } label: {
+                                        Icon(path: backPath, size: 23).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle())
+                                    }
+                                    .buttonStyle(Press()).padding(12).accessibilityLabel(say("Back", "Retour"))
+                                }
+                            }
                     }
                     .ignoresSafeArea(.container, edges: .bottom)
                     if floating { FloatingTabs(tabs: tabs) {} } else { Dock(footer: footer, tabs: tabs) }

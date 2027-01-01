@@ -1378,6 +1378,12 @@ impl<M> Widget<M> {
         self.extra(Extra::Nodes("sheet", children.into())).extra(Extra::Send("sheet_close", close))
     }
 
+    /// On a screen of `reels`: hides the title and the tabs above the videos.
+    /// Only the back button stays, over the video. A `swipe` still changes tabs.
+    pub fn bare(self) -> Self {
+        self.extra(Extra::Flag("bare"))
+    }
+
     /// Replaces the title of a screen with a row of components: a logo and buttons, for example.
     pub fn header(self, children: impl Into<Vec<Widget<M>>>) -> Self {
         self.extra(Extra::Nodes("header", children.into()))

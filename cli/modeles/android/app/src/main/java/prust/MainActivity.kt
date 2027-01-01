@@ -340,6 +340,8 @@ private fun Screen(w: JSONObject, place: String) {
     val floating = look.glass && tabs.isNotEmpty() && footer.isEmpty()
     val children = w.nodes()
     val films = children.firstOrNull { it.getString("type") == "reels" }
+    // Les vidéos sur tout l'écran : ni titre ni onglets du haut, juste la flèche.
+    val bare = films != null && w.on("bare")
     val scroll = remember { Places.state(Places.scrolls, place) { ScrollState(0) } }
     val list = remember { Places.state(Places.lists, place) { LazyListState() } }
     if (w.getBoolean("stick")) {
@@ -357,7 +359,7 @@ private fun Screen(w: JSONObject, place: String) {
         translationY = (1f - enter.value) * 12.dp.toPx()
     }
     SystemBars(
-        if (cover != null) colors.primaryContainer else colors.background,
+        if (bare) Color.Black else if (cover != null) colors.primaryContainer else colors.background,
         if (films != null) Color.Black else if (docked) colors.surface else colors.background,
     )
     BackHandler(enabled = back != null) { leave(back) }
@@ -398,8 +400,8 @@ private fun Screen(w: JSONObject, place: String) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Column {
-                if (cover == null) TitleBar(w, back)
-                if (w.has("ribbon")) Ribbon(w, if (cover == null) Modifier else Modifier.statusBarsPadding())
+                if (cover == null && !bare) TitleBar(w, back)
+                if (w.has("ribbon")) Ribbon(w, if (cover == null && !bare) Modifier else Modifier.statusBarsPadding())
             }
         },
         bottomBar = { if (floating) FloatingTabs(tabs, top) else if (docked) Dock(footer, tabs) },
@@ -432,6 +434,16 @@ private fun Screen(w: JSONObject, place: String) {
         val above = if (children.firstOrNull()?.let { it.getString("type") == "banner" || sticky(it) } == true) 0.dp else 10.dp
         val page: @Composable () -> Unit = {
             when {
+                bare -> Box(frame.statusBarsPadding()) {
+                    Reels(films!!, place, under, swipe.follow.fillMaxSize()) { Node(it) }
+                    if (back != null) {
+                        Box(
+                            Modifier.padding(12.dp).size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
+                                .clickable { leave(back) }.semantics { contentDescription = say("Back", "Retour") },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(icon(BACK), null, Modifier.size(23.dp), tint = Color.White) }
+                    }
+                }
                 films != null -> Column(frame) {
                     children.filter { it !== films }.forEach { Chips(it, if (it.on("lines")) Modifier else Modifier.padding(vertical = 10.dp), night = true) }
                     Reels(films, place, under, swipe.follow.fillMaxWidth().weight(1f)) { Node(it) }

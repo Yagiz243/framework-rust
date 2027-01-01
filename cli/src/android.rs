@@ -6,7 +6,7 @@ use crate::Resultat;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const FICHIERS: [(&str, &[u8]); 32] = [
+const FICHIERS: [(&str, &[u8]); 33] = [
     ("app/build.gradle.kts", include_bytes!("../modeles/android/app/build.gradle.kts")),
     ("app/src/main/AndroidManifest.xml", include_bytes!("../modeles/android/app/src/main/AndroidManifest.xml")),
     ("app/src/main/java/prust/Browser.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Browser.kt")),
@@ -17,6 +17,7 @@ const FICHIERS: [(&str, &[u8]); 32] = [
     ("app/src/main/java/prust/MainActivity.kt", include_bytes!("../modeles/android/app/src/main/java/prust/MainActivity.kt")),
     ("app/src/main/java/prust/Media.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Media.kt")),
     ("app/src/main/java/prust/Native.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Native.kt")),
+    ("app/src/main/java/prust/Films.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Films.kt")),
     ("app/src/main/java/prust/Network.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Network.kt")),
     ("app/src/main/java/prust/Parts.kt", include_bytes!("../modeles/android/app/src/main/java/prust/Parts.kt")),
     ("app/src/main/java/prust/PinMap.kt", include_bytes!("../modeles/android/app/src/main/java/prust/PinMap.kt")),
