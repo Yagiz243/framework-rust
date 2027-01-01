@@ -29,7 +29,7 @@ const AIDE: &str = "P-Rust: write one app in Rust for phones, the web and comput
   p-rust build ios              prepare the Xcode project (on a Mac)
   p-rust doctor                 check what is installed
 
-Documentation: https://yagiz243.github.io/p-rust-docs/";
+Documentation: https://p-rust.cloud/";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

@@ -95,7 +95,7 @@ const AIDE_CLE: &str = "Google Play needs your signing key. Give it with:
   P_RUST_KEY           the key file
   P_RUST_KEY_ALIAS     its alias
   P_RUST_KEY_PASSWORD  its password
-To create a key, see https://yagiz243.github.io/p-rust-docs/en/android.html";
+To create a key, see https://p-rust.cloud/en/android.html";
 
 /// La clé, son alias et son mot de passe. Les anciens noms, en français, marchent encore.
 fn signature() -> Resultat<(String, String, String)> {

@@ -5,7 +5,7 @@
 <p align="center">Write your app once in Rust. Run it on Android, iPhone, the web, Windows, macOS and Linux.</p>
 
 <p align="center">
-<a href="https://yagiz243.github.io/p-rust-docs/">Documentation</a> ·
+<a href="https://p-rust.cloud/">Documentation</a> ·
 <a href="https://github.com/Yagiz243/p-rust-examples">Examples</a> ·
 <a href="README.fr.md">Français</a>
 </p>
@@ -69,7 +69,7 @@ Android, iPhone, Windows and Mac tests run on GitHub with the [example apps](htt
 
 ## Learn more
 
-- [Read the documentation](https://yagiz243.github.io/p-rust-docs/), in English and French: installation, screens, data, servers and publishing.
+- [Read the documentation](https://p-rust.cloud/), in English and French: installation, screens, data, servers and publishing.
 - [Try the examples](https://github.com/Yagiz243/p-rust-examples): a to-do list, a shop, a chat with its server, a social feed.
 
 ## Status

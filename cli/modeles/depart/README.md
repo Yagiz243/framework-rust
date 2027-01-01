@@ -19,4 +19,4 @@ cargo test            # run the tests
 
 Without Android Studio: push this folder to GitHub. The **Actions** tab builds the APK on each push.
 
-[Documentation](https://yagiz243.github.io/p-rust-docs/)
+[Documentation](https://p-rust.cloud/)
