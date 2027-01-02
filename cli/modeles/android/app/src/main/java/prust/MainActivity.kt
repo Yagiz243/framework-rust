@@ -1104,7 +1104,8 @@ private fun Field(w: JSONObject, modifier: Modifier, shape: RoundedCornerShape) 
     val label = w.getString("label")
     val placeholder = w.getString("placeholder")
     val lead = w.getString("icon")
-    var hidden by remember { mutableStateOf(password) }
+    // Une ligne ajoutée au-dessus décale les champs : sans la clé, l'e-mail prendrait les points du mot de passe.
+    var hidden by remember(password) { mutableStateOf(password) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         if (label.isNotEmpty()) Text(label, style = style("small"))
         OutlinedTextField(
